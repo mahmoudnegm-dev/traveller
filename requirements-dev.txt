@@ -1,0 +1,5 @@
+-r requirements.txt
+
+# Tests run against an in-memory Mongo, so no database is needed.
+pytest==9.2.0
+mongomock==4.3.0

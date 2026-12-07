@@ -8,7 +8,14 @@ from bson import json_util
 from gridfs import GridFS
 from datetime import datetime, timedelta
 import json
+import re
 import requests
+from flask import g
+from itsdangerous import (
+    BadSignature,
+    SignatureExpired,
+    URLSafeTimedSerializer
+)
 from dotenv import load_dotenv
 
 
@@ -145,6 +152,14 @@ MAX_HISTORY_LIMIT = 100
 MAX_SEARCH_LIMIT = 100
 
 LOGIN_BUCKETS = {}
+
+REGISTER_BUCKETS = {}
+
+UPLOAD_BUCKETS = {}
+
+# One upload, in bytes. Vercel refuses anything past 4.5 MB anyway; this
+# is the limit that holds when the app runs somewhere else.
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
 def utc_now():
@@ -448,6 +463,11 @@ def build_message_response(msg):
     }
 
 
+EMAIL_PATTERN = re.compile(
+    r'^[^@\s]+@[^@\s]+\.[^@\s]+$'
+)
+
+
 def parse_iso_datetime(value):
     """
     Parse common ISO datetime formats.
@@ -544,6 +564,312 @@ except Exception:
 
 
 # ============================================================
+# 5b. SIGNED-IN USER
+# ============================================================
+
+# How long a sign-in lasts. A month: long enough that the community does not
+# ask for a password every day, short enough that a leaked token dies.
+AUTH_TOKEN_MAX_AGE = int(
+    os.environ.get(
+        'AUTH_TOKEN_MAX_AGE',
+        60 * 60 * 24 * 30
+    )
+)
+
+# Roles that may post as "System". A user document can carry "role";
+# ADMIN_USERNAMES is the way to promote an account without a database edit.
+STAFF_ROLES = (
+    'admin',
+    'moderator'
+)
+
+MAX_USERNAME_LENGTH = 30
+
+# No dots: a username becomes a field name in the reactions and poll-vote
+# documents, where a dot would create a nested path instead.
+USERNAME_PATTERN = re.compile(
+    r'^[A-Za-z0-9_\-]{3,30}$'
+)
+
+# Names a real account must never take: the community shows "System" as the
+# author of its own events, and staff names invite impersonation.
+RESERVED_USERNAMES = (
+    'system',
+    'admin',
+    'administrator',
+    'support',
+    'smarttraveller'
+)
+
+# Longest search text we will look at.
+MAX_SEARCH_TEXT = 200
+
+
+def client_ip():
+    """
+    Best guess at the caller's address, behind Vercel's proxy.
+    """
+    return (
+        request.headers.get('X-Forwarded-For', '')
+        .split(',')[0]
+        .strip()
+        or request.remote_addr
+        or 'unknown'
+    )
+
+
+def auth_serializer():
+    """
+    Signs and checks login tokens with the app secret.
+    """
+    return URLSafeTimedSerializer(
+        app.config['SECRET_KEY'],
+        salt='traveller-community-session'
+    )
+
+
+def issue_auth_token(user):
+    """
+    Build the token the client sends back as "Authorization: Bearer ...".
+    """
+    return auth_serializer().dumps({
+        "uid": str(user['_id']),
+        "username": user.get('username')
+    })
+
+
+def read_auth_token(token):
+    """
+    Return the payload of a valid, unexpired token, or None.
+
+    A token that was edited, signed with another key or kept past its age is
+    worth nothing.
+    """
+    if not token:
+        return None
+
+    try:
+        payload = auth_serializer().loads(
+            token,
+            max_age=AUTH_TOKEN_MAX_AGE
+        )
+
+    except SignatureExpired:
+        return None
+
+    except BadSignature:
+        return None
+
+    except Exception:
+        return None
+
+    if not isinstance(payload, dict):
+        return None
+
+    if not payload.get('uid'):
+        return None
+
+    return payload
+
+
+def bearer_token():
+    """
+    The token from the Authorization header, and never from a cookie.
+
+    A browser does not attach that header on its own, which is what keeps
+    these routes out of reach of a cross-site request: another site can make
+    the browser send cookies, it cannot make it send this.
+    """
+    header = request.headers.get('Authorization', '')
+
+    if not header:
+        return None
+
+    parts = header.split(None, 1)
+
+    if len(parts) != 2:
+        return None
+
+    if parts[0].lower() != 'bearer':
+        return None
+
+    return parts[1].strip() or None
+
+
+# The routes that need a signed-in user. Everything else stays as open as it
+# was: status, register, login, feedback, the AI proxies.
+PROTECTED_PREFIXES = (
+    '/api/community/',
+    '/api/update-profile'
+)
+
+# Media is fetched by <img>, <audio> and <a> tags, which cannot send a header.
+# The file id is a random ObjectId, so the URL itself is the capability.
+PUBLIC_COMMUNITY_PREFIXES = (
+    '/api/community/media/',
+)
+
+
+@app.before_request
+def require_signed_in_user():
+    """
+    One guard in front of every community route.
+
+    The caller is resolved here, from the signed token, and the routes read it
+    from g.current_user. Nothing they take from the request body decides who
+    is calling any more.
+    """
+
+    if request.method == 'OPTIONS':
+        return None
+
+    path = request.path
+
+    if not path.startswith(PROTECTED_PREFIXES):
+        return None
+
+    if path.startswith(PUBLIC_COMMUNITY_PREFIXES):
+        return None
+
+    payload = read_auth_token(
+        bearer_token()
+    )
+
+    if not payload:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    user = get_user_by_id(
+        payload.get('uid')
+    )
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    g.current_user = user
+
+    return None
+
+
+def actor_username():
+    """
+    Username of the signed-in user, set by the guard above.
+    """
+    user = getattr(
+        g,
+        'current_user',
+        None
+    )
+
+    if not user:
+        return None
+
+    return user.get('username')
+
+
+def actor_id():
+    """
+    MongoDB id of the signed-in user, as a string.
+    """
+    user = getattr(
+        g,
+        'current_user',
+        None
+    )
+
+    if not user:
+        return None
+
+    return str(user.get('_id'))
+
+
+def is_staff(user=None):
+    """
+    Whether this account may post as System or moderate a room.
+
+    A "role" on the user document decides. ADMIN_USERNAMES is the escape
+    hatch, so an account can be promoted without a database edit.
+    """
+    if user is None:
+        user = getattr(
+            g,
+            'current_user',
+            None
+        )
+
+    if not user:
+        return False
+
+    if user.get('role') in STAFF_ROLES:
+        return True
+
+    admins = [
+        name.strip().lower()
+        for name in os.environ.get(
+            'ADMIN_USERNAMES',
+            ''
+        ).split(',')
+        if name.strip()
+    ]
+
+    return str(
+        user.get('username', '')
+    ).lower() in admins
+
+
+def clean_room(value):
+    """
+    A room name from the client, as a plain short string.
+
+    A dict or a list here would be read by Mongo as a query operator, so
+    anything that is not a string falls back to the global room.
+    """
+    if not isinstance(value, str):
+        return GLOBAL_ROOM
+
+    return value.strip()[:64] or GLOBAL_ROOM
+
+
+def clean_optional_room(value):
+    """
+    A room name that may be absent. Anything that is not a plain string
+    becomes None, so a dict cannot arrive as a Mongo query operator.
+    """
+    if not isinstance(value, str):
+        return None
+
+    return value.strip()[:64] or None
+
+
+def server_error(error, message="Something went wrong. Please try again."):
+    """
+    Log the real reason and answer with a plain one.
+
+    Driver and Python messages carry collection names, host names and file
+    paths, so they never reach the caller.
+    """
+    try:
+        app.logger.exception(message)
+
+    except Exception:
+        pass
+
+    return jsonify({
+        "status": "error",
+        "message": message
+    }), 500
+
+
+# ============================================================
 # 6. STATUS
 # ============================================================
 
@@ -602,13 +928,66 @@ def register():
                 "message": "Missing required data"
             }), 400
 
+        if rate_limited(
+            REGISTER_BUCKETS,
+            client_ip(),
+            5,
+            3600
+        ):
+
+            return jsonify({
+                "status": "error",
+                "message": (
+                    "Too many accounts from here. "
+                    "Try again later."
+                )
+            }), 429
+
+        new_username = str(
+            data.get('username')
+        ).strip()
+
+        new_email = str(
+            data.get('email')
+        ).strip()
+
+        if not USERNAME_PATTERN.match(new_username):
+
+            return jsonify({
+                "status": "error",
+                "message": (
+                    "Username must be 3-30 letters, numbers, "
+                    "underscores or dashes"
+                )
+            }), 400
+
+        if new_username.lower() in RESERVED_USERNAMES:
+
+            return jsonify({
+                "status": "error",
+                "message": "That username is reserved"
+            }), 409
+
+        if not EMAIL_PATTERN.match(new_email):
+
+            return jsonify({
+                "status": "error",
+                "message": "Enter a valid email address"
+            }), 400
+
         if mongo.db.users.find_one({
             "$or": [
                 {
-                    "email": data['email']
+                    "email": {
+                        "$regex": f"^{re.escape(new_email)}$",
+                        "$options": "i"
+                    }
                 },
                 {
-                    "username": data['username']
+                    "username": {
+                        "$regex": f"^{re.escape(new_username)}$",
+                        "$options": "i"
+                    }
                 }
             ]
         }):
@@ -624,13 +1003,9 @@ def register():
         ).decode('utf-8')
 
         user_doc = {
-            "username": data.get(
-                'username'
-            ),
+            "username": new_username,
 
-            "email": data.get(
-                'email'
-            ),
+            "email": new_email,
 
             "password": hashed_pw,
 
@@ -722,7 +1097,7 @@ def login():
 
         if user and bcrypt.check_password_hash(
             user['password'],
-            data['password']
+            data.get('password') or ''
         ):
 
             now = utc_now()
@@ -741,6 +1116,9 @@ def login():
 
             return jsonify({
                 "status": "success",
+
+                # Sent back by the client as "Authorization: Bearer ...".
+                "token": issue_auth_token(user),
 
                 "username": user['username'],
 
@@ -799,28 +1177,87 @@ def update_profile():
 
         data = request.get_json(
             silent=True
-        )
+        ) or {}
 
-        user_id = data.get(
-            'user_id'
-        )
-
-        if not user_id:
-            return jsonify({
-                "status": "error",
-                "message": "ID required"
-            }), 400
+        # The account is the signed-in one. An id in the body is ignored, so
+        # holding somebody's ObjectId no longer rewrites their email and
+        # takes the account over.
+        user_id = actor_id()
 
         update_fields = {}
 
         if data.get('username'):
-            update_fields['username'] = (
+
+            new_username = str(
                 data['username']
+            ).strip()
+
+            if not USERNAME_PATTERN.match(new_username):
+
+                return jsonify({
+                    "status": "error",
+                    "message": (
+                        "Username must be 3-30 letters, numbers, "
+                        "underscores or dashes"
+                    )
+                }), 400
+
+            if new_username.lower() in RESERVED_USERNAMES:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That username is reserved"
+                }), 409
+
+            if mongo.db.users.find_one({
+                "username": {
+                    "$regex": f"^{re.escape(new_username)}$",
+                    "$options": "i"
+                },
+                "_id": {
+                    "$ne": ObjectId(user_id)
+                }
+            }):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Username already in use"
+                }), 409
+
+            update_fields['username'] = (
+                new_username
             )
 
         if data.get('email'):
-            update_fields['email'] = (
+
+            new_email = str(
                 data['email']
+            ).strip()
+
+            if not EMAIL_PATTERN.match(new_email):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Enter a valid email address"
+                }), 400
+
+            if mongo.db.users.find_one({
+                "email": {
+                    "$regex": f"^{re.escape(new_email)}$",
+                    "$options": "i"
+                },
+                "_id": {
+                    "$ne": ObjectId(user_id)
+                }
+            }):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Email already in use"
+                }), 409
+
+            update_fields['email'] = (
+                new_email
             )
 
         if data.get('profile_pic'):
@@ -846,12 +1283,9 @@ def update_profile():
             "message": "Profile updated successfully!"
         }), 200
 
-    except Exception:
+    except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": "Update failed"
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -866,18 +1300,14 @@ def get_room_history():
 
     try:
 
-        room = request.args.get(
-            'room',
-            GLOBAL_ROOM
+        room = clean_room(
+            request.args.get('room')
         )
 
-        username = request.args.get(
-            'username'
-        )
+        # The caller is the signed-in user, never a name in the query.
+        username = actor_username()
 
-        user_id = request.args.get(
-            'user_id'
-        )
+        user_id = actor_id()
 
         limit = normalize_limit(
             request.args.get(
@@ -1007,10 +1437,7 @@ def get_room_history():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -1032,21 +1459,12 @@ def send_community_msg():
             silent=True
         ) or {}
 
-        room = data.get(
-            'room',
-            GLOBAL_ROOM
+        room = clean_room(
+            data.get('room')
         )
 
-        username = data.get(
-            'username'
-        )
-
-        if not username:
-
-            return jsonify({
-                "status": "error",
-                "message": "Username is required"
-            }), 400
+        # Taken from the signed token: the body cannot name somebody else.
+        username = actor_username()
 
         user_info = get_user_by_username(
             username
@@ -1171,10 +1589,7 @@ def send_community_msg():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -1189,14 +1604,11 @@ def get_new_messages():
 
     try:
 
-        room = request.args.get(
-            'room',
-            GLOBAL_ROOM
+        room = clean_room(
+            request.args.get('room')
         )
 
-        username = request.args.get(
-            'username'
-        )
+        username = actor_username()
 
         after = parse_iso_datetime(
             request.args.get(
@@ -1256,10 +1668,7 @@ def get_new_messages():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -1285,9 +1694,7 @@ def add_msg_reaction():
             'msg_id'
         )
 
-        username = data.get(
-            'username'
-        )
+        username = actor_username()
 
         emoji = data.get(
             'emoji'
@@ -1303,11 +1710,11 @@ def add_msg_reaction():
                 "message": "Invalid message ID"
             }), 400
 
-        if not username or not emoji:
+        if not emoji:
 
             return jsonify({
                 "status": "error",
-                "message": "Username and emoji are required"
+                "message": "Emoji is required"
             }), 400
 
         message = mongo.db.community_messages.find_one(
@@ -1379,10 +1786,7 @@ def add_msg_reaction():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -1423,21 +1827,11 @@ def reply_to_message():
         }
 
         # Reuse the main send implementation.
-        room = data.get(
-            'room',
-            GLOBAL_ROOM
+        room = clean_room(
+            data.get('room')
         )
 
-        username = data.get(
-            'username'
-        )
-
-        if not username:
-
-            return jsonify({
-                "status": "error",
-                "message": "Username is required"
-            }), 400
+        username = actor_username()
 
         user_info = get_user_by_username(
             username
@@ -1517,10 +1911,7 @@ def reply_to_message():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -1546,9 +1937,7 @@ def edit_message():
             'msg_id'
         )
 
-        username = data.get(
-            'username'
-        )
+        username = actor_username()
 
         new_message = data.get(
             'message'
@@ -1563,13 +1952,6 @@ def edit_message():
             return jsonify({
                 "status": "error",
                 "message": "Invalid message ID"
-            }), 400
-
-        if not username:
-
-            return jsonify({
-                "status": "error",
-                "message": "Username is required"
             }), 400
 
         message = mongo.db.community_messages.find_one(
@@ -1626,10 +2008,7 @@ def edit_message():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -1655,9 +2034,7 @@ def delete_message():
             'msg_id'
         )
 
-        username = data.get(
-            'username'
-        )
+        username = actor_username()
 
         object_id = safe_object_id(
             msg_id
@@ -1726,10 +2103,7 @@ def delete_message():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -1755,20 +2129,11 @@ def mark_message_read():
             'msg_id'
         )
 
-        username = data.get(
-            'username'
+        username = actor_username()
+
+        room = clean_optional_room(
+            data.get('room')
         )
-
-        room = data.get(
-            'room'
-        )
-
-        if not username:
-
-            return jsonify({
-                "status": "error",
-                "message": "Username is required"
-            }), 400
 
         if msg_id:
 
@@ -1814,10 +2179,7 @@ def mark_message_read():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -1832,16 +2194,7 @@ def get_unread_counts():
 
     try:
 
-        username = request.args.get(
-            'username'
-        )
-
-        if not username:
-
-            return jsonify({
-                "status": "error",
-                "message": "Username is required"
-            }), 400
+        username = actor_username()
 
         pipeline = [
 
@@ -1905,10 +2258,7 @@ def get_unread_counts():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -1930,14 +2280,11 @@ def update_typing():
             silent=True
         ) or {}
 
-        room = data.get(
-            'room',
-            GLOBAL_ROOM
+        room = clean_room(
+            data.get('room')
         )
 
-        username = data.get(
-            'username'
-        )
+        username = actor_username()
 
         is_typing = bool(
             data.get(
@@ -1988,10 +2335,7 @@ def update_typing():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 @app.route(
@@ -2002,14 +2346,11 @@ def get_typing_users():
 
     try:
 
-        room = request.args.get(
-            'room',
-            GLOBAL_ROOM
+        room = clean_room(
+            request.args.get('room')
         )
 
-        username = request.args.get(
-            'username'
-        )
+        username = actor_username()
 
         cutoff = utc_now() - timedelta(
             seconds=8
@@ -2054,10 +2395,7 @@ def get_typing_users():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -2079,9 +2417,7 @@ def update_presence():
             silent=True
         ) or {}
 
-        username = data.get(
-            'username'
-        )
+        username = actor_username()
 
         online = bool(
             data.get(
@@ -2089,13 +2425,6 @@ def update_presence():
                 True
             )
         )
-
-        if not username:
-
-            return jsonify({
-                "status": "error",
-                "message": "Username is required"
-            }), 400
 
         now = utc_now()
 
@@ -2133,10 +2462,7 @@ def update_presence():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 @app.route(
@@ -2147,9 +2473,7 @@ def get_presence():
 
     try:
 
-        username = request.args.get(
-            'username'
-        )
+        username = actor_username()
 
         query = {}
 
@@ -2216,10 +2540,7 @@ def get_presence():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -2239,14 +2560,14 @@ def search_messages():
             GLOBAL_ROOM
         )
 
-        query_text = request.args.get(
-            'q',
-            ''
-        ).strip()
+        query_text = str(
+            request.args.get(
+                'q',
+                ''
+            )
+        ).strip()[:MAX_SEARCH_TEXT]
 
-        username = request.args.get(
-            'username'
-        )
+        username = actor_username()
 
         limit = normalize_limit(
             request.args.get(
@@ -2263,8 +2584,11 @@ def search_messages():
 
         query = {
             "room": room,
+            # The text is matched as plain text: re.escape stops a caller
+            # from sending a pattern, and the length cap above stops a
+            # pattern that would take forever to fail.
             "message": {
-                "$regex": query_text,
+                "$regex": re.escape(query_text),
                 "$options": "i"
             },
             "deleted": {
@@ -2307,10 +2631,7 @@ def search_messages():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -2332,14 +2653,11 @@ def create_poll():
             silent=True
         ) or {}
 
-        room = data.get(
-            'room',
-            GLOBAL_ROOM
+        room = clean_room(
+            data.get('room')
         )
 
-        username = data.get(
-            'username'
-        )
+        username = actor_username()
 
         question = (
             data.get(
@@ -2360,11 +2678,11 @@ def create_poll():
             )
         )
 
-        if not username or not question:
+        if not question:
 
             return jsonify({
                 "status": "error",
-                "message": "Username and question are required"
+                "message": "Question is required"
             }), 400
 
         if not isinstance(
@@ -2479,10 +2797,7 @@ def create_poll():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 @app.route(
@@ -2504,9 +2819,7 @@ def vote_poll():
             'msg_id'
         )
 
-        username = data.get(
-            'username'
-        )
+        username = actor_username()
 
         option_ids = data.get(
             'option_ids'
@@ -2533,7 +2846,7 @@ def vote_poll():
             msg_id
         )
 
-        if not object_id or not username:
+        if not object_id:
 
             return jsonify({
                 "status": "error",
@@ -2673,10 +2986,7 @@ def vote_poll():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -2749,10 +3059,7 @@ def get_community_users():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -2778,11 +3085,9 @@ def create_custom_room():
             'room_name'
         )
 
-        creator = data.get(
-            'creator'
-        )
+        creator = actor_username()
 
-        if not room_name or not creator:
+        if not room_name:
 
             return jsonify({
                 "status": "error",
@@ -2825,10 +3130,7 @@ def create_custom_room():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -2854,15 +3156,13 @@ def join_custom_room():
             'room_id'
         )
 
-        username = data.get(
-            'username'
-        )
+        username = actor_username()
 
-        if not room_id or not username:
+        if not room_id:
 
             return jsonify({
                 "status": "error",
-                "message": "Room and username are required"
+                "message": "Room is required"
             }), 400
 
         result = mongo.db.custom_rooms.update_one(
@@ -2890,10 +3190,7 @@ def join_custom_room():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -2908,9 +3205,7 @@ def get_custom_rooms():
 
     try:
 
-        username = request.args.get(
-            'username'
-        )
+        username = actor_username()
 
         query = {}
 
@@ -2968,10 +3263,7 @@ def get_custom_rooms():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -2996,14 +3288,24 @@ def upload_community_file():
                 "message": "GridFS is not available"
             }), 500
 
+        if rate_limited(
+            UPLOAD_BUCKETS,
+            client_ip() + '|' + str(actor_username()),
+            20,
+            3600
+        ):
+
+            return jsonify({
+                "status": "error",
+                "message": "Too many uploads. Try again later."
+            }), 429
+
         file = request.files.get(
             'file'
         )
 
-        username = request.form.get(
-            'username',
-            ''
-        )
+        # The uploader does not get to say who they are.
+        username = actor_username()
 
         file_type = request.form.get(
             'file_type',
@@ -3016,6 +3318,16 @@ def upload_community_file():
                 "status": "error",
                 "message": "No file uploaded"
             }), 400
+
+        if (
+            request.content_length
+            and request.content_length > MAX_UPLOAD_BYTES
+        ):
+
+            return jsonify({
+                "status": "error",
+                "message": "That file is too large."
+            }), 413
 
         filename = (
             file.filename
@@ -3069,10 +3381,7 @@ def upload_community_file():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -3173,14 +3482,8 @@ def create_system_message():
             silent=True
         ) or {}
 
-        room = data.get(
-            'room',
-            GLOBAL_ROOM
-        )
-
-        username = data.get(
-            'username',
-            'System'
+        room = clean_room(
+            data.get('room')
         )
 
         message = data.get(
@@ -3191,6 +3494,28 @@ def create_system_message():
         event = data.get(
             'event'
         )
+
+        # Staff, or whoever created this room, may post an event. The author
+        # is set here, so nobody can sign a message as System.
+        allowed = is_staff()
+
+        if not allowed and room != GLOBAL_ROOM:
+
+            allowed = bool(
+                mongo.db.custom_rooms.find_one({
+                    "room_id": room,
+                    "creator": actor_username()
+                })
+            )
+
+        if not allowed:
+
+            return jsonify({
+                "status": "error",
+                "message": "Only staff can post system messages"
+            }), 403
+
+        username = 'System'
 
         if not message:
 
@@ -3241,10 +3566,7 @@ def create_system_message():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -3266,24 +3588,21 @@ def share_location():
             silent=True
         ) or {}
 
-        username = data.get(
-            'username'
-        )
+        username = actor_username()
 
-        room = data.get(
-            'room',
-            GLOBAL_ROOM
+        room = clean_room(
+            data.get('room')
         )
 
         location = data.get(
             'location'
         )
 
-        if not username or not location:
+        if not location:
 
             return jsonify({
                 "status": "error",
-                "message": "Username, room and location are required"
+                "message": "Location is required"
             }), 400
 
         user_info = get_user_by_username(
@@ -3344,10 +3663,7 @@ def share_location():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -3369,24 +3685,21 @@ def share_destination():
             silent=True
         ) or {}
 
-        username = data.get(
-            'username'
-        )
+        username = actor_username()
 
-        room = data.get(
-            'room',
-            GLOBAL_ROOM
+        room = clean_room(
+            data.get('room')
         )
 
         destination = data.get(
             'destination'
         )
 
-        if not username or not destination:
+        if not destination:
 
             return jsonify({
                 "status": "error",
-                "message": "Username, room and destination are required"
+                "message": "Destination is required"
             }), 400
 
         user_info = get_user_by_username(
@@ -3447,10 +3760,7 @@ def share_destination():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -3472,24 +3782,21 @@ def share_trip_plan():
             silent=True
         ) or {}
 
-        username = data.get(
-            'username'
-        )
+        username = actor_username()
 
-        room = data.get(
-            'room',
-            GLOBAL_ROOM
+        room = clean_room(
+            data.get('room')
         )
 
         trip_plan = data.get(
             'trip_plan'
         )
 
-        if not username or not trip_plan:
+        if not trip_plan:
 
             return jsonify({
                 "status": "error",
-                "message": "Username, room and trip plan are required"
+                "message": "Trip plan is required"
             }), 400
 
         user_info = get_user_by_username(
@@ -3550,10 +3857,7 @@ def share_trip_plan():
 
     except Exception as e:
 
-        return jsonify({
-            "status": "error",
-            "message": str(e)
-        }), 500
+        return server_error(e)
 
 
 # ============================================================
@@ -3571,16 +3875,31 @@ def chat():
 
     try:
 
+        if ai_rate_limited(client_ip()):
+
+            return jsonify({
+                "status": "error",
+                "message": "Too many requests. Try again in a few minutes."
+            }), 429
+
         data = request.get_json(
             silent=True
-        )
+        ) or {}
 
         user_msg = data.get(
             "message"
         )
 
-        user_id = data.get(
-            "user_id"
+        # History is filed against the signed-in user when the request
+        # carries a valid token, never against an id the caller chose.
+        token_payload = read_auth_token(
+            bearer_token()
+        )
+
+        user_id = (
+            token_payload.get('uid')
+            if token_payload
+            else None
         )
 
         headers = {
