@@ -149,15 +149,95 @@ def test_a_token_from_a_deleted_account_is_refused(client):
     assert response.status_code == 401
 
 
-def test_a_cookie_alone_is_not_a_sign_in(client):
-    """The guard reads the header only, which is what keeps CSRF out."""
-    user = make_user('cookieperson')
+def test_login_sets_a_cookie_the_browser_can_send_cross_origin(client):
+    make_user('cookiecarrier', password='secret123')
 
-    client.set_cookie('session', token_for(user))
+    response = client.post('/login', json={
+        'username': 'cookiecarrier',
+        'password': 'secret123'
+    })
 
-    response = client.post('/api/community/send', json={'message': 'hi'})
+    cookie = response.headers.get('Set-Cookie', '')
 
-    assert response.status_code == 401
+    assert main.AUTH_COOKIE_NAME in cookie
+    assert 'HttpOnly' in cookie
+    assert 'Secure' in cookie
+    assert 'SameSite=None' in cookie
+
+
+def test_the_cookie_carries_the_session_for_reads(client):
+    user = make_user('cookiereader')
+
+    client.set_cookie(main.AUTH_COOKIE_NAME, token_for(user))
+
+    response = client.get('/svc/me')
+
+    assert response.status_code == 200
+    assert response.get_json()['user']['username'] == 'cookiereader'
+
+
+def test_a_cookie_session_cannot_write_from_another_site(client):
+    """A cookie is attached by the browser on its own; the origin decides."""
+    user = make_user('cookievictim')
+
+    client.set_cookie(main.AUTH_COOKIE_NAME, token_for(user))
+
+    response = client.post(
+        '/api/community/send',
+        json={'message': 'posted by another site'},
+        headers={'Origin': 'https://evil.example'}
+    )
+
+    assert response.status_code == 403
+
+
+def test_a_cookie_session_writes_from_his_own_site(client):
+    user = make_user('cookiewriter')
+
+    client.set_cookie(main.AUTH_COOKIE_NAME, token_for(user))
+
+    response = client.post(
+        '/api/community/send',
+        json={'message': 'from the real page'},
+        headers={'Origin': 'https://smart-ai.runasp.net'}
+    )
+
+    assert response.status_code == 201
+    assert response.get_json()['data']['username'] == 'cookiewriter'
+
+
+def test_a_header_request_needs_no_origin(client):
+    """The bearer header is not attached by the browser, so it is enough."""
+    user = make_user('headerperson')
+
+    response = client.post(
+        '/api/community/send',
+        json={'message': 'hi'},
+        headers=dict(auth(user), Origin='https://evil.example')
+    )
+
+    assert response.status_code == 201
+
+
+def test_the_allowed_origin_is_echoed_with_credentials(client):
+    user = make_user('corsuser')
+
+    response = client.get(
+        '/svc/me',
+        headers=dict(auth(user), Origin='https://smart-ai.runasp.net')
+    )
+
+    assert response.headers['Access-Control-Allow-Origin'] == 'https://smart-ai.runasp.net'
+    assert response.headers['Access-Control-Allow-Credentials'] == 'true'
+
+
+def test_a_stranger_origin_gets_no_allow_header(client):
+    response = client.get(
+        '/svc/me',
+        headers={'Origin': 'https://evil.example'}
+    )
+
+    assert 'Access-Control-Allow-Origin' not in response.headers
 
 
 def test_media_stays_public(client):

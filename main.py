@@ -74,10 +74,22 @@ def after_request(response):
             'Access-Control-Allow-Origin'
         ] = origin
 
+        # The session cookie travels with the request, so the browser only
+        # hands the response back to the page when this is true. A wildcard
+        # origin cannot be combined with it, which is why the origin above is
+        # echoed rather than starred.
+        response.headers[
+            'Access-Control-Allow-Credentials'
+        ] = 'true'
+
         response.headers.add(
             'Vary',
             'Origin'
         )
+
+    response.headers[
+        'X-Content-Type-Options'
+    ] = 'nosniff'
 
     response.headers.add(
         'Access-Control-Allow-Headers',
@@ -697,6 +709,49 @@ def read_auth_token(token):
     return payload
 
 
+AUTH_COOKIE_NAME = 'st_session'
+
+
+def request_token():
+    """
+    The login token and where it came from.
+
+    The Authorization header wins. The cookie is the fallback, for a frontend
+    that keeps the session in a cookie across origins.
+    """
+    token = bearer_token()
+
+    if token:
+        return token, 'header'
+
+    cookie = request.cookies.get(
+        AUTH_COOKIE_NAME
+    )
+
+    if cookie:
+        return cookie, 'cookie'
+
+    return None, None
+
+
+def cross_site_ok():
+    """
+    Whether a request that carries only a cookie came from one of our pages.
+
+    A cookie is attached by the browser on its own, so it cannot prove where
+    the request started. The Origin header can: a page on another site sends
+    its own origin, and the browser will not let it lie about that.
+    """
+    origin = request.headers.get('Origin')
+
+    if origin:
+        return origin in ALLOWED_ORIGINS
+
+    # No Origin: same-origin calls and non-browser clients, which cannot ride
+    # somebody else's cookie.
+    return True
+
+
 def bearer_token():
     """
     The token from the Authorization header, and never from a cookie.
@@ -756,8 +811,10 @@ def require_signed_in_user():
     if path.startswith(PUBLIC_COMMUNITY_PREFIXES):
         return None
 
+    token, source = request_token()
+
     payload = read_auth_token(
-        bearer_token()
+        token
     )
 
     if not payload:
@@ -767,6 +824,17 @@ def require_signed_in_user():
             "message": "Sign in to use the community.",
             "code": "auth_required"
         }), 401
+
+    if (
+        source == 'cookie'
+        and request.method not in ('GET', 'HEAD', 'OPTIONS')
+        and not cross_site_ok()
+    ):
+
+        return jsonify({
+            "status": "error",
+            "message": "Cross-site request refused."
+        }), 403
 
     user = get_user_by_id(
         payload.get('uid')
@@ -781,6 +849,8 @@ def require_signed_in_user():
         }), 401
 
     g.current_user = user
+
+    g.token_source = source
 
     return None
 
@@ -1139,11 +1209,13 @@ def login():
                 }
             )
 
-            return jsonify({
+            token = issue_auth_token(user)
+
+            response = jsonify({
                 "status": "success",
 
                 # Sent back by the client as "Authorization: Bearer ...".
-                "token": issue_auth_token(user),
+                "token": token,
 
                 "username": user['username'],
 
@@ -1170,7 +1242,23 @@ def login():
                 ),
 
                 "message": "Login successful!"
-            }), 200
+            })
+
+            # The same token in a cookie, for a frontend that keeps the
+            # session there. SameSite=None because the page is served from
+            # another origin; Secure because a None cookie over plain http is
+            # dropped by the browser.
+            response.set_cookie(
+                AUTH_COOKIE_NAME,
+                token,
+                max_age=AUTH_TOKEN_MAX_AGE,
+                httponly=True,
+                secure=True,
+                samesite='None',
+                path='/'
+            )
+
+            return response, 200
 
         return jsonify({
             "status": "error",
@@ -1204,8 +1292,10 @@ def who_am_i():
     if request.method == 'OPTIONS':
         return make_response('', 204)
 
+    token, source = request_token()
+
     payload = read_auth_token(
-        bearer_token()
+        token
     )
 
     user = (
