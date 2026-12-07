@@ -34,19 +34,39 @@ app.config['JSON_SORT_KEYS'] = False
 # 2. CORS
 # ============================================================
 
+# Credentialed requests cannot carry a wildcard origin - browsers refuse the
+# combination outright, so the allowlist is explicit.
+ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        'ALLOWED_ORIGINS',
+        'https://smart-ai.runasp.net,http://localhost:5173,http://localhost:8099,http://127.0.0.1:8099'
+    ).split(',')
+    if origin.strip()
+]
+
 CORS(
     app,
-    resources={r"/*": {"origins": "*"}},
+    resources={r"/*": {"origins": ALLOWED_ORIGINS}},
     supports_credentials=True
 )
 
 
 @app.after_request
 def after_request(response):
-    response.headers.add(
-        'Access-Control-Allow-Origin',
-        '*'
-    )
+    # Echo the caller's origin only when it is on the allowlist.
+    origin = request.headers.get('Origin', '')
+
+    if origin in ALLOWED_ORIGINS:
+
+        response.headers[
+            'Access-Control-Allow-Origin'
+        ] = origin
+
+        response.headers.add(
+            'Vary',
+            'Origin'
+        )
 
     response.headers.add(
         'Access-Control-Allow-Headers',
@@ -107,6 +127,8 @@ GLOBAL_ROOM = "global_group"
 MAX_HISTORY_LIMIT = 100
 
 MAX_SEARCH_LIMIT = 100
+
+LOGIN_BUCKETS = {}
 
 
 def utc_now():
@@ -645,7 +667,27 @@ def login():
 
         data = request.get_json(
             silent=True
-        )
+        ) or {}
+
+        attempt_key = (
+            request.headers.get('X-Forwarded-For', '')
+            .split(',')[0]
+            .strip()
+            or request.remote_addr
+            or 'unknown'
+        ) + '|' + str(
+            data.get('email') or data.get('username') or ''
+        ).lower()
+
+        if rate_limited(LOGIN_BUCKETS, attempt_key, 10, 900):
+
+            return jsonify({
+                "status": "error",
+                "message": (
+                    "Too many sign-in attempts. "
+                    "Try again in a few minutes."
+                )
+            }), 429
 
         user = mongo.db.users.find_one({
             "$or": [
@@ -2964,10 +3006,26 @@ def upload_community_file():
             or 'community_file'
         )
 
-        content_type = (
-            file.content_type
-            or 'application/octet-stream'
-        )
+        # The uploader does not get to say what the file is. Sniff the bytes.
+        head = file.stream.read(16)
+
+        file.stream.seek(0)
+
+        content_type, extension = sniff_upload(head)
+
+        if not content_type:
+
+            return jsonify({
+                "status": "error",
+                "message": (
+                    "Only images (JPEG, PNG, GIF, WEBP) "
+                    "and PDF documents can be uploaded."
+                )
+            }), 400
+
+        if not file.filename:
+
+            filename = 'community_file' + extension
 
         file_id = fs.put(
             file,
@@ -3037,17 +3095,35 @@ def get_community_media(
             object_id
         )
 
+        data = grid_file.read()
+
+        # Decide from the bytes, not from what was stored or claimed: files
+        # already in GridFS keep their old metadata, and this is what stops an
+        # old HTML upload from executing on this domain.
+        content_type, _ = sniff_upload(data[:16])
+
+        inline = content_type in SNIFFED_TYPES and (
+            content_type.startswith('image/')
+        )
+
+        if not content_type:
+            content_type = 'application/octet-stream'
+
+        safe_name = (
+            grid_file.filename
+            or 'file'
+        ).replace('"', '').replace('\\', '')
+
         return Response(
-            grid_file.read(),
-            mimetype=(
-                grid_file.content_type
-                or 'application/octet-stream'
-            ),
+            data,
+            mimetype=content_type,
             headers={
                 "Content-Disposition": (
-                    f'inline; filename="'
-                    f'{grid_file.filename}"'
+                    ('inline' if inline else 'attachment')
+                    + f'; filename="{safe_name}"'
                 ),
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'",
                 "Cache-Control": (
                     "public, max-age=31536000"
                 )
@@ -3637,6 +3713,277 @@ def save_feedback():
             "message": "Feedback received!"
         }), 201
 
+
+# ============================================================
+# 35b. UPLOAD SNIFFING
+# ============================================================
+
+SNIFFED_TYPES = {
+    'image/jpeg': '.jpg',
+    'image/png': '.png',
+    'image/gif': '.gif',
+    'image/webp': '.webp',
+    'application/pdf': '.pdf'
+}
+
+
+def sniff_upload(head):
+    """
+    Identify a file from its first bytes. Returns (content_type, extension) or
+    (None, None) for anything not on the list.
+    """
+
+    if head[:3] == b'\xff\xd8\xff':
+        return 'image/jpeg', '.jpg'
+
+    if head[:8] == b'\x89PNG\r\n\x1a\n':
+        return 'image/png', '.png'
+
+    if head[:6] in (b'GIF87a', b'GIF89a'):
+        return 'image/gif', '.gif'
+
+    if head[:4] == b'RIFF' and head[8:12] == b'WEBP':
+        return 'image/webp', '.webp'
+
+    if head[:5] == b'%PDF-':
+        return 'application/pdf', '.pdf'
+
+    return None, None
+
+
+# ============================================================
+# 36. AI PROXY - CHAT
+# ============================================================
+
+AI_ALLOWED_MODELS = {
+    'openai/gpt-oss-120b'
+}
+
+AI_MAX_BODY_BYTES = 32 * 1024
+
+AI_UPSTREAM_TIMEOUT = 35
+
+AI_RATE_LIMIT = 30
+
+AI_RATE_WINDOW = 600
+
+AI_RATE_BUCKETS = {}
+
+
+def rate_limited(bucket, key, limit, window):
+    """
+    Count hits per key inside a moving window.
+
+    Per instance, like every counter here: serverless instances do not share
+    this dict, so the real ceiling is the limit times the warm instance count.
+    """
+
+    now = utc_now().timestamp()
+
+    hits = [
+        t for t in bucket.get(key, [])
+        if now - t < window
+    ]
+
+    if len(hits) >= limit:
+
+        bucket[key] = hits
+
+        return True
+
+    hits.append(now)
+
+    bucket[key] = hits
+
+    return False
+
+
+def ai_rate_limited(ip):
+    """
+    Count requests per IP inside a moving window.
+
+    Per instance: serverless instances do not share this dict, so the real
+    ceiling is the limit times the number of warm instances. Good enough to
+    stop one script from spending the key; not a substitute for a gateway.
+    """
+
+    now = utc_now().timestamp()
+
+    hits = [
+        t for t in AI_RATE_BUCKETS.get(ip, [])
+        if now - t < AI_RATE_WINDOW
+    ]
+
+    if len(hits) >= AI_RATE_LIMIT:
+
+        AI_RATE_BUCKETS[ip] = hits
+
+        return True
+
+    hits.append(now)
+
+    AI_RATE_BUCKETS[ip] = hits
+
+    return False
+
+
+def ai_forward(route):
+    """
+    One place that talks to Groq. The key never leaves the server.
+    """
+
+    ip = (
+        request.headers.get('X-Forwarded-For', '')
+        .split(',')[0]
+        .strip()
+        or request.remote_addr
+        or 'unknown'
+    )
+
+    if ai_rate_limited(ip):
+
+        return jsonify({
+            "error": {
+                "message": "Too many requests. Try again in a few minutes."
+            }
+        }), 429
+
+    if (
+        request.content_length
+        and request.content_length > AI_MAX_BODY_BYTES
+    ):
+
+        return jsonify({
+            "error": {
+                "message": "Request too large."
+            }
+        }), 413
+
+    data = request.get_json(silent=True) or {}
+
+    messages = data.get('messages')
+
+    if not isinstance(messages, list) or not messages:
+
+        return jsonify({
+            "error": {
+                "message": "messages is required"
+            }
+        }), 400
+
+    model = data.get(
+        'model',
+        'openai/gpt-oss-120b'
+    )
+
+    if model not in AI_ALLOWED_MODELS:
+
+        return jsonify({
+            "error": {
+                "message": "model not allowed"
+            }
+        }), 400
+
+    body = {
+        "model": model,
+        "messages": messages
+    }
+
+    if 'temperature' in data:
+        body['temperature'] = data['temperature']
+
+    if 'max_tokens' in data:
+        body['max_tokens'] = min(
+            int(data['max_tokens']),
+            1000
+        )
+
+    if route == 'places':
+        body['response_format'] = {
+            "type": "json_object"
+        }
+
+    try:
+
+        upstream = requests.post(
+            GROQ_API_URL,
+            json=body,
+            headers={
+                "Authorization": (
+                    f"Bearer {GROQ_API_KEY}"
+                ),
+                "Content-Type": (
+                    "application/json"
+                )
+            },
+            timeout=AI_UPSTREAM_TIMEOUT
+        )
+
+    except requests.Timeout:
+
+        return jsonify({
+            "error": {
+                "message": "The model took too long. Try again."
+            }
+        }), 504
+
+    except Exception:
+
+        return jsonify({
+            "error": {
+                "message": "AI request failed"
+            }
+        }), 502
+
+    if upstream.status_code != 200:
+
+        try:
+            detail = upstream.json()
+        except Exception:
+            detail = None
+
+        message = (
+            (detail or {})
+            .get('error', {})
+            .get('message')
+            or f"Groq API HTTP {upstream.status_code}"
+        )
+
+        return jsonify({
+            "error": {
+                "message": message
+            }
+        }), upstream.status_code
+
+    return jsonify(upstream.json()), 200
+
+
+@app.route(
+    '/api/ai/chat',
+    methods=['POST', 'OPTIONS']
+)
+def ai_chat():
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    return ai_forward('chat')
+
+
+# ============================================================
+# 37. AI PROXY - PLACES
+# ============================================================
+
+@app.route(
+    '/api/ai/places',
+    methods=['POST', 'OPTIONS']
+)
+def ai_places():
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    return ai_forward('places')
 
 # ============================================================
 # 35. START APP
