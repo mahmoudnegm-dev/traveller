@@ -578,6 +578,28 @@ def create_indexes():
             unique=True
         )
 
+        mongo.db.community_posts.create_index(
+            [
+                ("created_at", -1),
+                ("kind", 1)
+            ]
+        )
+
+        mongo.db.community_posts.create_index(
+            "username"
+        )
+
+        mongo.db.community_post_comments.create_index(
+            [
+                ("post_id", 1),
+                ("created_at", 1)
+            ]
+        )
+
+        mongo.db.community_post_comments.create_index(
+            "username"
+        )
+
     except Exception:
         # Never prevent the application from starting
         # because an index already exists or MongoDB temporarily
@@ -3478,6 +3500,60 @@ def purge_account(user):
         {"user_id": user_id}
     ).deleted_count
 
+    # The forum: the posts go, and the replies under them go with them. A
+    # reply left on someone else's post is removed and that post's counter is
+    # corrected, so no post ends up claiming replies that are not there.
+    own_posts = list(mongo.db.community_posts.find(
+        {"username": username}, {"_id": 1}
+    ))
+
+    replies_under_own_posts = 0
+
+    for post in own_posts:
+
+        replies_under_own_posts += (
+            mongo.db.community_post_comments.delete_many(
+                {"post_id": str(post['_id'])}
+            ).deleted_count
+        )
+
+    removed['posts'] = mongo.db.community_posts.delete_many(
+        {"username": username}
+    ).deleted_count
+    removed['replies_under_own_posts'] = replies_under_own_posts
+
+    my_replies = list(mongo.db.community_post_comments.find(
+        {"username": username}, {"post_id": 1}
+    ))
+
+    touched = {}
+
+    for reply in my_replies:
+
+        post_id = reply.get('post_id')
+        touched[post_id] = touched.get(post_id, 0) + 1
+
+    removed['replies'] = mongo.db.community_post_comments.delete_many(
+        {"username": username}
+    ).deleted_count
+
+    for post_id, count in touched.items():
+
+        object_id = safe_object_id(post_id)
+
+        if not object_id:
+            continue
+
+        mongo.db.community_posts.update_one(
+            {"_id": object_id},
+            {"$inc": {"comment_count": -count}}
+        )
+
+    removed['post_reactions'] = mongo.db.community_posts.update_many(
+        {},
+        {"$unset": {"reactions." + username: ""}}
+    ).modified_count if username and '.' not in username else 0
+
     # Rooms the account opened stay: other people are still in them, and
     # closing a room is a moderation decision, not an account one.
     removed['account'] = mongo.db.users.delete_one(
@@ -3532,6 +3608,695 @@ def delete_my_account():
         )
 
         return response, 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# 16c. FORUM: posts, replies, stories and tips
+# ============================================================
+#
+# A post is one row in community_posts. Replies live in
+# community_post_comments, keyed by the post's id as a string. Stories and
+# tips are not separate tables: they are the same row with a different kind,
+# because the author, the badge, the replies and the reactions are the same.
+#
+# Two rules carry the design:
+#
+# 1. The badge is read from the account every time a post is rendered. It is
+#    never copied onto the post, so revoking verification takes the badge off
+#    every post that person ever wrote, at once.
+# 2. A tip is a claim other people are meant to rely on, so only a verified
+#    account may post one. Stories stay open to everyone.
+
+FORUM_KINDS = ('post', 'story', 'tip')
+
+MAX_POST_TITLE = 140
+
+MAX_POST_BODY = 5000
+
+MAX_COMMENT_BODY = 2000
+
+MAX_REACTION = 16
+
+FORUM_POST_BUCKETS = {}
+
+FORUM_COMMENT_BUCKETS = {}
+
+
+def forum_author(username):
+    """
+    The author as the forum shows them: the badge read live, not copied.
+
+    Cached for the length of one request, because a page of posts would
+    otherwise ask the database the same question twenty times.
+    """
+
+    cache = getattr(g, 'forum_author_cache', None)
+
+    if cache is None:
+        cache = {}
+        g.forum_author_cache = cache
+
+    if username in cache:
+        return cache[username]
+
+    user = get_user_by_username(username) if username else None
+
+    if not user:
+
+        out = {
+            "username": username,
+            "profile_pic": None,
+            "verified": False,
+            "verification": None,
+            "exists": False
+        }
+
+    else:
+
+        out = {
+            "username": user.get('username'),
+            "profile_pic": user.get('profile_pic'),
+            "verified": bool(user.get('verified')),
+            "verification": verification_out(
+                user.get('verification') or {}
+            ) if user.get('verified') else None,
+            "exists": True
+        }
+
+    cache[username] = out
+
+    return out
+
+
+def forum_time(value):
+    return iso_utc(value) if isinstance(value, datetime) else value
+
+
+def forum_reaction_summary(row, viewer):
+    reactions = row.get('reactions') or {}
+
+    if not isinstance(reactions, dict):
+        reactions = {}
+
+    counts = {}
+
+    for emoji in reactions.values():
+
+        if emoji:
+            counts[emoji] = counts.get(emoji, 0) + 1
+
+    return {
+        "reaction_counts": counts,
+        "my_reaction": reactions.get(viewer) if viewer else None
+    }
+
+
+def build_post_response(post, viewer=None):
+    out = {
+        "post_id": str(post['_id']),
+        "kind": post.get('kind') or 'post',
+        "title": post.get('title') or '',
+        "body": post.get('body') or '',
+        "author": forum_author(post.get('username')),
+        "comment_count": int(post.get('comment_count') or 0),
+        "created_at": forum_time(post.get('created_at')),
+        "edited_at": forum_time(post.get('edited_at'))
+    }
+
+    out.update(forum_reaction_summary(post, viewer))
+
+    return out
+
+
+def build_comment_response(comment, viewer=None):
+    out = {
+        "comment_id": str(comment['_id']),
+        "post_id": comment.get('post_id'),
+        "body": comment.get('body') or '',
+        "author": forum_author(comment.get('username')),
+        "created_at": forum_time(comment.get('created_at')),
+        "edited_at": forum_time(comment.get('edited_at'))
+    }
+
+    out.update(forum_reaction_summary(comment, viewer))
+
+    return out
+
+
+def forum_post_or_error(post_id):
+    """(post, None) or (None, response) for a post id in the URL."""
+    object_id = safe_object_id(post_id)
+
+    if not object_id:
+        return None, (jsonify({
+            "status": "error",
+            "message": "Invalid post ID"
+        }), 400)
+
+    post = mongo.db.community_posts.find_one({"_id": object_id})
+
+    if not post:
+        return None, (jsonify({
+            "status": "error",
+            "message": "Post not found"
+        }), 404)
+
+    return post, None
+
+
+def visible_post_query():
+    # A hidden post is not in the forum. Moderation arrives in its own slice;
+    # until then nothing writes the flag, and a read path that already honours
+    # it is one less thing to remember later.
+    return {"hidden": {"$ne": True}}
+
+
+@app.route(
+    '/api/community/posts',
+    methods=['GET', 'POST', 'OPTIONS']
+)
+def forum_posts():
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    if request.method == 'GET':
+        return forum_list_posts()
+
+    return forum_create_post()
+
+
+def forum_create_post():
+    """Write one post, story or tip."""
+    try:
+
+        if rate_limited(FORUM_POST_BUCKETS, client_ip(), 30, 3600):
+
+            return jsonify({
+                "status": "error",
+                "message": "Too many posts. Try again in a while."
+            }), 429
+
+        data = request.get_json(silent=True) or {}
+
+        kind = (data.get('kind') or 'post')
+
+        if kind not in FORUM_KINDS:
+
+            return jsonify({
+                "status": "error",
+                "message": "Unknown post kind.",
+                "field": "kind"
+            }), 400
+
+        title = (data.get('title') or '').strip()
+
+        body = (data.get('body') or '').strip()
+
+        if kind in ('post', 'tip') and not title:
+
+            return jsonify({
+                "status": "error",
+                "message": "A title is required.",
+                "field": "title"
+            }), 400
+
+        if not body:
+
+            return jsonify({
+                "status": "error",
+                "message": "A post needs some text.",
+                "field": "body"
+            }), 400
+
+        if len(title) > MAX_POST_TITLE:
+
+            return jsonify({
+                "status": "error",
+                "message": "That title is too long.",
+                "field": "title"
+            }), 400
+
+        if len(body) > MAX_POST_BODY:
+
+            return jsonify({
+                "status": "error",
+                "message": "That post is too long.",
+                "field": "body"
+            }), 400
+
+        user = getattr(g, 'current_user', None)
+
+        if not user:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to use the community.",
+                "code": "auth_required"
+            }), 401
+
+        # A tip is advice other people act on. The flag is read from the
+        # account at the moment of writing, so a revoked account cannot post
+        # one, and nothing on the post itself says otherwise.
+        if kind == 'tip' and not user.get('verified'):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only verified accounts can post tips.",
+                "code": "verified_only"
+            }), 403
+
+        now = utc_now()
+
+        row = {
+            "username": user.get('username'),
+            "user_id": str(user['_id']),
+            "kind": kind,
+            "title": title,
+            "body": body,
+            "created_at": now,
+            "edited_at": None,
+            "hidden": False,
+            "comment_count": 0,
+            "reactions": {}
+        }
+
+        result = mongo.db.community_posts.insert_one(row)
+
+        row['_id'] = result.inserted_id
+
+        return jsonify({
+            "status": "success",
+            "data": build_post_response(row, user.get('username'))
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+def forum_list_posts():
+    """Newest first, one page at a time."""
+    try:
+
+        viewer = actor_username()
+
+        limit = normalize_limit(
+            request.args.get('limit', 20),
+            default=20,
+            maximum=50
+        )
+
+        query = visible_post_query()
+
+        kind = request.args.get('kind')
+
+        if kind:
+
+            if kind not in FORUM_KINDS:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Unknown post kind.",
+                    "field": "kind"
+                }), 400
+
+            query["kind"] = kind
+
+        author = (request.args.get('author') or '').strip()
+
+        if author:
+            query["username"] = author
+
+        before = parse_iso_datetime(request.args.get('before'))
+
+        after = parse_iso_datetime(request.args.get('after'))
+
+        if before or after:
+
+            window = {}
+
+            if before:
+                window["$lt"] = before
+
+            if after:
+                window["$gt"] = after
+
+            query["created_at"] = window
+
+        rows = list(
+            mongo.db.community_posts
+            .find(query)
+            # Two posts can land in the same millisecond, which is the
+            # precision the database stores, so the id breaks the tie and the
+            # order stays stable for the reader.
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(limit)
+        )
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "data": [build_post_response(row, viewer) for row in rows]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/posts/<post_id>',
+    methods=['GET', 'DELETE', 'OPTIONS']
+)
+def forum_post(post_id):
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    if request.method == 'GET':
+        return forum_read_post(post_id)
+
+    return forum_delete_post(post_id)
+
+
+def forum_read_post(post_id):
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        return jsonify({
+            "status": "success",
+            "data": build_post_response(post, actor_username())
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+def forum_delete_post(post_id):
+    """The author removes their own post, replies and all."""
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        user = getattr(g, 'current_user', None)
+
+        mine = bool(user) and post.get('username') == user.get('username')
+
+        # An admin can take a post down; the author can take their own down.
+        if not mine and not is_admin(user):
+
+            return jsonify({
+                "status": "error",
+                "message": "You can only delete your own posts"
+            }), 403
+
+        comments = mongo.db.community_post_comments.delete_many(
+            {"post_id": str(post['_id'])}
+        ).deleted_count
+
+        mongo.db.community_posts.delete_one({"_id": post['_id']})
+
+        return jsonify({
+            "status": "success",
+            "data": {
+                "post_id": str(post['_id']),
+                "deleted": True,
+                "comments_removed": comments
+            }
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/posts/<post_id>/comments',
+    methods=['GET', 'POST', 'OPTIONS']
+)
+def forum_comments(post_id):
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    if request.method == 'GET':
+        return forum_list_comments(post_id)
+
+    return forum_create_comment(post_id)
+
+
+def forum_create_comment(post_id):
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        if rate_limited(FORUM_COMMENT_BUCKETS, client_ip(), 60, 3600):
+
+            return jsonify({
+                "status": "error",
+                "message": "Too many replies. Try again in a while."
+            }), 429
+
+        data = request.get_json(silent=True) or {}
+
+        body = (data.get('body') or '').strip()
+
+        if not body:
+
+            return jsonify({
+                "status": "error",
+                "message": "A reply needs some text.",
+                "field": "body"
+            }), 400
+
+        if len(body) > MAX_COMMENT_BODY:
+
+            return jsonify({
+                "status": "error",
+                "message": "That reply is too long.",
+                "field": "body"
+            }), 400
+
+        user = getattr(g, 'current_user', None)
+
+        now = utc_now()
+
+        row = {
+            "post_id": str(post['_id']),
+            "username": user.get('username'),
+            "user_id": str(user['_id']),
+            "body": body,
+            "created_at": now,
+            "edited_at": None,
+            "hidden": False,
+            "reactions": {}
+        }
+
+        result = mongo.db.community_post_comments.insert_one(row)
+
+        row['_id'] = result.inserted_id
+
+        mongo.db.community_posts.update_one(
+            {"_id": post['_id']},
+            {"$inc": {"comment_count": 1}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "data": build_comment_response(row, user.get('username'))
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+def forum_list_comments(post_id):
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        limit = normalize_limit(
+            request.args.get('limit', 50),
+            default=50,
+            maximum=100
+        )
+
+        query = {
+            "post_id": str(post['_id']),
+            "hidden": {"$ne": True}
+        }
+
+        before = parse_iso_datetime(request.args.get('before'))
+
+        if before:
+            query["created_at"] = {"$gt": before}
+
+        rows = list(
+            mongo.db.community_post_comments
+            .find(query)
+            .sort([("created_at", 1), ("_id", 1)])
+            .limit(limit)
+        )
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "data": [
+                build_comment_response(row, actor_username())
+                for row in rows
+            ]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/posts/<post_id>/comments/<comment_id>',
+    methods=['DELETE', 'OPTIONS']
+)
+def forum_delete_comment(post_id, comment_id):
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        object_id = safe_object_id(comment_id)
+
+        if not object_id:
+
+            return jsonify({
+                "status": "error",
+                "message": "Invalid comment ID"
+            }), 400
+
+        comment = mongo.db.community_post_comments.find_one({
+            "_id": object_id,
+            "post_id": str(post['_id'])
+        })
+
+        if not comment:
+
+            return jsonify({
+                "status": "error",
+                "message": "Reply not found"
+            }), 404
+
+        user = getattr(g, 'current_user', None)
+
+        mine = bool(user) and comment.get('username') == user.get('username')
+
+        if not mine and not is_admin(user):
+
+            return jsonify({
+                "status": "error",
+                "message": "You can only delete your own replies"
+            }), 403
+
+        mongo.db.community_post_comments.delete_one({"_id": object_id})
+
+        mongo.db.community_posts.update_one(
+            {"_id": post['_id'], "comment_count": {"$gt": 0}},
+            {"$inc": {"comment_count": -1}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "data": {
+                "comment_id": str(object_id),
+                "post_id": str(post['_id']),
+                "deleted": True
+            }
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/posts/<post_id>/react',
+    methods=['POST', 'OPTIONS']
+)
+def forum_react(post_id):
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        data = request.get_json(silent=True) or {}
+
+        emoji = (data.get('reaction') or data.get('emoji') or '').strip()
+
+        if not emoji:
+
+            return jsonify({
+                "status": "error",
+                "message": "A reaction is required.",
+                "field": "reaction"
+            }), 400
+
+        if len(emoji) > MAX_REACTION:
+
+            return jsonify({
+                "status": "error",
+                "message": "That is not a reaction.",
+                "field": "reaction"
+            }), 400
+
+        username = actor_username()
+
+        current = post.get('reactions') or {}
+
+        if current.get(username) == emoji:
+
+            # The same reaction twice takes it back off.
+            mongo.db.community_posts.update_one(
+                {"_id": post['_id']},
+                {"$unset": {"reactions." + username: ""}}
+            )
+
+        else:
+
+            mongo.db.community_posts.update_one(
+                {"_id": post['_id']},
+                {"$set": {"reactions." + username: emoji}}
+            )
+
+        updated = mongo.db.community_posts.find_one({"_id": post['_id']})
+
+        return jsonify({
+            "status": "success",
+            "data": build_post_response(updated, username)
+        }), 200
 
     except Exception as e:
 

@@ -88,7 +88,9 @@ def fresh_state():
         main.AI_RATE_BUCKETS,
         main.FORGOT_BUCKETS,
         main.FORGOT_EMAIL_BUCKETS,
-        main.RESET_BUCKETS
+        main.RESET_BUCKETS,
+        main.FORUM_POST_BUCKETS,
+        main.FORUM_COMMENT_BUCKETS
     ):
         bucket.clear()
 
