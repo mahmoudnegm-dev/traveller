@@ -21,6 +21,7 @@ EXPECTED_ROUTES = {
     ('/register', 'POST'),
     ('/login', 'POST'),
     ('/api/update-profile', 'POST'),
+    ('/svc/me', 'GET'),
     ('/api/community/history', 'GET'),
     ('/api/community/send', 'POST'),
     ('/api/community/messages/new', 'GET'),
@@ -650,6 +651,47 @@ def test_a_token_signed_with_the_published_default_key_is_refused(client):
 
     response = client.get(
         '/api/community/history',
+        headers={'Authorization': 'Bearer ' + forged}
+    )
+
+    assert response.status_code == 401
+
+
+# ------------------------------------------------------------
+# 8. /svc/me
+# ------------------------------------------------------------
+
+def test_svc_me_returns_the_token_user(client):
+    actor = make_user('whome', role='admin')
+
+    response = client.get('/svc/me', headers=auth(actor))
+
+    body = response.get_json()
+
+    assert response.status_code == 200
+    assert body['user']['username'] == 'whome'
+    assert body['user']['email'] == 'whome@example.com'
+    assert body['user']['role'] == 'admin'
+    assert body['user']['id'] == str(actor['_id'])
+
+
+def test_svc_me_is_a_clean_401_without_a_token(client):
+    response = client.get('/svc/me')
+
+    assert response.status_code == 401
+    assert response.get_json()['code'] == 'auth_required'
+
+
+def test_svc_me_rejects_a_forged_token(client):
+    actor = make_user('whome2')
+
+    forged = main.URLSafeTimedSerializer(
+        main.DEFAULT_SECRET_KEY,
+        salt='traveller-community-session'
+    ).dumps({"uid": str(actor['_id']), "username": 'whome2'})
+
+    response = client.get(
+        '/svc/me',
         headers={'Authorization': 'Bearer ' + forged}
     )
 

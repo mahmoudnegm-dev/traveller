@@ -1186,6 +1186,73 @@ def login():
 
 
 # ============================================================
+# 8b. WHO AM I
+# ============================================================
+
+@app.route(
+    '/svc/me',
+    methods=['GET', 'OPTIONS']
+)
+def who_am_i():
+    """
+    The signed-in user behind the token login handed out.
+
+    One call for the frontend: who is this, what may they do, and a clean 401
+    when there is nobody signed in.
+    """
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    payload = read_auth_token(
+        bearer_token()
+    )
+
+    user = (
+        get_user_by_id(
+            payload.get('uid')
+        )
+        if payload
+        else None
+    )
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Not signed in.",
+            "code": "auth_required"
+        }), 401
+
+    joined_at = user.get(
+        'community_joined_at'
+    )
+
+    return jsonify({
+        "status": "success",
+        "user": {
+            "id": str(user['_id']),
+            "username": user.get('username'),
+            "name": (
+                user.get('name')
+                or user.get('username')
+            ),
+            "email": user.get('email'),
+            "role": user.get('role', 'user'),
+            "profile_pic": user.get(
+                'profile_pic',
+                DEFAULT_PROFILE_PIC
+            ),
+            "community_joined_at": (
+                iso_utc(joined_at)
+                if isinstance(joined_at, datetime)
+                else None
+            )
+        }
+    }), 200
+
+
+# ============================================================
 # 9. UPDATE PROFILE
 # ============================================================
 
