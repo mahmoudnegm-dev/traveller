@@ -7,8 +7,11 @@ from bson.objectid import ObjectId
 from bson import json_util
 from gridfs import GridFS
 from datetime import datetime, timedelta
+import hashlib
 import json
 import re
+import secrets
+import smtplib
 import requests
 from flask import g
 from itsdangerous import (
@@ -557,6 +560,16 @@ def create_indexes():
             unique=True
         )
 
+        mongo.db.password_resets.create_index(
+            "token_hash",
+            unique=True
+        )
+
+        mongo.db.password_resets.create_index(
+            "expires_at",
+            expireAfterSeconds=0
+        )
+
         mongo.db.community_typing.create_index(
             [
                 ("room", 1),
@@ -671,7 +684,9 @@ def issue_auth_token(user):
     """
     return auth_serializer().dumps({
         "uid": str(user['_id']),
-        "username": user.get('username')
+        "username": user.get('username'),
+        # Bumped when the password changes, which retires older tokens.
+        "ver": int(user.get('token_version', 0) or 0)
     })
 
 
@@ -841,6 +856,16 @@ def require_signed_in_user():
     )
 
     if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    if int(payload.get('ver', 0) or 0) != int(
+        user.get('token_version', 0) or 0
+    ):
 
         return jsonify({
             "status": "error",
@@ -1306,7 +1331,11 @@ def who_am_i():
         else None
     )
 
-    if not user:
+    if not user or int(
+        payload.get('ver', 0) or 0
+    ) != int(
+        user.get('token_version', 0) or 0
+    ):
 
         return jsonify({
             "status": "error",
@@ -1339,6 +1368,434 @@ def who_am_i():
                 else None
             )
         }
+    }), 200
+
+
+# ============================================================
+# 8c. PASSWORD RECOVERY
+# ============================================================
+
+RESET_TOKEN_BYTES = 32
+
+# How long a reset link stays good.
+RESET_TOKEN_MAX_AGE = int(
+    os.environ.get('RESET_TOKEN_MAX_AGE', 60 * 60)
+)
+
+MIN_PASSWORD_LENGTH = 8
+
+FORGOT_BUCKETS = {}
+
+FORGOT_EMAIL_BUCKETS = {}
+
+RESET_BUCKETS = {}
+
+
+def mail_settings():
+    """
+    Where to send mail from. Empty values mean mail is not set up.
+    """
+    return {
+        "host": os.environ.get('SMTP_HOST', ''),
+        "port": int(
+            os.environ.get('SMTP_PORT', '587') or 587
+        ),
+        "user": os.environ.get('SMTP_USER', ''),
+        "password": os.environ.get('SMTP_PASS', ''),
+        "sender": (
+            os.environ.get('SMTP_FROM', '')
+            or os.environ.get('SMTP_USER', '')
+        )
+    }
+
+
+def brevo_api_key():
+    """
+    A Brevo key is one variable instead of five, so it wins when it is set.
+    """
+    return os.environ.get('BREVO_API_KEY', '')
+
+
+def mail_configured():
+    """
+    Whether this deployment can send anything at all.
+    """
+    settings = mail_settings()
+
+    if brevo_api_key():
+        return bool(settings['sender'])
+
+    return bool(
+        settings['host']
+        and settings['sender']
+    )
+
+
+def reset_link(token):
+    """
+    The address the mail points at: his site, not the API host.
+    """
+    base = (
+        os.environ.get('FRONTEND_BASE_URL', '')
+        or 'https://smart-ai.runasp.net'
+    ).rstrip('/')
+
+    path = (
+        os.environ.get('MAIL_RESET_PATH')
+        or os.environ.get('RESET_PATH')
+        or '/reset-password'
+    )
+
+    if not path.startswith('/'):
+        path = '/' + path
+
+    return f"{base}{path}?token={token}"
+
+
+def send_reset_mail(to_address, username, token):
+    """
+    One plain message with the link. True when the server took it.
+    """
+    settings = mail_settings()
+
+    if not mail_configured():
+        return False
+
+    body = (
+        "Hello " + str(username or '') + ",\n\n"
+        "Someone asked to reset the password for your Smart Traveller "
+        "account.\n\n"
+        "If that was you, open this link within an hour:\n\n"
+        + reset_link(token) + "\n\n"
+        "If it was not you, ignore this message. Nothing changes until the "
+        "link above is used.\n"
+    )
+
+    message = (
+        "From: " + settings['sender'] + "\r\n"
+        "To: " + to_address + "\r\n"
+        "Subject: Reset your Smart Traveller password\r\n"
+        "MIME-Version: 1.0\r\n"
+        "Content-Type: text/plain; charset=utf-8\r\n"
+        "\r\n"
+        + body
+    )
+
+    if brevo_api_key():
+
+        try:
+            answer = requests.post(
+                'https://api.brevo.com/v3/smtp/email',
+                headers={
+                    "api-key": brevo_api_key(),
+                    "Content-Type": "application/json"
+                },
+                json={
+                    "sender": {
+                        "email": settings['sender'],
+                        "name": "Smart Traveller"
+                    },
+                    "to": [
+                        {
+                            "email": to_address
+                        }
+                    ],
+                    "subject": "Reset your Smart Traveller password",
+                    "textContent": body
+                },
+                timeout=20
+            )
+
+            return answer.status_code in (200, 201, 202)
+
+        except Exception:
+            app.logger.exception('reset mail failed')
+            return False
+
+    try:
+        server = smtplib.SMTP(
+            settings['host'],
+            settings['port'],
+            timeout=15
+        )
+
+        server.ehlo()
+
+        try:
+            server.starttls()
+            server.ehlo()
+
+        except smtplib.SMTPException:
+            # A server that speaks TLS from the first byte.
+            pass
+
+        if settings['user']:
+            server.login(
+                settings['user'],
+                settings['password']
+            )
+
+        server.sendmail(
+            settings['sender'],
+            [to_address],
+            message.encode('utf-8')
+        )
+
+        server.quit()
+
+        return True
+
+    except Exception:
+        app.logger.exception('reset mail failed')
+        return False
+
+
+def hash_reset_token(token):
+    """
+    Only the hash is stored: the mail is the only copy of the token.
+    """
+    return hashlib.sha256(
+        token.encode('utf-8')
+    ).hexdigest()
+
+
+def create_reset_token(user):
+    """
+    A fresh single-use token, and every older one for this account dies.
+    """
+    token = secrets.token_urlsafe(
+        RESET_TOKEN_BYTES
+    )
+
+    now = utc_now()
+
+    mongo.db.password_resets.update_many(
+        {
+            "user_id": str(user['_id']),
+            "used_at": None
+        },
+        {
+            "$set": {
+                "used_at": now,
+                "invalidated": True
+            }
+        }
+    )
+
+    mongo.db.password_resets.insert_one({
+        "user_id": str(user['_id']),
+        "token_hash": hash_reset_token(token),
+        "created_at": now,
+        "expires_at": now + timedelta(
+            seconds=RESET_TOKEN_MAX_AGE
+        ),
+        "used_at": None
+    })
+
+    return token
+
+
+@app.route(
+    '/svc/auth/forgot-password',
+    methods=['POST', 'OPTIONS']
+)
+def forgot_password():
+    """
+    Start a password reset.
+
+    The answer is the same whether or not the address has an account, so this
+    cannot be used to find out who is registered.
+    """
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    data = request.get_json(
+        silent=True
+    ) or {}
+
+    email = str(
+        data.get('email')
+        or data.get('username')
+        or ''
+    ).strip()
+
+    answer = {
+        "status": "success",
+        "message": (
+            "If that address has an account, "
+            "a reset link is on its way."
+        )
+    }
+
+    if rate_limited(
+        FORGOT_BUCKETS,
+        client_ip(),
+        5,
+        3600
+    ):
+
+        return jsonify({
+            "status": "error",
+            "message": "Too many reset requests. Try again later."
+        }), 429
+
+    if not email:
+        return jsonify(answer), 200
+
+    if rate_limited(
+        FORGOT_EMAIL_BUCKETS,
+        email.lower(),
+        3,
+        3600
+    ):
+
+        # Same answer as a real send, so a flood tells nobody anything.
+        return jsonify(answer), 200
+
+    if not mail_configured():
+
+        return jsonify({
+            "status": "error",
+            "message": "Password recovery is not set up yet."
+        }), 503
+
+    user = mongo.db.users.find_one({
+        "email": {
+            "$regex": f"^{re.escape(email)}$",
+            "$options": "i"
+        }
+    })
+
+    if user and user.get('email'):
+
+        token = create_reset_token(user)
+
+        send_reset_mail(
+            user['email'],
+            user.get('username'),
+            token
+        )
+
+    return jsonify(answer), 200
+
+
+@app.route(
+    '/svc/auth/reset-password',
+    methods=['POST', 'OPTIONS']
+)
+def reset_password():
+    """
+    Finish a password reset: a live, unused token and a new password.
+    """
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    data = request.get_json(
+        silent=True
+    ) or {}
+
+    token = str(
+        data.get('token')
+        or ''
+    ).strip()
+
+    password = data.get('password')
+
+    if not isinstance(password, str):
+        password = ''
+
+    if rate_limited(
+        RESET_BUCKETS,
+        client_ip(),
+        10,
+        900
+    ):
+
+        return jsonify({
+            "status": "error",
+            "message": "Too many attempts. Try again later."
+        }), 429
+
+    invalid = {
+        "status": "error",
+        "message": "This reset link is not valid or has expired.",
+        "code": "invalid_token"
+    }
+
+    if not token:
+        return jsonify(invalid), 400
+
+    if len(password) < MIN_PASSWORD_LENGTH:
+
+        return jsonify({
+            "status": "error",
+            "message": (
+                "Password must be at least "
+                + str(MIN_PASSWORD_LENGTH)
+                + " characters."
+            ),
+            "code": "weak_password"
+        }), 400
+
+    record = mongo.db.password_resets.find_one({
+        "token_hash": hash_reset_token(token)
+    })
+
+    now = utc_now()
+
+    if not record or record.get('used_at'):
+        return jsonify(invalid), 400
+
+    expires_at = record.get('expires_at')
+
+    if (
+        not isinstance(expires_at, datetime)
+        or expires_at < now
+    ):
+        return jsonify(invalid), 400
+
+    user = get_user_by_id(
+        record.get('user_id')
+    )
+
+    if not user:
+        return jsonify(invalid), 400
+
+    mongo.db.users.update_one(
+        {
+            "_id": user['_id']
+        },
+        {
+            "$set": {
+                "password": bcrypt.generate_password_hash(
+                    password
+                ).decode('utf-8'),
+                "password_changed_at": now
+            },
+            # Retires every login token handed out before now.
+            "$inc": {
+                "token_version": 1
+            }
+        }
+    )
+
+    mongo.db.password_resets.update_many(
+        {
+            "user_id": str(user['_id']),
+            "used_at": None
+        },
+        {
+            "$set": {
+                "used_at": now
+            }
+        }
+    )
+
+    return jsonify({
+        "status": "success",
+        "message": "Your password has been changed. Sign in with it."
     }), 200
 
 

@@ -85,7 +85,10 @@ def fresh_state():
         main.LOGIN_BUCKETS,
         main.REGISTER_BUCKETS,
         main.UPLOAD_BUCKETS,
-        main.AI_RATE_BUCKETS
+        main.AI_RATE_BUCKETS,
+        main.FORGOT_BUCKETS,
+        main.FORGOT_EMAIL_BUCKETS,
+        main.RESET_BUCKETS
     ):
         bucket.clear()
 
