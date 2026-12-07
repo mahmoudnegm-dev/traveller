@@ -85,3 +85,37 @@ def test_a_reset_hands_back_a_session_that_works(client, monkeypatch):
 
     assert check.status_code == 200
     assert check.get_json()['user']['username'] == 'resethand'
+
+
+def test_an_old_token_cannot_sign_the_real_user_out(client):
+    """A retired token must not bump the version again.
+
+    Bumping retires every token signed before it, so an old token in the wrong
+    hands could otherwise sign the real user out on demand, over and over.
+    """
+    user = make_user('target')
+
+    old = auth(user)
+
+    assert client.post('/svc/logout', headers=old).status_code == 200
+
+    # The account signs in again and holds a live token: a sign-in reads the
+    # account, so the token carries the current version.
+    fresh = auth(main.mongo.db.users.find_one({'_id': user['_id']}))
+
+    assert client.get('/svc/me', headers=fresh).status_code == 200
+
+    version_after_signout = main.mongo.db.users.find_one(
+        {'_id': user['_id']})['token_version']
+
+    # The old token comes back and tries to sign out again.
+    replay = client.post('/svc/logout', headers=old)
+
+    assert replay.status_code == 200
+
+    stored = main.mongo.db.users.find_one({'_id': user['_id']})
+
+    assert stored['token_version'] == version_after_signout
+
+    # And the real user is still signed in.
+    assert client.get('/svc/me', headers=fresh).status_code == 200

@@ -1866,7 +1866,18 @@ def logout():
         else None
     )
 
-    if user:
+    # Only a token that is still live may retire the session. Without this
+    # check an old token - one already retired by a sign-out, a reset or a
+    # password change - can bump the version again and again, and every bump
+    # signs the real, currently-signed-in user out. The comparison is the same
+    # one the guard makes before it trusts a token.
+    still_live = bool(payload) and int(
+        payload.get('ver', 0) or 0
+    ) == int(
+        user.get('token_version', 0) or 0
+    ) if user else False
+
+    if user and still_live:
 
         mongo.db.users.update_one(
             {
