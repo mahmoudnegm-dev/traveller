@@ -115,6 +115,22 @@ GROQ_API_KEY = os.environ.get(
     "gsk_xxxx"
 )
 
+# Per-route keys, with the single GROQ_API_KEY as fallback.
+GROQ_API_KEY_CHAT = (
+    os.environ.get("GROQ_API_KEY_CHAT")
+    or GROQ_API_KEY
+)
+GROQ_API_KEY_PLACES = (
+    os.environ.get("GROQ_API_KEY_PLACES")
+    or GROQ_API_KEY
+)
+
+
+def ai_key_for(route):
+    if route == "places":
+        return GROQ_API_KEY_PLACES
+    return GROQ_API_KEY_CHAT
+
 
 # ============================================================
 # 5. CONSTANTS / HELPERS
@@ -3569,7 +3585,7 @@ def chat():
 
         headers = {
             "Authorization": (
-                f"Bearer {GROQ_API_KEY}"
+                f"Bearer {GROQ_API_KEY_CHAT}"
             ),
             "Content-Type": (
                 "application/json"
@@ -3910,7 +3926,7 @@ def ai_forward(route):
             json=body,
             headers={
                 "Authorization": (
-                    f"Bearer {GROQ_API_KEY}"
+                    f"Bearer {ai_key_for(route)}"
                 ),
                 "Content-Type": (
                     "application/json"
