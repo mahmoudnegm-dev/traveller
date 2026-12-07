@@ -637,3 +637,20 @@ def test_a_room_creator_may_post_in_their_own_room(client):
     )
 
     assert response.status_code == 403
+
+
+def test_a_token_signed_with_the_published_default_key_is_refused(client):
+    """The fallback SECRET_KEY is in the repository, so it cannot sign alone."""
+    user = make_user('target')
+
+    forged = main.URLSafeTimedSerializer(
+        main.DEFAULT_SECRET_KEY,
+        salt='traveller-community-session'
+    ).dumps({"uid": str(user['_id']), "username": 'target'})
+
+    response = client.get(
+        '/api/community/history',
+        headers={'Authorization': 'Bearer ' + forged}
+    )
+
+    assert response.status_code == 401

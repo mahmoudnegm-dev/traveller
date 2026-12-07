@@ -27,9 +27,13 @@ load_dotenv()
 
 app = Flask(__name__)
 
+# Kept as a name: a signing key that is printed in the repository is not a
+# secret, and the token code below treats it as absent.
+DEFAULT_SECRET_KEY = 'secure_prod_key_2026'
+
 app.config['SECRET_KEY'] = os.environ.get(
     'SECRET_KEY',
-    'secure_prod_key_2026'
+    DEFAULT_SECRET_KEY
 )
 
 app.config['MONGO_URI'] = os.environ.get('MONGO_URI')
@@ -618,12 +622,33 @@ def client_ip():
     )
 
 
+def token_signing_key():
+    """
+    The key that signs a login token.
+
+    SECRET_KEY when the host sets one. When it is missing the app falls back
+    to a default string that is printed in this repository, which anybody can
+    read, so that string is mixed with the database URI - not public - and a
+    forged token signed with the bare default stops working.
+    """
+    secret = str(
+        app.config.get('SECRET_KEY') or ''
+    )
+
+    if secret and secret != DEFAULT_SECRET_KEY:
+        return secret
+
+    return secret + '|' + str(
+        app.config.get('MONGO_URI') or ''
+    )
+
+
 def auth_serializer():
     """
     Signs and checks login tokens with the app secret.
     """
     return URLSafeTimedSerializer(
-        app.config['SECRET_KEY'],
+        token_signing_key(),
         salt='traveller-community-session'
     )
 
