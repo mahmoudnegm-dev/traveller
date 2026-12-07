@@ -1379,7 +1379,9 @@ RESET_TOKEN_BYTES = 32
 
 # How long a reset link stays good.
 RESET_TOKEN_MAX_AGE = int(
-    os.environ.get('RESET_TOKEN_MAX_AGE', 60 * 60)
+    os.environ.get('RESET_TOKEN_MAX_AGE')
+    or os.environ.get('RESET_TOKEN_TTL_SECONDS')
+    or 60 * 60
 )
 
 MIN_PASSWORD_LENGTH = 8
@@ -1584,12 +1586,15 @@ def create_reset_token(user):
 
     mongo.db.password_resets.insert_one({
         "user_id": str(user['_id']),
+        "username": user.get('username'),
         "token_hash": hash_reset_token(token),
         "created_at": now,
         "expires_at": now + timedelta(
             seconds=RESET_TOKEN_MAX_AGE
         ),
-        "used_at": None
+        "used_at": None,
+        "created_by": client_ip(),
+        "ip": client_ip()
     })
 
     return token
@@ -1710,7 +1715,7 @@ def reset_password():
         RESET_BUCKETS,
         client_ip(),
         10,
-        900
+        3600
     ):
 
         return jsonify({
@@ -1756,6 +1761,24 @@ def reset_password():
     ):
         return jsonify(invalid), 400
 
+    # Claim it in one atomic step: of two requests arriving with the same
+    # link, exactly one gets modified_count == 1 and the other is refused.
+    claim = mongo.db.password_resets.update_one(
+        {
+            "_id": record['_id'],
+            "used_at": None
+        },
+        {
+            "$set": {
+                "used_at": now,
+                "used_ip": client_ip()
+            }
+        }
+    )
+
+    if claim.modified_count != 1:
+        return jsonify(invalid), 400
+
     user = get_user_by_id(
         record.get('user_id')
     )
@@ -1781,6 +1804,7 @@ def reset_password():
         }
     )
 
+    # Every other open link for this account dies with it.
     mongo.db.password_resets.update_many(
         {
             "user_id": str(user['_id']),
@@ -1793,10 +1817,87 @@ def reset_password():
         }
     )
 
+    # The old sessions are gone, so hand back a fresh one.
+    fresh = dict(user)
+
+    fresh['token_version'] = (
+        int(user.get('token_version', 0) or 0) + 1
+    )
+
     return jsonify({
         "status": "success",
-        "message": "Your password has been changed. Sign in with it."
+        "message": "Your password has been changed.",
+        "token": issue_auth_token(fresh)
     }), 200
+
+
+# ============================================================
+# 8d. SIGN OUT
+# ============================================================
+
+@app.route(
+    '/svc/logout',
+    methods=['POST', 'OPTIONS']
+)
+def logout():
+    """
+    End the session the caller is holding.
+
+    The token is not a row in a table, so it cannot be deleted one at a time:
+    the account's version is bumped, which retires every token signed before
+    now, including this one. Answers success even when nobody was signed in,
+    because a logout that fails is worse than one that does nothing.
+    """
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    token, source = request_token()
+
+    payload = read_auth_token(
+        token
+    )
+
+    user = (
+        get_user_by_id(
+            payload.get('uid')
+        )
+        if payload
+        else None
+    )
+
+    if user:
+
+        mongo.db.users.update_one(
+            {
+                "_id": user['_id']
+            },
+            {
+                "$inc": {
+                    "token_version": 1
+                },
+                "$set": {
+                    "online": False,
+                    "last_seen": utc_now()
+                }
+            }
+        )
+
+    response = jsonify({
+        "status": "success",
+        "message": "Signed out."
+    })
+
+    # Same attributes as when it was set, or the browser keeps it.
+    response.delete_cookie(
+        AUTH_COOKIE_NAME,
+        path='/',
+        secure=True,
+        httponly=True,
+        samesite='None'
+    )
+
+    return response, 200
 
 
 # ============================================================
