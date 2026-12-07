@@ -796,6 +796,8 @@ def bearer_token():
 PROTECTED_PREFIXES = (
     '/api/community/',
     '/api/update-profile',
+    # Closing your own account is an account surface like the profile.
+    '/api/account',
     # The profile read and the verification grant are account surfaces, so
     # they sit behind the same guard as the community: the caller is resolved
     # once, from the token, and never from the body.
@@ -3316,6 +3318,220 @@ def delete_message():
                 updated
             )
         }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# 16b. DELETE ONE MESSAGE FOR GOOD / CLOSE MY OWN ACCOUNT
+# ============================================================
+#
+# Section 16 hides a message and keeps the row: that is the moderation shape,
+# and the room keeps the gap so a hidden message is visible as hidden. The two
+# routes here are the author's own exits - taking one message off the platform,
+# and closing the account - and both remove rows instead of leaving a
+# tombstone behind.
+
+
+def delete_community_file(file_url):
+    """Remove the GridFS file a message points at. Returns 1 or 0."""
+    if not file_url or fs is None:
+        return 0
+
+    object_id = safe_object_id(str(file_url).rsplit('/', 1)[-1])
+
+    if not object_id:
+        return 0
+
+    try:
+        fs.delete(object_id)
+        return 1
+    except Exception:
+        return 0
+
+
+@app.route(
+    '/api/community/message/<msg_id>',
+    methods=['DELETE', 'POST', 'OPTIONS']
+)
+def destroy_message(msg_id):
+    """Delete one message the caller wrote, row and file, for good."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        object_id = safe_object_id(msg_id)
+
+        if not object_id:
+
+            return jsonify({
+                "status": "error",
+                "message": "Invalid message ID"
+            }), 400
+
+        message = mongo.db.community_messages.find_one(
+            {
+                "_id": object_id
+            }
+        )
+
+        if not message:
+
+            return jsonify({
+                "status": "error",
+                "message": "Message not found"
+            }), 404
+
+        # The author, resolved from the token, and nobody else. An admin
+        # hiding someone else's message goes through section 16, which keeps
+        # the tombstone and the reason on the record.
+        if message.get('username') != actor_username():
+
+            return jsonify({
+                "status": "error",
+                "message": "You can only delete your own messages"
+            }), 403
+
+        file_removed = delete_community_file(
+            message.get('file_url')
+        )
+
+        mongo.db.community_messages.delete_one(
+            {
+                "_id": object_id
+            }
+        )
+
+        return jsonify({
+            "status": "success",
+            "data": {
+                "msg_id": str(object_id),
+                "deleted": True,
+                "file_removed": bool(file_removed)
+            }
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+def purge_account(user):
+    """
+    Remove every row that belongs to one account.
+
+    Returns what was removed, so the caller can report it and a test can
+    prove each table was reached.
+    """
+    username = user.get('username')
+    user_id = str(user['_id'])
+    removed = {}
+
+    owned = list(mongo.db.community_messages.find(
+        {"username": username}, {"file_url": 1}
+    ))
+
+    files = 0
+    for row in owned:
+        files += delete_community_file(
+            row.get('file_url')
+        )
+
+    removed['messages'] = mongo.db.community_messages.delete_many(
+        {"username": username}
+    ).deleted_count
+    removed['message_files'] = files
+
+    # Other people's messages keep their words. The closed account stops
+    # appearing in the reactions and read receipts they carry.
+    reactions = 0
+
+    if username and '.' not in username:
+
+        reactions = mongo.db.community_messages.update_many(
+            {},
+            {"$unset": {"reactions." + username: ""}}
+        ).modified_count
+
+    removed['reactions'] = reactions
+    removed['read_receipts'] = mongo.db.community_messages.update_many(
+        {"read_by": username},
+        {"$pull": {"read_by": username}}
+    ).modified_count
+
+    removed['typing'] = mongo.db.community_typing.delete_many(
+        {"username": username}
+    ).deleted_count
+    removed['presence'] = mongo.db.community_presence.delete_many(
+        {"username": username}
+    ).deleted_count
+    removed['password_resets'] = mongo.db.password_resets.delete_many(
+        {"user_id": user_id}
+    ).deleted_count
+    removed['verification_grants'] = mongo.db[
+        VERIFICATION_COLLECTION
+    ].delete_many({"target_id": user_id}).deleted_count
+    removed['chat_history'] = mongo.db.chat_history.delete_many(
+        {"user_id": user_id}
+    ).deleted_count
+
+    # Rooms the account opened stay: other people are still in them, and
+    # closing a room is a moderation decision, not an account one.
+    removed['account'] = mongo.db.users.delete_one(
+        {"_id": user['_id']}
+    ).deleted_count
+
+    return removed
+
+
+@app.route(
+    '/api/account',
+    methods=['DELETE', 'POST', 'OPTIONS']
+)
+def delete_my_account():
+    """
+    Close the signed-in account.
+
+    The caller is the token, so nothing in the request can name anyone else.
+    The account row and the profile fields it carries, its messages, its
+    files, its grants and its session all go together, and the token is dead
+    the moment the row is gone.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        user = getattr(g, 'current_user', None)
+
+        if not user:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to use the community.",
+                "code": "auth_required"
+            }), 401
+
+        removed = purge_account(user)
+
+        response = jsonify({
+            "status": "success",
+            "message": "Account deleted.",
+            "removed": removed
+        })
+
+        response.delete_cookie(
+            AUTH_COOKIE_NAME,
+            path='/',
+            secure=True,
+            httponly=True,
+            samesite='None'
+        )
+
+        return response, 200
 
     except Exception as e:
 
