@@ -795,7 +795,12 @@ def bearer_token():
 # was: status, register, login, feedback, the AI proxies.
 PROTECTED_PREFIXES = (
     '/api/community/',
-    '/api/update-profile'
+    '/api/update-profile',
+    # The profile read and the verification grant are account surfaces, so
+    # they sit behind the same guard as the community: the caller is resolved
+    # once, from the token, and never from the body.
+    '/api/profile',
+    '/api/admin/'
 )
 
 # Media is fetched by <img>, <audio> and <a> tags, which cannot send a header.
@@ -944,6 +949,30 @@ def is_staff(user=None):
     return str(
         user.get('username', '')
     ).lower() in admins
+
+
+def is_admin(user=None):
+    """Whether this account may verify another one.
+
+    Verification is a statement by the platform about who a person is, so it
+    is narrower than staff: role 'admin', or a name in ADMIN_USERNAMES, which
+    is how an account is promoted without a database edit. A moderator acts on
+    content and does not grant badges.
+    """
+    if user is None:
+        user = getattr(g, 'current_user', None)
+
+    if not user:
+        return False
+
+    if user.get('role') == 'admin':
+        return True
+
+    return str(user.get('username', '')).lower() in [
+        name.strip().lower()
+        for name in os.environ.get('ADMIN_USERNAMES', '').split(',')
+        if name.strip()
+    ]
 
 
 def clean_room(value):
@@ -1912,8 +1941,390 @@ def logout():
 
 
 # ============================================================
+# 8d. VERIFICATION: a grant one admin makes on one account
+# ============================================================
+#
+# Verification is not a role and it is not automatic. An admin grants it to a
+# named account with a reason, the grant is written down, and an admin can take
+# it back the same way. There is no route by which an account verifies itself,
+# and the grant route refuses the admin's own account, so the one way to hold
+# the flag is for another admin to give it.
+
+VERIFICATION_COLLECTION = 'verification_grants'
+
+MAX_VERIFICATION_REASON = 500
+
+
+def admin_or_error():
+    """(user, None) for an admin, else (None, response)."""
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+        return None, (jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401)
+
+    if not is_admin(user):
+        # A member or a moderator gets the same answer: the surface does not
+        # describe itself to anyone who cannot use it.
+        return None, (jsonify({
+            "status": "error",
+            "message": "Not found."
+        }), 404)
+
+    return user, None
+
+
+def verification_reason_or_error(data):
+    reason = (data or {}).get('reason')
+
+    if not isinstance(reason, str) or not reason.strip():
+        return None, (jsonify({
+            "status": "error",
+            "message": "A reason is required.",
+            "field": "reason"
+        }), 400)
+
+    reason = reason.strip()
+
+    if len(reason) > MAX_VERIFICATION_REASON:
+        return None, (jsonify({
+            "status": "error",
+            "message": "The reason must be %d characters or fewer."
+                       % MAX_VERIFICATION_REASON,
+            "field": "reason"
+        }), 400)
+
+    return reason, None
+
+
+def set_verified(admin, target, verified, reason):
+    """Write the flag, the record on the account, and the log row."""
+    now = utc_now()
+    previous = dict(target.get('verification') or {})
+
+    if verified:
+        record = {
+            "granted_by": str(admin['_id']),
+            "granted_by_username": admin.get('username'),
+            "granted_at": now,
+            "reason": reason,
+        }
+    else:
+        record = previous
+        record.update({
+            "revoked_by": str(admin['_id']),
+            "revoked_by_username": admin.get('username'),
+            "revoked_at": now,
+            "revocation_reason": reason,
+        })
+
+    mongo.db.users.update_one(
+        {"_id": target['_id']},
+        {"$set": {"verified": verified, "verification": record}}
+    )
+
+    # Append-only: one row per decision, never edited, so "who verified this
+    # person, on what grounds, and has it ever been taken away" stays
+    # answerable after a second grant.
+    mongo.db[VERIFICATION_COLLECTION].insert_one({
+        "target_id": str(target['_id']),
+        "target_username": target.get('username'),
+        "action": "user.verify" if verified else "user.unverify",
+        "verified": verified,
+        "reason": reason,
+        "actor_id": str(admin['_id']),
+        "actor_username": admin.get('username'),
+        "at": now,
+        "ip": client_ip()
+    })
+
+    return record
+
+
+def verification_out(record):
+    return {
+        "granted_by": record.get('granted_by_username'),
+        "granted_at": iso_utc(record.get('granted_at'))
+        if record.get('granted_at') else None,
+        "reason": record.get('reason'),
+        "revoked_by": record.get('revoked_by_username'),
+        "revoked_at": iso_utc(record.get('revoked_at'))
+        if record.get('revoked_at') else None,
+        "revocation_reason": record.get('revocation_reason'),
+    }
+
+
+@app.route('/api/admin/users/<user_id>/verify', methods=['POST'])
+def admin_verify_user(user_id):
+    """Grant verification to one account, with a reason on the record."""
+    admin, error = admin_or_error()
+
+    if error:
+        return error
+
+    target = get_user_by_id(user_id)
+
+    if not target:
+        return jsonify({
+            "status": "error",
+            "message": "That account does not exist."
+        }), 404
+
+    if str(target['_id']) == str(admin['_id']):
+        return jsonify({
+            "status": "error",
+            "message": "You cannot verify your own account."
+        }), 409
+
+    if target.get('verified'):
+        return jsonify({
+            "status": "error",
+            "message": "That account is already verified."
+        }), 409
+
+    reason, error = verification_reason_or_error(
+        request.get_json(silent=True)
+    )
+
+    if error:
+        return error
+
+    record = set_verified(admin, target, True, reason)
+
+    return jsonify({
+        "status": "success",
+        "user_id": str(target['_id']),
+        "username": target.get('username'),
+        "verified": True,
+        "verification": verification_out(record)
+    }), 200
+
+
+@app.route('/api/admin/users/<user_id>/unverify', methods=['POST'])
+def admin_unverify_user(user_id):
+    """Take the grant back, with a reason, and keep both on the record."""
+    admin, error = admin_or_error()
+
+    if error:
+        return error
+
+    target = get_user_by_id(user_id)
+
+    if not target:
+        return jsonify({
+            "status": "error",
+            "message": "That account does not exist."
+        }), 404
+
+    if not target.get('verified'):
+        return jsonify({
+            "status": "error",
+            "message": "That account is not verified."
+        }), 409
+
+    reason, error = verification_reason_or_error(
+        request.get_json(silent=True)
+    )
+
+    if error:
+        return error
+
+    record = set_verified(admin, target, False, reason)
+
+    return jsonify({
+        "status": "success",
+        "user_id": str(target['_id']),
+        "username": target.get('username'),
+        "verified": False,
+        "verification": verification_out(record)
+    }), 200
+
+
+@app.route('/api/admin/users/<user_id>/verification', methods=['GET'])
+def admin_verification_history(user_id):
+    """Every grant and revocation for one account, newest first."""
+    admin, error = admin_or_error()
+
+    if error:
+        return error
+
+    target = get_user_by_id(user_id)
+
+    if not target:
+        return jsonify({
+            "status": "error",
+            "message": "That account does not exist."
+        }), 404
+
+    rows = list(
+        mongo.db[VERIFICATION_COLLECTION]
+        .find({"target_id": str(target['_id'])})
+        .sort([("at", -1)])
+    )
+
+    return jsonify({
+        "status": "success",
+        "user_id": str(target['_id']),
+        "username": target.get('username'),
+        "verified": bool(target.get('verified')),
+        "history": [
+            {
+                "action": row.get('action'),
+                "reason": row.get('reason'),
+                "actor": row.get('actor_username'),
+                "at": iso_utc(row.get('at')) if row.get('at') else None
+            }
+            for row in rows
+        ]
+    }), 200
+
+
+# ============================================================
 # 9. UPDATE PROFILE
 # ============================================================
+
+# The owner's own words on their profile. Short on purpose: a profile is a
+# card, not an essay, and every one of these is rendered next to a name.
+MAX_BIO = 400
+MAX_COUNTRY = 80
+MAX_HISTORY_ENTRIES = 20
+MAX_HISTORY_PLACE = 80
+MAX_HISTORY_ACTIVITY = 120
+MAX_HISTORY_STAYED = 40
+MAX_HISTORY_NOTE = 200
+
+
+def clean_egypt_history(value):
+    """Validate the history list. Returns (entries, problem-or-None).
+
+    Every entry is where they went, what they did and how long they stayed.
+    "stayed" is free text because people write it that way ("3 days", "two
+    weeks"); a number plus a unit would put a unit bug on both sides of the
+    wire.
+    """
+    if value is None:
+        return [], None
+
+    if not isinstance(value, list):
+        return None, "The history must be a list of places."
+
+    if len(value) > MAX_HISTORY_ENTRIES:
+        return None, "At most %d places in your history." % MAX_HISTORY_ENTRIES
+
+    fields = (
+        ('place', MAX_HISTORY_PLACE, True),
+        ('activity', MAX_HISTORY_ACTIVITY, False),
+        ('stayed', MAX_HISTORY_STAYED, False),
+        ('note', MAX_HISTORY_NOTE, False),
+    )
+
+    entries = []
+
+    for raw in value:
+        if not isinstance(raw, dict):
+            return None, "Each entry must be an object with a place."
+
+        entry = {}
+
+        for name, limit, required in fields:
+            item = raw.get(name)
+
+            if item is not None and not isinstance(item, str):
+                return None, "Each %s must be text." % name
+
+            item = (item or '').strip()
+
+            if required and not item:
+                return None, "Each entry needs a place."
+
+            if len(item) > limit:
+                return None, "The %s must be %d characters or fewer." % (
+                    name, limit)
+
+            entry[name] = item
+
+        entries.append(entry)
+
+    return entries, None
+
+
+def profile_payload(user):
+    """The profile as its owner and other members read it.
+
+    verified is read from the account at render time and never copied onto
+    anything else, so a revoked badge disappears everywhere at once.
+    """
+    verification = user.get('verification') or {}
+
+    return {
+        "user_id": str(user['_id']),
+        "username": user.get('username'),
+        "profile_pic": user.get('profile_pic'),
+        "bio": user.get('bio') or '',
+        "country": user.get('country') or '',
+        "egypt_history": list(user.get('egypt_history') or []),
+        "verified": bool(user.get('verified')),
+        "verification": {
+            "granted_by": verification.get('granted_by_username'),
+            "granted_at": iso_utc(verification.get('granted_at'))
+            if verification.get('granted_at') else None,
+            "reason": verification.get('reason'),
+            "revoked_by": verification.get('revoked_by_username'),
+            "revoked_at": iso_utc(verification.get('revoked_at'))
+            if verification.get('revoked_at') else None,
+            "revocation_reason": verification.get('revocation_reason'),
+        },
+    }
+
+
+@app.route('/api/profile', methods=['GET', 'OPTIONS'])
+def my_profile():
+    """The signed-in member's own profile."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    return jsonify({
+        "status": "success",
+        "profile": profile_payload(user)
+    }), 200
+
+
+@app.route('/api/profile/<username>', methods=['GET', 'OPTIONS'])
+def member_profile(username):
+    """Another member's profile. Any signed-in member may read it."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    target = mongo.db.users.find_one({
+        "username": {
+            "$regex": f"^{re.escape(username)}$",
+            "$options": "i"
+        }
+    })
+
+    if not target:
+        return jsonify({
+            "status": "error",
+            "message": "That member does not exist."
+        }), 404
+
+    return jsonify({
+        "status": "success",
+        "profile": profile_payload(target)
+    }), 200
+
 
 @app.route(
     '/api/update-profile',
@@ -2015,6 +2426,60 @@ def update_profile():
             update_fields['profile_pic'] = (
                 data['profile_pic']
             )
+
+        # The owner's own words. Only the owner can write them: user_id above
+        # is actor_id(), so an id in the body is ignored.
+        if 'bio' in data:
+            bio = data.get('bio')
+
+            if bio is not None and not isinstance(bio, str):
+                return jsonify({
+                    "status": "error",
+                    "message": "The description must be text.",
+                    "field": "bio"
+                }), 400
+
+            if len((bio or '').strip()) > MAX_BIO:
+                return jsonify({
+                    "status": "error",
+                    "message": "The description must be %d characters or fewer."
+                               % MAX_BIO,
+                    "field": "bio"
+                }), 400
+
+            update_fields['bio'] = (bio or '').strip()
+
+        if 'country' in data:
+            country = data.get('country')
+
+            if country is not None and not isinstance(country, str):
+                return jsonify({
+                    "status": "error",
+                    "message": "The country must be text.",
+                    "field": "country"
+                }), 400
+
+            if len((country or '').strip()) > MAX_COUNTRY:
+                return jsonify({
+                    "status": "error",
+                    "message": "The country must be %d characters or fewer."
+                               % MAX_COUNTRY,
+                    "field": "country"
+                }), 400
+
+            update_fields['country'] = (country or '').strip()
+
+        if 'egypt_history' in data:
+            entries, problem = clean_egypt_history(data.get('egypt_history'))
+
+            if problem:
+                return jsonify({
+                    "status": "error",
+                    "message": problem,
+                    "field": "egypt_history"
+                }), 400
+
+            update_fields['egypt_history'] = entries
 
         if update_fields:
 
