@@ -6297,6 +6297,10 @@ def purge_account(user):
         {"username": username}
     ).deleted_count
 
+    removed['badges'] = mongo.db[BADGE_COLLECTION].delete_many(
+        {"username": username}
+    ).deleted_count
+
     # The forum: the posts go, and the replies under them go with them. A
     # reply left on someone else's post is removed and that post's counter is
     # corrected, so no post ends up claiming replies that are not there.
@@ -7164,6 +7168,14 @@ def forum_create_post():
         row['_id'] = result.inserted_id
 
         flag_if_spam('post', str(result.inserted_id), user.get('username'), body)
+
+        try:
+
+            refresh_badges(user.get('username'))
+
+        except Exception as badge_error:
+
+            print('[badges] could not refresh', badge_error)
 
         return jsonify({
             "status": "success",
@@ -20191,6 +20203,156 @@ XP_RULE_KEYS = ('post', 'comment', 'contest_entry', 'quiz', 'game_correct')
 
 MAX_LEVELS = 10
 
+# ============================================================
+# 59b. BADGES
+# ============================================================
+
+BADGE_COLLECTION = 'community_badges'
+
+# A badge is earned by a count, never handed out by hand: the rule is the
+# badge, so the catalogue is the source of truth and a row only records the
+# day it was reached.
+BADGE_CATALOGUE = (
+    {"id": "first_post", "metric": "posts", "threshold": 1},
+    {"id": "storyteller", "metric": "stories", "threshold": 5},
+    {"id": "prolific", "metric": "posts", "threshold": 25},
+    {"id": "helper", "metric": "comments", "threshold": 50},
+    {"id": "contestant", "metric": "contests", "threshold": 1},
+    {"id": "champion", "metric": "contest_wins", "threshold": 1},
+    {"id": "quizzer", "metric": "quiz_answers", "threshold": 10},
+    {"id": "gamer", "metric": "game_rounds", "threshold": 25}
+)
+
+BADGE_IDS = tuple(badge['id'] for badge in BADGE_CATALOGUE)
+
+# A badge is the community's own news, not another member's doing.
+BADGE_ANNOUNCER = 'Smart Traveller'
+
+
+def badge_metrics(username):
+    """The counts the badge rules read, all in one place."""
+    posts = mongo.db.community_posts
+
+    return {
+        "posts": posts.count_documents(
+            {"username": username, "kind": "post"}
+        ),
+        "stories": posts.count_documents(
+            {"username": username, "kind": "story"}
+        ),
+        "comments": mongo.db.community_post_comments.count_documents(
+            {"username": username}
+        ),
+        "contests": mongo.db[CONTEST_ENTRIES_COLLECTION].count_documents(
+            {"username": username}
+        ),
+        "contest_wins": mongo.db[CONTESTS_COLLECTION].count_documents(
+            {"winner": username}
+        ),
+        "quiz_answers": mongo.db[QUIZ_ANSWERS_COLLECTION].count_documents(
+            {"username": username}
+        ),
+        "game_rounds": mongo.db[GAMES_COLLECTION].count_documents(
+            {"username": username}
+        )
+    }
+
+
+def earned_badges(metrics):
+    """The badges a set of counts has reached."""
+    earned = []
+
+    for badge in BADGE_CATALOGUE:
+
+        if metrics.get(badge['metric'], 0) >= badge['threshold']:
+
+            earned.append(badge['id'])
+
+    return earned
+
+
+def refresh_badges(username, announce=False):
+    """Record the badges the counts now earn, and the day each was reached.
+
+    A badge is never taken away here: it records something that happened,
+    not a live score, so deleting a post later does not erase the day it was
+    earned.
+    """
+    if not username:
+
+        return []
+
+    metrics = badge_metrics(username)
+    held = set(
+        row.get('badge')
+        for row in mongo.db[BADGE_COLLECTION].find(
+            {"username": username}, {"badge": 1}
+        )
+    )
+
+    fresh = []
+
+    for badge in earned_badges(metrics):
+
+        if badge in held:
+
+            continue
+
+        mongo.db[BADGE_COLLECTION].insert_one({
+            "username": username,
+            "badge": badge,
+            "awarded_at": utc_now()
+        })
+
+        fresh.append(badge)
+
+    # Nothing is announced from here: a badge is a record on the profile,
+    # and a second notification next to the one the post already raised
+    # would double every write. The 'achievement' kind stays ready for the
+    # delivery work.
+    if fresh and announce:
+
+        notify(
+            username,
+            'achievement',
+            BADGE_ANNOUNCER,
+            text=fresh[0],
+            badge=fresh[0]
+        )
+
+    return fresh
+
+
+def badges_for(username):
+    """The catalogue with what this account reached, for the profile card."""
+    held = {
+        row.get('badge'): row
+        for row in mongo.db[BADGE_COLLECTION].find(
+            {"username": username}
+        )
+    }
+
+    metrics = badge_metrics(username)
+
+    rows = []
+
+    for badge in BADGE_CATALOGUE:
+
+        info = held.get(badge['id']) or {}
+
+        rows.append({
+            "badge": badge['id'],
+            "metric": badge['metric'],
+            "threshold": badge['threshold'],
+            "progress": metrics.get(badge['metric'], 0),
+            "earned": bool(info),
+            "earned_at": iso_utc(info.get('awarded_at'))
+            if info.get('awarded_at') else None
+        })
+
+    return rows
+
+
 
 def xp_rules():
     """The points and level names the community counts with.
@@ -20230,6 +20392,85 @@ def xp_level(points, rules):
             name = level.get('name') or name
 
     return name
+
+
+@app.route('/api/community/badges/<username>', methods=['GET'])
+def community_badges(username):
+    """The badge catalogue, with what this account has reached."""
+    try:
+
+        viewer = actor_username()
+
+        if not viewer:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to see the badges.",
+                "code": "auth_required"
+            }), 401
+
+        clean = (username or '').strip()
+
+        person = mongo.db.users.find_one({"username": clean})
+
+        if not person:
+
+            return jsonify({
+                "status": "error",
+                "message": "That account does not exist."
+            }), 404
+
+        # Reading the badges is what records a new one, so a person who
+        # reaches a count on another surface still gets the date.
+        refresh_badges(clean, announce=False)
+
+        rows = badges_for(clean)
+
+        return jsonify({
+            "status": "success",
+            "username": clean,
+            "count": len([row for row in rows if row['earned']]),
+            "badges": rows
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route('/api/admin/badges', methods=['GET'])
+def admin_badges():
+    """The catalogue and how many accounts carry each badge."""
+    staff, error = moderator_or_forbidden()
+
+    if error:
+
+        return error
+
+    try:
+
+        rows = []
+
+        for badge in BADGE_CATALOGUE:
+
+            rows.append({
+                "badge": badge['id'],
+                "metric": badge['metric'],
+                "threshold": badge['threshold'],
+                "awarded": mongo.db[BADGE_COLLECTION].count_documents(
+                    {"badge": badge['id']}
+                )
+            })
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "badges": rows
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
 
 
 @app.route('/api/admin/comments', methods=['GET'])
