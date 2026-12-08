@@ -4642,7 +4642,9 @@ def build_comment_response(comment, viewer=None):
         "body": comment.get('body') or '',
         "author": forum_author(comment.get('username')),
         "created_at": forum_time(comment.get('created_at')),
-        "edited_at": forum_time(comment.get('edited_at'))
+        "edited_at": forum_time(comment.get('edited_at')),
+        "parent_id": comment.get('parent_id'),
+        "reply_to": comment.get('reply_to')
     }
 
     out.update(forum_reaction_summary(comment, viewer))
@@ -4948,7 +4950,7 @@ def forum_list_posts():
 
 @app.route(
     '/api/community/posts/<post_id>',
-    methods=['GET', 'DELETE', 'OPTIONS']
+    methods=['GET', 'PUT', 'DELETE', 'OPTIONS']
 )
 def forum_post(post_id):
     if request.method == 'OPTIONS':
@@ -4956,6 +4958,9 @@ def forum_post(post_id):
 
     if request.method == 'GET':
         return forum_read_post(post_id)
+
+    if request.method == 'PUT':
+        return forum_edit_post(post_id)
 
     return forum_delete_post(post_id)
 
@@ -4971,6 +4976,110 @@ def forum_read_post(post_id):
         return jsonify({
             "status": "success",
             "data": build_post_response(post, actor_username())
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+def forum_edit_post(post_id):
+    """The author changes the words of their own post, and nothing else.
+
+    What the post is stays put: its kind, its pictures, its poll's options and
+    the votes already cast on them. Those are what other people acted on, and
+    an edit that could rewrite them would rewrite somebody else's answer.
+    """
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        user = getattr(g, 'current_user', None)
+
+        mine = bool(user) and post.get('username') == user.get('username')
+
+        if not mine and not is_admin(user):
+
+            return jsonify({
+                "status": "error",
+                "message": "You can only edit your own posts"
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        changes = {}
+
+        if 'body' in data:
+
+            body = (data.get('body') or '').strip()
+
+            if len(body) > MAX_POST_BODY:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That post is too long.",
+                    "field": "body"
+                }), 400
+
+            # A post with no words is still a post when it carries pictures or
+            # a poll. One with neither would be an empty card, so it is refused.
+            if not body and not (post.get('media') or post.get('poll')):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "A post needs words, a picture or a poll.",
+                    "field": "body"
+                }), 400
+
+            changes['body'] = body
+
+            # The question of a poll is the post's words. Editing one without
+            # the other would leave the card and the question disagreeing.
+            if (post.get('poll') or {}).get('question'):
+
+                poll = dict(post.get('poll') or {})
+
+                if body:
+                    poll['question'] = body
+
+                changes['poll'] = poll
+
+        if 'title' in data:
+
+            title = (data.get('title') or '').strip()
+
+            if len(title) > MAX_POST_TITLE:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That title is too long.",
+                    "field": "title"
+                }), 400
+
+            changes['title'] = title
+
+        if not changes:
+
+            return jsonify({
+                "status": "error",
+                "message": "Nothing to change."
+            }), 400
+
+        changes['edited_at'] = utc_now()
+
+        mongo.db.community_posts.update_one(
+            {"_id": post['_id']},
+            {"$set": changes}
+        )
+
+        updated = mongo.db.community_posts.find_one({"_id": post['_id']})
+
+        return jsonify({
+            "status": "success",
+            "data": build_post_response(updated, user.get('username'))
         }), 200
 
     except Exception as e:
@@ -5249,6 +5358,46 @@ def forum_create_comment(post_id):
                 "field": "body"
             }), 400
 
+        # Two levels: a post, its replies, and answers to those replies. An
+        # answer to an answer is stored under the same top-level reply and
+        # carries the name it was aimed at, so the thread never grows a third
+        # level and nobody loses track of who they were talking to.
+        parent_id = None
+        reply_to = None
+        raw_parent = (data.get('parent_id') or '').strip()
+
+        if raw_parent:
+
+            parent_object = safe_object_id(raw_parent)
+
+            if not parent_object:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Invalid reply ID",
+                    "field": "parent_id"
+                }), 400
+
+            parent = mongo.db.community_post_comments.find_one({
+                "_id": parent_object,
+                "post_id": str(post['_id'])
+            })
+
+            if not parent:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That reply is not on this post.",
+                    "field": "parent_id"
+                }), 404
+
+            reply_to = parent.get('username')
+
+            if parent.get('parent_id'):
+                parent_id = parent['parent_id']
+            else:
+                parent_id = str(parent['_id'])
+
         user = getattr(g, 'current_user', None)
 
         now = utc_now()
@@ -5261,7 +5410,9 @@ def forum_create_comment(post_id):
             "created_at": now,
             "edited_at": None,
             "hidden": False,
-            "reactions": {}
+            "reactions": {},
+            "parent_id": parent_id,
+            "reply_to": reply_to
         }
 
         result = mongo.db.community_post_comments.insert_one(row)
@@ -5281,6 +5432,17 @@ def forum_create_comment(post_id):
             comment_id=str(row['_id']),
             preview=body[:MAX_PREVIEW]
         )
+
+        if reply_to and reply_to != post.get('username'):
+
+            notify(
+                reply_to,
+                'reply',
+                user.get('username'),
+                post_id=str(post['_id']),
+                comment_id=str(row['_id']),
+                preview=body[:MAX_PREVIEW]
+            )
 
         return jsonify({
             "status": "success",
@@ -5397,11 +5559,23 @@ def forum_delete_comment(post_id, comment_id):
                 "message": "You can only delete your own replies"
             }), 403
 
+        # A reply cannot keep answering something that is gone, so taking a
+        # top-level reply down takes the answers under it, and the post's count
+        # drops by exactly what was removed.
+        removed = 1
+
+        if not comment.get('parent_id'):
+
+            removed += mongo.db.community_post_comments.delete_many({
+                "post_id": str(post['_id']),
+                "parent_id": str(object_id)
+            }).deleted_count
+
         mongo.db.community_post_comments.delete_one({"_id": object_id})
 
         mongo.db.community_posts.update_one(
-            {"_id": post['_id'], "comment_count": {"$gt": 0}},
-            {"$inc": {"comment_count": -1}}
+            {"_id": post['_id'], "comment_count": {"$gte": removed}},
+            {"$inc": {"comment_count": -removed}}
         )
 
         return jsonify({
