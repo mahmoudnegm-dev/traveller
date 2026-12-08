@@ -1899,6 +1899,9 @@ PROTECTED_PREFIXES = (
 # The file id is a random ObjectId, so the URL itself is the capability.
 PUBLIC_COMMUNITY_PREFIXES = (
     '/api/community/media/',
+    # A banned person has no session, and this is the one door left open: it
+    # asks for the account's own password and writes a single appeal row.
+    '/api/community/appeals/ban',
 )
 
 
@@ -6926,6 +6929,8 @@ def forum_create_post():
 
         row['_id'] = result.inserted_id
 
+        flag_if_spam('post', str(result.inserted_id), user.get('username'), body)
+
         return jsonify({
             "status": "success",
             "data": build_post_response(row, user.get('username'))
@@ -7669,6 +7674,8 @@ def forum_create_comment(post_id):
             {"$inc": {"comment_count": 1}}
         )
 
+        flag_if_spam('comment', str(row['_id']), user.get('username'), body)
+
         notify(
             post.get('username'),
             'comment',
@@ -7949,6 +7956,7 @@ NOTIFICATION_KINDS = (
     'group_joined',
     'friend_request',
     'friend_accepted',
+    'appeal_result',
     'contest_result',
     'contest_announcement',
     'game_invite',
@@ -12471,6 +12479,8 @@ def community_report():
         }
 
         result = mongo.db[REPORTS_COLLECTION].insert_one(row)
+
+        watch_report_pressure(target_type, target_id, reason)
 
         row['_id'] = result.inserted_id
 
@@ -19763,6 +19773,758 @@ def admin_group_hidden(room_id):
         "room_id": room_id,
         "hidden": hidden
     }), 200
+
+
+# ============================================================
+# 42. SAFETY DESK: SPAM, SUSPICIOUS ACTIVITY AND APPEALS
+# ============================================================
+#
+# Reporting, blocking, muting, rate limits, upload validation and the audit
+# trail were already in place. Three things the specification asks for were
+# not: a detector for spam, a record of suspicious patterns, and an appeal a
+# person can make against a decision about their own content or account.
+#
+# The detector never decides anything: it scores a piece of text, and a
+# moderator decides. An appeal is answered by a person, never by the model.
+
+SAFETY_FLAGS_COLLECTION = 'community_spam_flags'
+SECURITY_EVENTS_COLLECTION = 'community_security_events'
+APPEALS_COLLECTION = 'community_appeals'
+
+SPAM_LINK_PATTERN = re.compile(r'https?://', re.IGNORECASE)
+SPAM_REPEAT_PATTERN = re.compile(r'(.)\1{9,}')
+SPAM_LINKS = 3
+SPAM_SHOUT_LENGTH = 24
+SPAM_SHOUT_RATIO = 0.7
+SPAM_WINDOW_MINUTES = 10
+SPAM_WINDOW_POSTS = 10
+SPAM_DUPLICATES = 2
+SPAM_FLAG_MIN = 2
+
+REPORT_PRESSURE_COUNT = 5
+REPORT_PRESSURE_HOURS = 24
+
+APPEAL_KINDS = ('post', 'comment', 'ban')
+APPEAL_DECISIONS = ('granted', 'denied')
+MAX_APPEAL_REASON = 500
+
+
+def spam_reasons(collection, username, body):
+    """The signals in one piece of text, as a list a moderator can read."""
+    text = str(body or '')
+    reasons = []
+    lowered = text.strip().lower()
+
+    if len(SPAM_LINK_PATTERN.findall(text)) >= SPAM_LINKS:
+
+        reasons.append('links')
+
+    letters = [c for c in text if c.isalpha()]
+
+    if len(letters) >= SPAM_SHOUT_LENGTH:
+
+        upper = sum(1 for c in letters if c.isupper())
+
+        if upper / float(len(letters)) > SPAM_SHOUT_RATIO:
+
+            reasons.append('shouting')
+
+    if SPAM_REPEAT_PATTERN.search(text):
+
+        reasons.append('repeated')
+
+    if lowered:
+
+        window = utc_now() - timedelta(minutes=SPAM_WINDOW_MINUTES)
+
+        same = mongo.db[collection].count_documents({
+            "username": username,
+            "body": text,
+            "created_at": {"$gte": window}
+        })
+
+        if same >= SPAM_DUPLICATES:
+
+            reasons.append('duplicate')
+
+        recent = mongo.db[collection].count_documents({
+            "username": username,
+            "created_at": {"$gte": window}
+        })
+
+        if recent >= SPAM_WINDOW_POSTS:
+
+            reasons.append('flood')
+
+    return reasons
+
+
+def flag_if_spam(kind, target_id, username, body):
+    """Put one row in front of a moderator when the text looks like spam.
+
+    Nothing is hidden and nothing is deleted here: the flag is a request for
+    a human to look, which is what the specification asks for.
+    """
+    if not username or not target_id:
+
+        return None
+
+    collection = (
+        'community_posts' if kind == 'post' else 'community_post_comments'
+    )
+
+    reasons = spam_reasons(collection, username, body)
+
+    if len(reasons) < SPAM_FLAG_MIN:
+
+        return None
+
+    row = {
+        "kind": kind,
+        "target_id": str(target_id),
+        "author": username,
+        "reasons": reasons,
+        "excerpt": str(body or '')[:240],
+        "status": 'open',
+        "created_at": utc_now(),
+        "resolved_at": None,
+        "resolved_by": None,
+        "action": None
+    }
+
+    result = mongo.db[SAFETY_FLAGS_COLLECTION].insert_one(row)
+    row['_id'] = result.inserted_id
+
+    return row
+
+
+def security_event(kind, subject, detail=None):
+    """One line about a pattern worth a second look, kept for the desk."""
+    row = {
+        "kind": kind,
+        "subject": subject or '',
+        "detail": detail or {},
+        "status": 'open',
+        "created_at": utc_now()
+    }
+
+    result = mongo.db[SECURITY_EVENTS_COLLECTION].insert_one(row)
+    row['_id'] = result.inserted_id
+
+    return row
+
+
+def watch_report_pressure(target_type, target_id, reason=''):
+    """Many reports against one thing in a day is a pattern, not an opinion."""
+    since = utc_now() - timedelta(hours=REPORT_PRESSURE_HOURS)
+
+    count = mongo.db[REPORTS_COLLECTION].count_documents({
+        "target_id": str(target_id),
+        "created_at": {"$gte": since}
+    })
+
+    if count < REPORT_PRESSURE_COUNT:
+
+        return None
+
+    doc = None
+
+    if target_type == 'post':
+
+        doc = mongo.db.community_posts.find_one({
+            "_id": safe_object_id(target_id)
+        })
+
+    elif target_type == 'comment':
+
+        doc = mongo.db.community_post_comments.find_one({
+            "_id": safe_object_id(target_id)
+        })
+
+    author = (doc or {}).get('username')
+
+    already = mongo.db[SECURITY_EVENTS_COLLECTION].find_one({
+        "kind": 'mass_reports',
+        "target_id": str(target_id),
+        "status": 'open'
+    })
+
+    if already:
+
+        return already
+
+    return security_event('mass_reports', author, {
+        "target_type": target_type,
+        "target_id": str(target_id),
+        "reports": count,
+        "reason": str(reason or '')[:120]
+    })
+
+
+@app.route('/api/admin/safety/spam', methods=['GET'])
+def admin_spam_flags():
+    """What the detector flagged, newest first, for a person to judge."""
+    staff, error = moderator_or_forbidden()
+
+    if error:
+
+        return error
+
+    rows = []
+
+    for doc in mongo.db[SAFETY_FLAGS_COLLECTION].find(
+        {"status": 'open'}
+    ).sort('created_at', -1).limit(100):
+
+        rows.append({
+            "flag_id": str(doc['_id']),
+            "kind": doc.get('kind'),
+            "target_id": doc.get('target_id'),
+            "author": doc.get('author'),
+            "reasons": list(doc.get('reasons') or []),
+            "excerpt": doc.get('excerpt') or '',
+            "created_at": iso_utc(doc['created_at'])
+            if doc.get('created_at') else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "flags": rows
+    }), 200
+
+
+@app.route(
+    '/api/admin/safety/spam/<flag_id>/resolve',
+    methods=['POST', 'OPTIONS']
+)
+def admin_resolve_spam(flag_id):
+    """A person decides: take the content down, or let it stand."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    staff, error = moderator_or_forbidden()
+
+    if error:
+
+        return error
+
+    oid = safe_object_id(flag_id)
+
+    flag = mongo.db[SAFETY_FLAGS_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not flag:
+
+        return jsonify({
+            "status": "error",
+            "message": "No such flag.",
+            "code": "no_such_flag"
+        }), 404
+
+    if flag.get('status') != 'open':
+
+        return jsonify({
+            "status": "error",
+            "message": "That flag is already settled.",
+            "code": "already_settled"
+        }), 409
+
+    data = request.get_json(silent=True) or {}
+    action = str(data.get('action') or '').strip().lower()
+
+    if action not in ('remove', 'keep'):
+
+        return jsonify({
+            "status": "error",
+            "message": "action is remove or keep.",
+            "field": "action"
+        }), 400
+
+    removed = False
+    target_oid = safe_object_id(flag.get('target_id'))
+
+    if action == 'remove' and target_oid:
+
+        if flag.get('kind') == 'post':
+
+            removed = mongo.db.community_posts.delete_one(
+                {"_id": target_oid}
+            ).deleted_count > 0
+
+        elif flag.get('kind') == 'comment':
+
+            removed = mongo.db.community_post_comments.delete_one(
+                {"_id": target_oid}
+            ).deleted_count > 0
+
+        if removed:
+
+            mongo.db[MODERATION_LOG_COLLECTION].insert_one({
+                "action": "spam.remove",
+                "kind": flag.get('kind'),
+                "target_id": flag.get('target_id'),
+                "author": flag.get('author'),
+                "reason": ', '.join(flag.get('reasons') or []),
+                "actor_id": str(staff['_id']),
+                "actor_username": staff.get('username'),
+                "at": utc_now(),
+                "ip": client_ip()
+            })
+
+    mongo.db[SAFETY_FLAGS_COLLECTION].update_one(
+        {"_id": oid},
+        {"$set": {
+            "status": 'resolved',
+            "action": action,
+            "resolved_at": utc_now(),
+            "resolved_by": staff.get('username')
+        }}
+    )
+
+    audit(staff, "spam." + action, None, {
+        "flag_id": str(oid),
+        "kind": flag.get('kind'),
+        "target_id": flag.get('target_id'),
+        "author": flag.get('author')
+    })
+
+    return jsonify({
+        "status": "success",
+        "flag_id": str(oid),
+        "action": action,
+        "removed": removed
+    }), 200
+
+
+@app.route('/api/admin/safety/events', methods=['GET'])
+def admin_security_events():
+    """The patterns the platform noticed, newest first."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    rows = []
+
+    for doc in mongo.db[SECURITY_EVENTS_COLLECTION].find(
+        {}
+    ).sort('created_at', -1).limit(100):
+
+        rows.append({
+            "event_id": str(doc['_id']),
+            "kind": doc.get('kind'),
+            "subject": doc.get('subject'),
+            "detail": doc.get('detail') or {},
+            "status": doc.get('status'),
+            "created_at": iso_utc(doc['created_at'])
+            if doc.get('created_at') else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "events": rows
+    }), 200
+
+
+@app.route('/api/community/appeals', methods=['GET', 'POST', 'OPTIONS'])
+def community_appeals():
+    """Ask a person to look again at a decision about your own content."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    me = user.get('username')
+
+    if request.method == 'GET':
+
+        rows = []
+
+        for doc in mongo.db[APPEALS_COLLECTION].find(
+            {"username": me}
+        ).sort('created_at', -1).limit(50):
+
+            rows.append({
+                "appeal_id": str(doc['_id']),
+                "kind": doc.get('kind'),
+                "target_id": doc.get('target_id'),
+                "reason": doc.get('reason'),
+                "status": doc.get('status'),
+                "decision": doc.get('decision'),
+                "note": doc.get('note'),
+                "created_at": iso_utc(doc['created_at'])
+                if doc.get('created_at') else None,
+                "decided_at": iso_utc(doc['decided_at'])
+                if doc.get('decided_at') else None
+            })
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "appeals": rows
+        }), 200
+
+    data = request.get_json(silent=True) or {}
+    kind = str(data.get('kind') or '').strip().lower()
+
+    if kind not in APPEAL_KINDS:
+
+        return jsonify({
+            "status": "error",
+            "message": "kind is post, comment or ban.",
+            "field": "kind"
+        }), 400
+
+    reason = str(data.get('reason') or '').strip()
+
+    if not reason:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say what you are appealing and why.",
+            "field": "reason"
+        }), 400
+
+    if len(reason) > MAX_APPEAL_REASON:
+
+        return jsonify({
+            "status": "error",
+            "message": "Keep the appeal under %d characters." % MAX_APPEAL_REASON,
+            "field": "reason"
+        }), 400
+
+    target_id = str(data.get('target_id') or '').strip()[:64]
+
+    if kind == 'ban':
+
+        target_id = me
+
+    elif not target_id:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say which post or comment.",
+            "field": "target_id"
+        }), 400
+
+    existing = mongo.db[APPEALS_COLLECTION].find_one({
+        "username": me,
+        "kind": kind,
+        "target_id": target_id,
+        "status": 'open'
+    })
+
+    if existing:
+
+        return jsonify({
+            "status": "success",
+            "appeal_id": str(existing['_id']),
+            "already_open": True
+        }), 200
+
+    row = {
+        "username": me,
+        "kind": kind,
+        "target_id": target_id,
+        "reason": reason,
+        "status": 'open',
+        "created_at": utc_now(),
+        "decision": None,
+        "note": None,
+        "decided_at": None,
+        "decided_by": None
+    }
+
+    result = mongo.db[APPEALS_COLLECTION].insert_one(row)
+
+    audit(user, "appeal.create", None, {
+        "appeal_id": str(result.inserted_id),
+        "kind": kind,
+        "target_id": target_id
+    })
+
+    return jsonify({
+        "status": "success",
+        "appeal_id": str(result.inserted_id),
+        "already_open": False
+    }), 201
+
+
+@app.route('/api/admin/appeals', methods=['GET'])
+def admin_appeals():
+    """Every appeal, open ones first, for a person to answer."""
+    staff, error = moderator_or_forbidden()
+
+    if error:
+
+        return error
+
+    rows = []
+
+    query = {"status": 'open'}
+
+    if (request.args.get('all') or '').strip() in ('1', 'true'):
+
+        query = {}
+
+    for doc in mongo.db[APPEALS_COLLECTION].find(
+        query
+    ).sort('created_at', -1).limit(100):
+
+        rows.append({
+            "appeal_id": str(doc['_id']),
+            "username": doc.get('username'),
+            "kind": doc.get('kind'),
+            "target_id": doc.get('target_id'),
+            "reason": doc.get('reason'),
+            "status": doc.get('status'),
+            "decision": doc.get('decision'),
+            "note": doc.get('note'),
+            "created_at": iso_utc(doc['created_at'])
+            if doc.get('created_at') else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "appeals": rows
+    }), 200
+
+
+@app.route(
+    '/api/admin/appeals/<appeal_id>/resolve',
+    methods=['POST', 'OPTIONS']
+)
+def admin_resolve_appeal(appeal_id):
+    """A person answers an appeal, and the answer reaches the appellant."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    oid = safe_object_id(appeal_id)
+
+    appeal = mongo.db[APPEALS_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not appeal:
+
+        return jsonify({
+            "status": "error",
+            "message": "No such appeal.",
+            "code": "no_such_appeal"
+        }), 404
+
+    if appeal.get('status') != 'open':
+
+        return jsonify({
+            "status": "error",
+            "message": "That appeal is already answered.",
+            "code": "already_settled"
+        }), 409
+
+    data = request.get_json(silent=True) or {}
+    decision = str(data.get('decision') or '').strip().lower()
+
+    if decision not in APPEAL_DECISIONS:
+
+        return jsonify({
+            "status": "error",
+            "message": "decision is granted or denied.",
+            "field": "decision"
+        }), 400
+
+    note = str(data.get('note') or '').strip()[:400]
+
+    restored = False
+
+    if decision == 'granted' and appeal.get('kind') == 'ban':
+
+        target = mongo.db.users.find_one({"username": appeal.get('username')})
+
+        if target:
+
+            mongo.db.users.update_one(
+                {"_id": target['_id']},
+                {
+                    "$set": {
+                        "banned": False,
+                        "banned_reason": None,
+                        "unbanned_at": utc_now(),
+                        "unbanned_by": admin.get('username')
+                    }
+                }
+            )
+
+            restored = True
+
+    mongo.db[APPEALS_COLLECTION].update_one(
+        {"_id": oid},
+        {"$set": {
+            "status": 'closed',
+            "decision": decision,
+            "note": note,
+            "decided_at": utc_now(),
+            "decided_by": admin.get('username')
+        }}
+    )
+
+    notify(
+        appeal.get('username'),
+        'appeal_result',
+        admin.get('username'),
+        text=(
+            'Your appeal was granted.'
+            if decision == 'granted'
+            else 'Your appeal was denied.'
+        )
+    )
+
+    audit(admin, "appeal.resolve", None, {
+        "appeal_id": str(oid),
+        "username": appeal.get('username'),
+        "decision": decision,
+        "restored": restored
+    })
+
+    return jsonify({
+        "status": "success",
+        "appeal_id": str(oid),
+        "decision": decision,
+        "restored": restored
+    }), 200
+
+
+APPEAL_BUCKETS = {}
+
+
+@app.route('/api/community/appeals/ban', methods=['POST', 'OPTIONS'])
+def community_appeal_ban():
+    """A banned person can still ask for a second look, without a session.
+
+    The sign-in door stays shut for a banned account, so the appeal proves who
+    is asking with the account's own password and writes one row. It grants no
+    session and changes nothing else.
+    """
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    data = request.get_json(silent=True) or {}
+    who = str(data.get('username') or data.get('email') or '').strip()
+    password = data.get('password')
+    reason = str(data.get('reason') or '').strip()
+
+    if not who or not isinstance(password, str) or not password:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say which account and its password.",
+            "field": "username"
+        }), 400
+
+    if not reason:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say why the ban should be looked at again.",
+            "field": "reason"
+        }), 400
+
+    if len(reason) > MAX_APPEAL_REASON:
+
+        return jsonify({
+            "status": "error",
+            "message": "Keep the appeal under %d characters." % MAX_APPEAL_REASON,
+            "field": "reason"
+        }), 400
+
+    if rate_limited(APPEAL_BUCKETS, client_ip() + '|appeal', 5, 900):
+
+        return jsonify({
+            "status": "error",
+            "message": "Too many appeals from here. Try again later."
+        }), 429
+
+    user = mongo.db.users.find_one({
+        "$or": [{"username": who}, {"email": who.lower()}]
+    })
+
+    if not user or not bcrypt.check_password_hash(user['password'], password):
+
+        return jsonify({
+            "status": "error",
+            "message": "Those details do not match an account.",
+            "code": "bad_credentials"
+        }), 401
+
+    if not user.get('banned'):
+
+        return jsonify({
+            "status": "error",
+            "message": "This account is not banned. Sign in and appeal from there.",
+            "code": "not_banned"
+        }), 400
+
+    name = user.get('username')
+
+    existing = mongo.db[APPEALS_COLLECTION].find_one({
+        "username": name,
+        "kind": 'ban',
+        "status": 'open'
+    })
+
+    if existing:
+
+        return jsonify({
+            "status": "success",
+            "appeal_id": str(existing['_id']),
+            "already_open": True
+        }), 200
+
+    row = {
+        "username": name,
+        "kind": 'ban',
+        "target_id": name,
+        "reason": reason,
+        "status": 'open',
+        "created_at": utc_now(),
+        "decision": None,
+        "note": None,
+        "decided_at": None,
+        "decided_by": None
+    }
+
+    result = mongo.db[APPEALS_COLLECTION].insert_one(row)
+
+    audit(None, "appeal.create", user, {
+        "appeal_id": str(result.inserted_id),
+        "kind": 'ban',
+        "target_id": name,
+        "signed_in": False
+    })
+
+    return jsonify({
+        "status": "success",
+        "appeal_id": str(result.inserted_id),
+        "already_open": False
+    }), 201
 
 
 if __name__ == '__main__':
