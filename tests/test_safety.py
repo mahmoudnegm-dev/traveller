@@ -177,6 +177,7 @@ def test_a_person_can_appeal_a_decision_about_their_own_post(client):
 
     assert queue['count'] == 1
     assert queue['appeals'][0]['username'] == 'writer'
+    assert queue['appeals'][0]['target_id'] == made['post_id']
 
 
 def test_an_appeal_needs_a_kind_and_a_reason(client):
