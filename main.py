@@ -600,6 +600,25 @@ def create_indexes():
             "username"
         )
 
+        mongo.db.community_follows.create_index(
+            [
+                ("follower", 1),
+                ("following", 1)
+            ],
+            unique=True
+        )
+
+        mongo.db.community_follows.create_index(
+            "following"
+        )
+
+        mongo.db.community_notifications.create_index(
+            [
+                ("user", 1),
+                ("created_at", -1)
+            ]
+        )
+
     except Exception:
         # Never prevent the application from starting
         # because an index already exists or MongoDB temporarily
@@ -2186,7 +2205,7 @@ def admin_verification_history(user_id):
     rows = list(
         mongo.db[VERIFICATION_COLLECTION]
         .find({"target_id": str(target['_id'])})
-        .sort([("at", -1)])
+        .sort([("at", -1), ("_id", -1)])
     )
 
     return jsonify({
@@ -2285,7 +2304,10 @@ def verification_log_entries(target, limit=50):
     rows = list(
         mongo.db[VERIFICATION_COLLECTION]
         .find({"target_id": str(target['_id'])})
-        .sort([("at", -1)])
+        # Same-millisecond decisions are the precision the database keeps,
+        # so the id breaks the tie and the log keeps the order it was written
+        # in rather than an arbitrary one.
+        .sort([("at", -1), ("_id", -1)])
         .limit(limit)
     )
 
@@ -3746,8 +3768,14 @@ def purge_account(user):
     # reply left on someone else's post is removed and that post's counter is
     # corrected, so no post ends up claiming replies that are not there.
     own_posts = list(mongo.db.community_posts.find(
-        {"username": username}, {"_id": 1}
+        {"username": username}, {"_id": 1, "media": 1}
     ))
+
+    media_files = 0
+
+    for post in own_posts:
+        for item in (post.get('media') or []):
+            media_files += delete_community_file((item or {}).get('url'))
 
     replies_under_own_posts = 0
 
@@ -3795,6 +3823,21 @@ def purge_account(user):
         {},
         {"$unset": {"reactions." + username: ""}}
     ).modified_count if username and '.' not in username else 0
+
+    # The pictures on those posts go with them.
+    removed['post_media_files'] = media_files
+
+    # The social graph: the account stops following and stops being followed,
+    # and its notifications go. What it did to other people stays with them.
+    removed['follows_made'] = mongo.db[FOLLOW_COLLECTION].delete_many(
+        {"follower": username}
+    ).deleted_count
+    removed['followers_removed'] = mongo.db[FOLLOW_COLLECTION].delete_many(
+        {"following": username}
+    ).deleted_count
+    removed['notifications'] = mongo.db[NOTIFICATION_COLLECTION].delete_many(
+        {"user": username}
+    ).deleted_count
 
     # Rooms the account opened stay: other people are still in them, and
     # closing a room is a moderation decision, not an account one.
@@ -3965,6 +4008,7 @@ def build_post_response(post, viewer=None):
         "body": post.get('body') or '',
         "author": forum_author(post.get('username')),
         "comment_count": int(post.get('comment_count') or 0),
+        "media": post.get('media') or [],
         "created_at": forum_time(post.get('created_at')),
         "edited_at": forum_time(post.get('edited_at'))
     }
@@ -4100,6 +4144,16 @@ def forum_create_post():
                 "code": "auth_required"
             }), 401
 
+        media, problem = clean_post_media(data.get('media'))
+
+        if problem:
+
+            return jsonify({
+                "status": "error",
+                "message": problem,
+                "field": "media"
+            }), 400
+
         # A tip is advice other people act on. The flag is read from the
         # account at the moment of writing, so a revoked account cannot post
         # one, and nothing on the post itself says otherwise.
@@ -4123,7 +4177,8 @@ def forum_create_post():
             "edited_at": None,
             "hidden": False,
             "comment_count": 0,
-            "reactions": {}
+            "reactions": {},
+            "media": media
         }
 
         result = mongo.db.community_posts.insert_one(row)
@@ -4267,6 +4322,11 @@ def forum_delete_post(post_id):
             {"post_id": str(post['_id'])}
         ).deleted_count
 
+        files = 0
+
+        for item in (post.get('media') or []):
+            files += delete_community_file((item or {}).get('url'))
+
         mongo.db.community_posts.delete_one({"_id": post['_id']})
 
         return jsonify({
@@ -4274,7 +4334,8 @@ def forum_delete_post(post_id):
             "data": {
                 "post_id": str(post['_id']),
                 "deleted": True,
-                "comments_removed": comments
+                "comments_removed": comments,
+                "media_removed": files
             }
         }), 200
 
@@ -4354,6 +4415,15 @@ def forum_create_comment(post_id):
         mongo.db.community_posts.update_one(
             {"_id": post['_id']},
             {"$inc": {"comment_count": 1}}
+        )
+
+        notify(
+            post.get('username'),
+            'reply',
+            user.get('username'),
+            post_id=str(post['_id']),
+            comment_id=str(row['_id']),
+            preview=body[:MAX_PREVIEW]
         )
 
         return jsonify({
@@ -4546,11 +4616,505 @@ def forum_react(post_id):
                 {"$set": {"reactions." + username: emoji}}
             )
 
+        if current.get(username) != emoji:
+
+            notify(
+                post.get('username'),
+                'reaction',
+                username,
+                post_id=str(post['_id']),
+                preview=emoji
+            )
+
         updated = mongo.db.community_posts.find_one({"_id": post['_id']})
 
         return jsonify({
             "status": "success",
             "data": build_post_response(updated, username)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# 16d. SOCIAL LAYER: post media, follows, notifications, feed
+# ============================================================
+#
+# The forum gives people somewhere to write. This is what makes it a
+# community: a post can carry pictures, people can follow each other, the feed
+# can be narrowed to the people you follow, and what happens to your posts
+# reaches you as notifications.
+#
+# Everything here sits behind the same signed-in guard, and every read is
+# scoped to the caller: a notification belongs to one account, and a feed
+# scope is computed from the caller's own follow rows, never from the query
+# string. Nothing here trusts a name from the body.
+
+MAX_POST_MEDIA = 4
+
+MEDIA_URL_PATTERN = re.compile(r'^/api/community/media/([0-9a-fA-F]{24})$')
+
+FOLLOW_COLLECTION = 'community_follows'
+
+NOTIFICATION_COLLECTION = 'community_notifications'
+
+MAX_PREVIEW = 140
+
+FOLLOW_BUCKETS = {}
+
+
+def media_file_exists(url):
+    """Whether this app still holds the file a media entry points at."""
+    match = MEDIA_URL_PATTERN.match(str(url or ''))
+
+    if not match or fs is None:
+        return False
+
+    object_id = safe_object_id(match.group(1))
+
+    if not object_id:
+        return False
+
+    try:
+        fs.get(object_id)
+        return True
+    except Exception:
+        return False
+
+
+def clean_post_media(value):
+    """
+    Validate the media list on a post. Returns (media, problem-or-None).
+
+    The only URL accepted is one this app serves, and the file has to still be
+    in GridFS, so a post cannot point at somewhere else on the internet and
+    cannot outlive the bytes it shows.
+    """
+    if value is None:
+        return [], None
+
+    if not isinstance(value, list):
+        return None, "Media must be a list."
+
+    if len(value) > MAX_POST_MEDIA:
+
+        return None, "A post can carry %d files at most." % MAX_POST_MEDIA
+
+    cleaned = []
+
+    for item in value:
+
+        if not isinstance(item, dict):
+            return None, "Each media entry must be an object."
+
+        url = str(item.get('url') or '').strip()
+
+        if not media_file_exists(url):
+            return None, "Media must be a file uploaded to this community."
+
+        try:
+            size = int(item.get('size') or 0)
+        except Exception:
+            size = 0
+
+        cleaned.append({
+            "url": url,
+            "type": str(item.get('type') or '')[:80],
+            "name": str(item.get('name') or '')[:120],
+            "size": max(0, size)
+        })
+
+    return cleaned, None
+
+
+def follow_counts(username):
+    return {
+        "followers": mongo.db[FOLLOW_COLLECTION].count_documents(
+            {"following": username}
+        ),
+        "following": mongo.db[FOLLOW_COLLECTION].count_documents(
+            {"follower": username}
+        )
+    }
+
+
+def is_following(follower, following):
+    if not follower or not following:
+        return False
+
+    return mongo.db[FOLLOW_COLLECTION].find_one({
+        "follower": follower,
+        "following": following
+    }) is not None
+
+
+def notify(user, kind, actor, **extra):
+    """
+    Write one notification. Never to yourself.
+
+    A notification names the account it belongs to, so the read below can
+    filter on the caller and nothing else.
+    """
+    if not user or not actor or user == actor:
+        return None
+
+    row = {
+        "user": user,
+        "kind": kind,
+        "actor": actor,
+        "created_at": utc_now(),
+        "read_at": None
+    }
+
+    row.update(extra)
+
+    mongo.db[NOTIFICATION_COLLECTION].insert_one(row)
+
+    return row
+
+
+def build_notification_response(row):
+    return {
+        "notification_id": str(row['_id']),
+        "kind": row.get('kind'),
+        "actor": forum_author(row.get('actor')),
+        "post_id": row.get('post_id'),
+        "comment_id": row.get('comment_id'),
+        "preview": row.get('preview') or '',
+        "created_at": forum_time(row.get('created_at')),
+        "read": bool(row.get('read_at'))
+    }
+
+
+def member_or_error(username):
+    """(user, None) or (None, response) for a username in the URL."""
+    return member_by_username_or_error(username)
+
+
+@app.route(
+    '/api/community/follow/<username>',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
+def follow_member(username):
+    """Follow or unfollow one account. Both answer with the counts."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        target, error = member_or_error(username)
+
+        if error:
+            return error
+
+        name = target.get('username')
+
+        if name == me:
+
+            return jsonify({
+                "status": "error",
+                "message": "You cannot follow yourself."
+            }), 409
+
+        if rate_limited(FOLLOW_BUCKETS, me + '|' + client_ip(), 120, 3600):
+
+            return jsonify({
+                "status": "error",
+                "message": "Too many follow changes. Try again later."
+            }), 429
+
+        if request.method == 'DELETE':
+
+            mongo.db[FOLLOW_COLLECTION].delete_one({
+                "follower": me,
+                "following": name
+            })
+
+            following_now = False
+
+        else:
+
+            if not is_following(me, name):
+
+                mongo.db[FOLLOW_COLLECTION].insert_one({
+                    "follower": me,
+                    "following": name,
+                    "created_at": utc_now()
+                })
+
+                notify(name, 'follow', me)
+
+            following_now = True
+
+        counts = follow_counts(name)
+
+        return jsonify({
+            "status": "success",
+            "username": name,
+            "following": following_now,
+            "followers": counts['followers'],
+            "following_count": counts['following']
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/follows/<username>',
+    methods=['GET', 'OPTIONS']
+)
+def member_follows(username):
+    """Who follows this account and who it follows."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        target, error = member_or_error(username)
+
+        if error:
+            return error
+
+        name = target.get('username')
+
+        followers = [
+            row['follower']
+            for row in mongo.db[FOLLOW_COLLECTION].find(
+                {"following": name}, {"follower": 1}
+            ).sort([("created_at", -1)]).limit(200)
+        ]
+
+        following = [
+            row['following']
+            for row in mongo.db[FOLLOW_COLLECTION].find(
+                {"follower": name}, {"following": 1}
+            ).sort([("created_at", -1)]).limit(200)
+        ]
+
+        return jsonify({
+            "status": "success",
+            "username": name,
+            "followers": len(followers),
+            "following_count": len(following),
+            "followers_list": followers,
+            "following_list": following,
+            "you_follow": is_following(actor_username(), name),
+            "follows_you": is_following(name, actor_username())
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/feed',
+    methods=['GET', 'OPTIONS']
+)
+def community_feed():
+    """
+    The feed, newest first.
+
+    scope=following is computed from the caller's own follow rows plus their
+    own posts; scope=everyone is the whole forum. The caller comes from the
+    token, so there is nothing in the query that can widen it.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        limit = normalize_limit(
+            request.args.get('limit', 20),
+            default=20,
+            maximum=50
+        )
+
+        scope = (request.args.get('scope') or 'everyone').strip()
+
+        if scope not in ('everyone', 'following'):
+
+            return jsonify({
+                "status": "error",
+                "message": "Unknown feed scope.",
+                "field": "scope"
+            }), 400
+
+        query = visible_post_query()
+
+        if scope == 'following':
+
+            authors = [
+                row['following']
+                for row in mongo.db[FOLLOW_COLLECTION].find(
+                    {"follower": me}, {"following": 1}
+                )
+            ]
+
+            authors.append(me)
+
+            query["username"] = {"$in": authors}
+
+        before = parse_iso_datetime(request.args.get('before'))
+
+        after = parse_iso_datetime(request.args.get('after'))
+
+        window = {}
+
+        if before:
+            window["$lt"] = before
+
+        if after:
+            window["$gt"] = after
+
+        if window:
+            query["created_at"] = window
+
+        rows = list(
+            mongo.db.community_posts
+            .find(query)
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(limit)
+        )
+
+        return jsonify({
+            "status": "success",
+            "scope": scope,
+            "count": len(rows),
+            "data": [build_post_response(row, me) for row in rows]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/notifications',
+    methods=['GET', 'OPTIONS']
+)
+def my_notifications():
+    """What happened to my posts and to me, newest first."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        limit = normalize_limit(
+            request.args.get('limit', 30),
+            default=30,
+            maximum=100
+        )
+
+        query = {"user": me}
+
+        before = parse_iso_datetime(request.args.get('before'))
+
+        if before:
+            query["created_at"] = {"$lt": before}
+
+        if request.args.get('unread') in ('1', 'true', 'yes'):
+            query["read_at"] = None
+
+        rows = list(
+            mongo.db[NOTIFICATION_COLLECTION]
+            .find(query)
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(limit)
+        )
+
+        unread = mongo.db[NOTIFICATION_COLLECTION].count_documents({
+            "user": me,
+            "read_at": None
+        })
+
+        return jsonify({
+            "status": "success",
+            "unread": unread,
+            "count": len(rows),
+            "data": [build_notification_response(row) for row in rows]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/notifications/read',
+    methods=['POST', 'OPTIONS']
+)
+def read_notifications():
+    """
+    Mark notifications read.
+
+    {"all": true} clears the badge; {"ids": [...]} marks just those. Ids that
+    belong to somebody else are simply not matched, so a caller cannot mark
+    another account's notifications read.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        data = request.get_json(silent=True) or {}
+
+        query = {"user": me, "read_at": None}
+
+        if not data.get('all'):
+
+            ids = data.get('ids')
+
+            if not isinstance(ids, list) or not ids:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Send the ids to mark, or all.",
+                    "field": "ids"
+                }), 400
+
+            object_ids = [
+                safe_object_id(value) for value in ids
+            ]
+
+            object_ids = [value for value in object_ids if value]
+
+            if not object_ids:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "None of those ids is a notification.",
+                    "field": "ids"
+                }), 400
+
+            query["_id"] = {"$in": object_ids}
+
+        marked = mongo.db[NOTIFICATION_COLLECTION].update_many(
+            query,
+            {"$set": {"read_at": utc_now()}}
+        ).modified_count
+
+        unread = mongo.db[NOTIFICATION_COLLECTION].count_documents({
+            "user": me,
+            "read_at": None
+        })
+
+        return jsonify({
+            "status": "success",
+            "marked": marked,
+            "unread": unread
         }), 200
 
     except Exception as e:

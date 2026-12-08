@@ -90,7 +90,8 @@ def fresh_state():
         main.FORGOT_EMAIL_BUCKETS,
         main.RESET_BUCKETS,
         main.FORUM_POST_BUCKETS,
-        main.FORUM_COMMENT_BUCKETS
+        main.FORUM_COMMENT_BUCKETS,
+        main.FOLLOW_BUCKETS
     ):
         bucket.clear()
 
