@@ -5268,6 +5268,10 @@ def purge_account(user):
         {"$or": [{"a": username}, {"b": username}]}
     ).deleted_count
 
+    removed['quiz_answers'] = mongo.db[QUIZ_ANSWERS_COLLECTION].delete_many(
+        {"username": username}
+    ).deleted_count
+
     # The forum: the posts go, and the replies under them go with them. A
     # reply left on someone else's post is removed and that post's counter is
     # corrected, so no post ends up claiming replies that are not there.
@@ -14877,6 +14881,7 @@ def _leaderboard_scores():
             "posts": 0,
             "comments": 0,
             "contests": 0,
+            "quizzes": 0,
             "points": 0
         })
 
@@ -14903,6 +14908,13 @@ def _leaderboard_scores():
     ):
 
         bump(entry.get("username"), "contests", POINTS_PER_CONTEST_ENTRY)
+
+    for played in mongo.db[QUIZ_ANSWERS_COLLECTION].find(
+        {"correct": True},
+        {"username": 1}
+    ):
+
+        bump(played.get("username"), "quizzes", QUIZ_POINTS)
 
     rows = sorted(
         scores.values(),
@@ -14949,6 +14961,7 @@ def community_leaderboard():
                 "posts": 0,
                 "comments": 0,
                 "contests": 0,
+                "quizzes": 0,
                 "points": 0,
                 "rank": None
             }
@@ -15208,6 +15221,196 @@ def answer_a_friend_request():
             "status": "success",
             "state": "declined"
         }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# TRAVEL GAME - one question a day, answered once
+# ============================================================
+
+QUIZ_ANSWERS_COLLECTION = 'community_quiz_answers'
+QUIZ_POINTS = 4
+
+# Plain, checkable facts about places. The answer is an index into options.
+QUIZ_QUESTIONS = [
+    {
+        "question": "Which sea does Alexandria sit on?",
+        "options": ["The Red Sea", "The Mediterranean", "The Dead Sea", "The Black Sea"],
+        "answer": 1,
+        "place": "Alexandria"
+    },
+    {
+        "question": "Which Egyptian city holds the temples of Karnak?",
+        "options": ["Aswan", "Luxor", "Cairo", "Hurghada"],
+        "answer": 1,
+        "place": "Luxor"
+    },
+    {
+        "question": "Which is the highest mountain in Africa?",
+        "options": ["Kilimanjaro", "Mount Kenya", "Toubkal", "Ras Dashen"],
+        "answer": 0,
+        "place": "Tanzania"
+    },
+    {
+        "question": "Marrakesh is in which country?",
+        "options": ["Morocco", "Tunisia", "Algeria", "Egypt"],
+        "answer": 0,
+        "place": "Morocco"
+    },
+    {
+        "question": "What is the currency of Turkey?",
+        "options": ["The lira", "The dirham", "The dinar", "The shekel"],
+        "answer": 0,
+        "place": "Turkey"
+    },
+    {
+        "question": "Which Egyptian oasis lies in the Western Desert?",
+        "options": ["Siwa", "Dahab", "Hurghada", "Rosetta"],
+        "answer": 0,
+        "place": "Siwa"
+    },
+    {
+        "question": "What is the capital of Jordan?",
+        "options": ["Amman", "Aqaba", "Irbid", "Madaba"],
+        "answer": 0,
+        "place": "Jordan"
+    }
+]
+
+
+def quiz_day():
+    """The day the game is on, so one question lasts one day everywhere."""
+
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def quiz_question_for(day):
+    """Today's question, the same for everybody and stable within the day."""
+
+    index = datetime.fromisoformat(day).toordinal() % len(QUIZ_QUESTIONS)
+
+    return QUIZ_QUESTIONS[index]
+
+
+@app.route(
+    '/api/community/quiz',
+    methods=['GET', 'OPTIONS']
+)
+def today_quiz():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        day = quiz_day()
+        question = quiz_question_for(day)
+
+        answered = None
+
+        if me:
+
+            answered = mongo.db[QUIZ_ANSWERS_COLLECTION].find_one({
+                "username": me,
+                "day": day
+            })
+
+        return jsonify({
+            "status": "success",
+            "day": day,
+            "question": question["question"],
+            "options": question["options"],
+            "place": question["place"],
+            "points": QUIZ_POINTS,
+            # The answer stays on the server until this person has answered.
+            "answered": bool(answered),
+            "choice": answered.get("choice") if answered else None,
+            "correct": bool(answered.get("correct")) if answered else None,
+            "answer": question["answer"] if answered else None
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/quiz/answer',
+    methods=['POST', 'OPTIONS']
+)
+def answer_today_quiz():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        try:
+
+            choice = int(data.get('choice'))
+
+        except (TypeError, ValueError):
+
+            return jsonify({
+                "status": "error",
+                "message": "Pick one of the answers."
+            }), 400
+
+        day = quiz_day()
+        question = quiz_question_for(day)
+
+        if choice < 0 or choice >= len(question["options"]):
+
+            return jsonify({
+                "status": "error",
+                "message": "Pick one of the answers."
+            }), 400
+
+        if mongo.db[QUIZ_ANSWERS_COLLECTION].find_one({
+            "username": me,
+            "day": day
+        }):
+
+            return jsonify({
+                "status": "error",
+                "message": "You already played today."
+            }), 409
+
+        correct = choice == question["answer"]
+
+        mongo.db[QUIZ_ANSWERS_COLLECTION].insert_one({
+            "username": me,
+            "day": day,
+            "choice": choice,
+            "correct": correct,
+            "points": QUIZ_POINTS if correct else 0,
+            "created_at": utc_now()
+        })
+
+        return jsonify({
+            "status": "success",
+            "correct": correct,
+            "answer": question["answer"],
+            "points": QUIZ_POINTS if correct else 0
+        }), 201
 
     except Exception as e:
 
