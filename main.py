@@ -9133,6 +9133,176 @@ def get_presence():
 
 
 # ============================================================
+# 21b. DISCOVERY: one query, people and posts
+# ============================================================
+#
+# A person typing a word into the search box wants two things at once: the
+# people whose name matches, and what was written about it. Splitting them
+# behind two tabs makes the reader guess which one holds the answer, so one
+# request returns both, and the page shows the two lists side by side.
+#
+# The text is matched as plain text, never as a pattern: re.escape means a
+# caller cannot send a regular expression, and the length cap means a pattern
+# that would take forever to fail cannot be sent at all.
+
+MIN_DISCOVER_TEXT = 2
+
+MAX_DISCOVER_LIMIT = 20
+
+
+@app.route(
+    '/api/community/discover',
+    methods=['GET']
+)
+def community_discover():
+
+    try:
+
+        viewer = actor_username()
+
+        if not viewer:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        text = str(
+            request.args.get(
+                'q',
+                ''
+            )
+        ).strip()[:MAX_SEARCH_TEXT]
+
+        limit = normalize_limit(
+            request.args.get('limit', 10),
+            default=10,
+            maximum=MAX_DISCOVER_LIMIT
+        )
+
+        # One letter matches almost everything and tells nobody anything, so
+        # it is answered as an empty search rather than a slow one.
+        if len(text) < MIN_DISCOVER_TEXT:
+
+            return jsonify({
+                "status": "success",
+                "query": text,
+                "people": [],
+                "people_count": 0,
+                "posts": [],
+                "post_count": 0
+            }), 200
+
+        pattern = {
+            "$regex": re.escape(text),
+            "$options": "i"
+        }
+
+        people = []
+
+        for row in (
+            mongo.db.users
+            .find(
+                {
+                    "username": pattern,
+                    # The same accounts the members list hides: somebody who
+                    # left the community or was banned from it is not somebody
+                    # the search should hand you.
+                    "community_left": {"$ne": True},
+                    "banned": {"$ne": True}
+                },
+                {
+                    "username": 1,
+                    "profile_pic": 1,
+                    "verified": 1,
+                    "bio": 1,
+                    "country": 1,
+                    "_id": 0
+                }
+            )
+            .sort([("username", 1)])
+            .limit(limit)
+        ):
+
+            people.append({
+                "username": row.get("username"),
+
+                "profile_pic": (
+                    row.get("profile_pic")
+                    or DEFAULT_PROFILE_PIC
+                ),
+
+                "verified": bool(
+                    row.get("verified")
+                ),
+
+                "bio": str(
+                    row.get("bio")
+                    or ''
+                )[:160],
+
+                "country": str(
+                    row.get("country")
+                    or ''
+                )
+            })
+
+        text_clause = {
+            "$or": [
+                {"title": pattern},
+                {"body": pattern}
+            ]
+        }
+
+        post_query = visible_post_query()
+
+        if "$or" in post_query:
+
+            post_query = {
+                "$and": [post_query, text_clause]
+            }
+
+        else:
+
+            post_query.update(text_clause)
+
+        posts = []
+
+        for row in (
+            mongo.db.community_posts
+            .find(post_query)
+            .sort([("created_at", -1), ("_id", -1)])
+            # A page of matches can hold posts a viewer may not see (a hidden
+            # post of their own is theirs to see, somebody else's is not), so
+            # the page is filtered before it is trimmed to the limit.
+            .limit(limit * 3)
+        ):
+
+            if hidden_from_viewer(row):
+                continue
+
+            posts.append(
+                build_post_response(row, viewer)
+            )
+
+            if len(posts) >= limit:
+                break
+
+        return jsonify({
+            "status": "success",
+            "query": text,
+            "people": people,
+            "people_count": len(people),
+            "posts": posts,
+            "post_count": len(posts)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
 # 21. SEARCH MESSAGES
 # ============================================================
 
