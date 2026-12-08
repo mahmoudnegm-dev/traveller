@@ -3851,7 +3851,10 @@ def purge_account(user):
     # This runs last, so it only picks up what the deletions above left.
     unattached_files = 0
 
-    for leftover in mongo.db.fs.files.find({"metadata.username": username}):
+    # "fs.files" has a dot in it: pymongo wants the brackets. Through an
+    # attribute it would look for a collection called fs and then an attribute
+    # called files, which raises and takes the whole account close down.
+    for leftover in mongo.db['fs.files'].find({"metadata.username": username}):
 
         try:
             fs.delete(leftover['_id'])
