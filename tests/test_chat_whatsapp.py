@@ -4,6 +4,8 @@ Every rule here is the server's: who may forward what, whose copy a star is,
 and who is allowed to speak for a whole room by pinning.
 """
 
+from datetime import timedelta
+
 from conftest import auth, main, make_user
 
 
@@ -516,3 +518,60 @@ def test_a_muted_chat_does_not_ring_for_a_mention(client):
     assert sent.status_code == 201
     assert sent.get_json()['data']['mentions'] == ['omar']
     assert main.mongo.db.community_notifications.count_documents({'user': 'omar'}) == 0
+
+
+def test_a_disappearing_room_forgets_what_has_gone(client):
+    creator = make_user('creator')
+
+    room = group(client, creator, ['creator'])
+
+    set_to = client.post('/api/community/room/%s/disappearing' % room,
+                         json={'seconds': 86400},
+                         headers=auth(creator))
+    assert set_to.status_code == 200
+    assert set_to.get_json()['disappear_seconds'] == 86400
+
+    send(client, creator, room=room, text='here for a day')
+
+    row = main.mongo.db.community_messages.find_one({'room': room})
+    assert row['expires_at'] is not None
+
+    shown = client.get('/api/community/history?room=' + room, headers=auth(creator))
+    assert [m['message'] for m in shown.get_json()] == ['here for a day']
+    assert shown.get_json()[0]['expires_at'] is not None
+
+    main.mongo.db.community_messages.update_one(
+        {'room': room},
+        {'$set': {'expires_at': main.utc_now() - timedelta(seconds=1)}}
+    )
+
+    gone = client.get('/api/community/history?room=' + room, headers=auth(creator))
+    assert gone.get_json() == []
+
+
+def test_only_whoever_runs_the_group_sets_disappearing(client):
+    creator = make_user('creator')
+    maya = make_user('maya')
+
+    room = group(client, creator, ['creator', 'maya'])
+
+    refused = client.post('/api/community/room/%s/disappearing' % room,
+                          json={'seconds': 86400},
+                          headers=auth(maya))
+    assert refused.status_code == 403
+    assert refused.get_json()['code'] == 'not_allowed'
+
+    bad = client.post('/api/community/room/%s/disappearing' % room,
+                      json={'seconds': 42},
+                      headers=auth(creator))
+    assert bad.status_code == 400
+    assert bad.get_json()['code'] == 'bad_choice'
+
+    off = client.post('/api/community/room/%s/disappearing' % room,
+                      json={'seconds': 0},
+                      headers=auth(creator))
+    assert off.get_json()['disappear_seconds'] == 0
+
+    send(client, creator, room=room, text='this one stays')
+    row = main.mongo.db.community_messages.find_one({'room': room})
+    assert row.get('expires_at') is None

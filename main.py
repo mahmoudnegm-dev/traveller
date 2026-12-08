@@ -1243,6 +1243,19 @@ def serialize_datetime(value):
     return str(value)
 
 
+def live_message_filter(now=None):
+    """Messages that have not reached the end of their life yet."""
+    now = now or utc_now()
+
+    return {
+        "$or": [
+            {"expires_at": {"$exists": False}},
+            {"expires_at": None},
+            {"expires_at": {"$gt": now}}
+        ]
+    }
+
+
 def build_message_response(msg):
     """
     Normalize old and new community messages.
@@ -1441,7 +1454,13 @@ def build_message_response(msg):
 
         "pinned": bool(msg.get('pinned')),
 
-        "mentions": msg.get('mentions') or []
+        "mentions": msg.get('mentions') or [],
+
+        "expires_at": (
+            iso_utc(msg.get('expires_at'))
+            if isinstance(msg.get('expires_at'), datetime)
+            else msg.get('expires_at')
+        )
     }
 
 
@@ -4325,6 +4344,14 @@ def get_room_history():
                 }
             })
 
+        # What has reached the end of its life is not history any more.
+        query.setdefault(
+            "$and",
+            []
+        ).append(
+            live_message_filter()
+        )
+
         # ----------------------------------------------------
         # NEW DATA SORTING
         # ----------------------------------------------------
@@ -4500,6 +4527,14 @@ def send_community_msg():
         members = room_member_names(room)
 
         mentions = []
+
+        room_row = mongo.db.custom_rooms.find_one({"room_id": room})
+
+        vanish = int((room_row or {}).get('disappear_seconds') or 0)
+
+        if vanish > 0:
+
+            new_msg['expires_at'] = now + timedelta(seconds=vanish)
 
         result = (
             mongo.db.community_messages
@@ -14130,6 +14165,7 @@ def room_info(room_id):
             "creator": row.get('creator'),
             "is_group": bool(row.get('is_group')),
             "you_run_it": room_runs(username, row),
+            "disappear_seconds": int(row.get('disappear_seconds') or 0),
             "members": [
                 {
                     "username": name,
@@ -14526,6 +14562,84 @@ def set_chat_flag():
             "room": room,
             "archived": chat_flag(username, room, 'archived'),
             "muted": chat_flag(username, room, 'muted')
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# DISAPPEARING MESSAGES: a room where words do not stay
+# ============================================================
+
+DISAPPEAR_CHOICES = (0, 86400, 604800, 7776000)
+
+
+@app.route(
+    '/api/community/room/<room_id>/disappearing',
+    methods=['POST', 'OPTIONS']
+)
+def set_disappearing(room_id):
+    """Off, 24 hours, 7 days or 90 days for this chat."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not room_runs(username, row):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the admin or the group's creator can change this.",
+                "code": "not_allowed"
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        try:
+            seconds = int(data.get('seconds') or 0)
+        except Exception:
+            seconds = -1
+
+        if seconds not in DISAPPEAR_CHOICES:
+
+            return jsonify({
+                "status": "error",
+                "message": "Pick off, a day, a week or 90 days.",
+                "code": "bad_choice"
+            }), 400
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": {"disappear_seconds": seconds}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "room_id": room_id,
+            "disappear_seconds": seconds
         }), 200
 
     except Exception as e:
