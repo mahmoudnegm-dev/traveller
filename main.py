@@ -7114,8 +7114,12 @@ def get_community_media(
                 ),
                 "X-Content-Type-Options": "nosniff",
                 "Content-Security-Policy": "default-src 'none'",
+                # A year in a shared cache meant a closed account's
+                # pictures stayed downloadable from the CDN long after the
+                # bytes were deleted. The browser may keep it for a few
+                # minutes; the edge may not keep it at all.
                 "Cache-Control": (
-                    "public, max-age=31536000"
+                    "private, max-age=300"
                 )
             }
         )

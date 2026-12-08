@@ -325,3 +325,21 @@ def test_the_indexes_the_queries_need_are_created(client):
         'expireAfterSeconds' in info
         for info in typing.values()
     )
+
+
+def test_media_is_not_kept_by_a_shared_cache(client):
+    # A year in the CDN outlived the account that uploaded the picture: the
+    # bytes were deleted and the edge kept serving them.
+    user = make_user('leaver')
+
+    uploaded = client.post(
+        '/api/community/upload',
+        data={'file': (io.BytesIO(PNG), 'pic.png')},
+        content_type='multipart/form-data',
+        headers=auth(user)
+    ).get_json()
+
+    response = client.get('/api/community/media/' + uploaded['file_id'])
+
+    assert response.status_code == 200
+    assert response.headers['Cache-Control'] == 'private, max-age=300'
