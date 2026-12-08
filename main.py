@@ -8,6 +8,7 @@ from bson import json_util
 from gridfs import GridFS
 from datetime import datetime, timedelta
 import hashlib
+import io
 import json
 import re
 import secrets
@@ -175,6 +176,13 @@ LOGIN_BUCKETS = {}
 REGISTER_BUCKETS = {}
 
 UPLOAD_BUCKETS = {}
+
+# The feedback form is open to everyone, so it gets its own small ceiling.
+FEEDBACK_BUCKETS = {}
+
+MAX_FEEDBACK_NAME = 80
+
+MAX_FEEDBACK_MESSAGE = 2000
 
 # One upload, in bytes. Vercel refuses anything past 4.5 MB anyway; this
 # is the limit that holds when the app runs somewhere else.
@@ -617,6 +625,25 @@ def create_indexes():
                 ("user", 1),
                 ("created_at", -1)
             ]
+        )
+
+        # My plans, newest first, is the list query.
+        mongo.db.community_plans.create_index(
+            [
+                ("owner", 1),
+                ("updated_at", -1)
+            ]
+        )
+
+        # Closing an account finds every file it ever uploaded this way.
+        mongo.db['fs.files'].create_index(
+            "metadata.username"
+        )
+
+        # A typing row whose client vanished should not live forever.
+        mongo.db.community_typing.create_index(
+            "updated_at",
+            expireAfterSeconds=3600
         )
 
     except Exception:
@@ -1122,6 +1149,15 @@ def register():
                 "message": "Missing required data"
             }), 400
 
+        for field in ('email', 'username', 'password'):
+
+            if not isinstance(data.get(field), str):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Missing required data"
+                }), 400
+
         if rate_limited(
             REGISTER_BUCKETS,
             client_ip(),
@@ -1254,6 +1290,22 @@ def login():
             silent=True
         ) or {}
 
+        username_field = data.get('username')
+        email_field = data.get('email')
+        password_field = data.get('password')
+
+        # A sign-in names a person with strings. Anything else, such as a
+        # query operator where a name should be, is refused before it can
+        # reach the database.
+        for field in (username_field, email_field, password_field):
+
+            if field is not None and not isinstance(field, str):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Invalid credentials"
+                }), 400
+
         attempt_key = (
             request.headers.get('X-Forwarded-For', '')
             .split(',')[0]
@@ -1277,21 +1329,17 @@ def login():
         user = mongo.db.users.find_one({
             "$or": [
                 {
-                    "email": data.get(
-                        'email'
-                    )
+                    "email": email_field
                 },
                 {
-                    "username": data.get(
-                        'username'
-                    )
+                    "username": username_field
                 }
             ]
         })
 
         if user and bcrypt.check_password_hash(
             user['password'],
-            data.get('password') or ''
+            password_field or ''
         ):
 
             now = utc_now()
@@ -2479,6 +2527,9 @@ def admin_verification_log(username):
 # The owner's own words on their profile. Short on purpose: a profile is a
 # card, not an essay, and every one of these is rendered next to a name.
 MAX_BIO = 400
+
+# The page puts this straight into an <img src>.
+MAX_PROFILE_PIC_URL = 500
 MAX_COUNTRY = 80
 MAX_HISTORY_ENTRIES = 20
 MAX_HISTORY_PLACE = 80
@@ -2713,9 +2764,33 @@ def update_profile():
             )
 
         if data.get('profile_pic'):
-            update_fields['profile_pic'] = (
-                data['profile_pic']
-            )
+
+            picture = data['profile_pic']
+
+            # The page puts this straight into an <img src>, so it is a
+            # picture address and nothing else: text, short, and either a
+            # path on this site or an http(s) URL.
+            if (
+                not isinstance(picture, str)
+                or len(picture) > MAX_PROFILE_PIC_URL
+                or not (
+                    picture.startswith('http://')
+                    or picture.startswith('https://')
+                    or (
+                        ':' not in picture
+                        and ' ' not in picture
+                        and not picture.startswith('//')
+                    )
+                )
+            ):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "The picture must be a link or a path on this site.",
+                    "field": "profile_pic"
+                }), 400
+
+            update_fields['profile_pic'] = picture
 
         # The owner's own words. Only the owner can write them: user_id above
         # is actor_id(), so an id in the body is ignored.
@@ -3843,6 +3918,54 @@ def purge_account(user):
     removed['notifications'] = mongo.db[NOTIFICATION_COLLECTION].delete_many(
         {"user": username}
     ).deleted_count
+
+    # A room the account opened stays open for the people still in it, but the
+    # closed name comes out of its member list.
+    removed['room_memberships'] = mongo.db.custom_rooms.update_many(
+        {"members": username},
+        {"$pull": {"members": username}}
+    ).modified_count
+
+    # A poll keeps its totals. The closed account's choices come out of them
+    # and the counts come down with it, so a poll never claims a vote nobody
+    # holds.
+    if username and '.' not in username:
+
+        votes = 0
+
+        for row in mongo.db.community_messages.find(
+            {"poll_votes." + username: {"$exists": True}},
+            {"poll_votes": 1}
+        ):
+
+            chosen = (row.get('poll_votes') or {}).get(username) or []
+
+            if not isinstance(chosen, list):
+                chosen = [chosen]
+
+            for option_id in chosen:
+
+                mongo.db.community_messages.update_one(
+                    {
+                        "_id": row['_id'],
+                        "poll.options.id": option_id
+                    },
+                    {
+                        "$inc": {
+                            "poll.options.$.votes": -1,
+                            "poll.total_votes": -1
+                        }
+                    }
+                )
+
+            mongo.db.community_messages.update_one(
+                {"_id": row['_id']},
+                {"$unset": {"poll_votes." + username: ""}}
+            )
+
+            votes += 1
+
+        removed['poll_votes'] = votes
 
     # Every file this account ever uploaded, attached or not. An upload that
     # was never put in a message or a post is still theirs, and its URL is a
@@ -6728,7 +6851,7 @@ def upload_community_file():
         filename = (
             file.filename
             or 'community_file'
-        )
+        )[:120]
 
         # The uploader does not get to say what the file is. Sniff the bytes.
         head = file.stream.read(16)
@@ -6751,8 +6874,35 @@ def upload_community_file():
 
             filename = 'community_file' + extension
 
+        # content_length is the caller's claim, and a chunked upload makes no
+        # claim at all, so the bytes are counted as they arrive and the cap
+        # holds either way.
+        buffer = io.BytesIO()
+
+        total = 0
+
+        while True:
+
+            chunk = file.stream.read(64 * 1024)
+
+            if not chunk:
+                break
+
+            total += len(chunk)
+
+            if total > MAX_UPLOAD_BYTES:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That file is too large."
+                }), 413
+
+            buffer.write(chunk)
+
+        buffer.seek(0)
+
         file_id = fs.put(
-            file,
+            buffer,
             filename=filename,
             content_type=content_type,
             metadata={
@@ -7401,27 +7551,55 @@ def save_feedback():
 
     try:
 
+        if rate_limited(FEEDBACK_BUCKETS, client_ip(), 10, 3600):
+
+            return jsonify({
+                "status": "error",
+                "message": "Too much feedback at once. Try again later."
+            }), 429
+
         data = request.get_json(
             force=True,
             silent=True
-        )
+        ) or {}
+
+        if not isinstance(data, dict):
+
+            return jsonify({
+                "status": "error",
+                "message": "Feedback must be an object."
+            }), 400
+
+        name = data.get('name', 'User')
+        message = data.get('message', '')
+        rating = data.get('rating', 5)
+
+        # The row is written as it arrives, so it arrives as text of a known
+        # length or it does not arrive at all.
+        if not isinstance(name, str) or not isinstance(message, str):
+
+            return jsonify({
+                "status": "error",
+                "message": "Feedback must be text."
+            }), 400
+
+        try:
+
+            rating = int(rating)
+
+        except (TypeError, ValueError):
+
+            rating = 5
+
+        rating = max(1, min(5, rating))
 
         mongo.db.feedbacks.insert_one({
 
-            "name": data.get(
-                'name',
-                'User'
-            ),
+            "name": name.strip()[:MAX_FEEDBACK_NAME] or 'User',
 
-            "message": data.get(
-                'message',
-                ''
-            ),
+            "message": message.strip()[:MAX_FEEDBACK_MESSAGE],
 
-            "rating": data.get(
-                'rating',
-                5
-            ),
+            "rating": rating,
 
             "timestamp": (
                 utc_now()
@@ -7634,6 +7812,19 @@ def rate_limited(bucket, key, limit, window):
     return False
 
 
+def redact_secrets(text):
+    """A string from upstream with anything key-shaped taken out.
+
+    An upstream error can echo the credential it refused, and that message is
+    handed straight to a browser.
+    """
+    return re.sub(
+        r'(gsk_|sk-|AIza)[A-Za-z0-9_\-]{8,}',
+        '[redacted]',
+        str(text)
+    )
+
+
 def ai_rate_limited(ip):
     """
     Count requests per IP inside a moving window.
@@ -7844,7 +8035,7 @@ def ai_forward(route):
         except Exception:
             detail = None
 
-        message = (
+        message = redact_secrets(
             (detail or {})
             .get('error', {})
             .get('message')
