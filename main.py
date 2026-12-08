@@ -633,6 +633,14 @@ def create_indexes():
             "username"
         )
 
+        mongo.db[POLL_VOTES_COLLECTION].create_index(
+            [
+                ("post_id", 1),
+                ("username", 1)
+            ],
+            unique=True
+        )
+
         mongo.db.community_notifications.create_index(
             [
                 ("user", 1),
@@ -4005,6 +4013,12 @@ def purge_account(user):
     removed['saved_posts'] = mongo.db[SAVED_COLLECTION].delete_many(
         {"username": username}
     ).deleted_count
+    # Votes on feed-post polls. The chat-room polls keep their own key
+    # further down, because they live on the message and are counted there;
+    # one key for both would let the second overwrite the first.
+    removed['feed_poll_votes'] = mongo.db[POLL_VOTES_COLLECTION].delete_many(
+        {"username": username}
+    ).deleted_count
 
     my_replies = list(mongo.db.community_post_comments.find(
         {"username": username}, {"post_id": 1}
@@ -4211,7 +4225,8 @@ FEED_KINDS = (
     'recommendation',
     'question',
     'itinerary',
-    'review'
+    'review',
+    'poll'
 )
 
 # Everything the create path accepts: the feed kinds plus the story.
@@ -4316,6 +4331,128 @@ def saved_post_ids(username, posts):
     return set(row['post_id'] for row in rows)
 
 
+def clean_poll(value):
+    """Validate the poll attached to a post. Returns (poll, problem)."""
+
+    if not isinstance(value, dict):
+
+        return None, "A poll needs a question and options."
+
+    question = str(value.get('question') or '').strip()
+
+    if not question:
+
+        return None, "A poll needs a question."
+
+    if len(question) > MAX_POLL_QUESTION:
+
+        return None, "That question is too long."
+
+    options = value.get('options')
+
+    if not isinstance(options, list):
+
+        return None, "A poll needs options."
+
+    texts = []
+
+    for item in options:
+
+        text = str(item or '').strip()
+
+        if text:
+
+            texts.append(text)
+
+    if len(texts) < MIN_POLL_OPTIONS:
+
+        return None, "A poll needs at least two options."
+
+    if len(texts) > MAX_POLL_OPTIONS:
+
+        return None, "A poll can carry %d options at most." % MAX_POLL_OPTIONS
+
+    if any(len(text) > MAX_POLL_OPTION for text in texts):
+
+        return None, "That option is too long."
+
+    closes_at = parse_iso_datetime(value.get('closes_at'))
+
+    # The app keeps naive UTC datetimes everywhere, so an offset on the way in
+    # is converted rather than compared against a naive now.
+    if closes_at is not None and closes_at.tzinfo is not None:
+
+        closes_at = (closes_at - closes_at.utcoffset()).replace(tzinfo=None)
+
+    return {
+        "question": question,
+        "options": [
+            {"key": "o%d" % (index + 1), "text": text}
+            for index, text in enumerate(texts)
+        ],
+        "closes_at": closes_at
+    }, None
+
+
+def poll_is_closed(post):
+    closes_at = post.get('closes_at')
+
+    if not closes_at:
+        return False
+
+    return closes_at <= utc_now()
+
+
+def poll_summary(post, viewer=None):
+    """The poll as the reader sees it: counts from the votes themselves."""
+
+    poll = post.get('poll') or {}
+
+    options = poll.get('options') or []
+
+    counts = {}
+
+    rows = mongo.db[POLL_VOTES_COLLECTION].aggregate([
+        {"$match": {"post_id": str(post['_id'])}},
+        {"$group": {"_id": "$option", "count": {"$sum": 1}}}
+    ])
+
+    for row in rows:
+        counts[row['_id']] = row['count']
+
+    mine = None
+
+    if viewer:
+
+        vote = mongo.db[POLL_VOTES_COLLECTION].find_one(
+            {"post_id": str(post['_id']), "username": viewer}
+        )
+
+        if vote:
+            mine = vote.get('option')
+
+    total = sum(counts.values())
+
+    return {
+        "question": poll.get('question') or '',
+        "options": [
+            {
+                "key": option.get('key'),
+                "text": option.get('text'),
+                "votes": counts.get(option.get('key'), 0),
+                "share": round(
+                    (counts.get(option.get('key'), 0) * 100.0) / total
+                ) if total else 0
+            }
+            for option in options
+        ],
+        "total_votes": total,
+        "my_vote": mine,
+        "closes_at": forum_time(poll.get('closes_at')),
+        "closed": poll_is_closed(post)
+    }
+
+
 def build_post_response(post, viewer=None, saved_ids=None):
     out = {
         "post_id": str(post['_id']),
@@ -4335,6 +4472,10 @@ def build_post_response(post, viewer=None, saved_ids=None):
     if saved_ids is not None:
 
         out["saved"] = str(post['_id']) in saved_ids
+
+    if (post.get('kind') or '') == 'poll':
+
+        out["poll"] = poll_summary(post, viewer)
 
     return out
 
@@ -4440,6 +4581,28 @@ def forum_create_post():
                 "field": "body"
             }), 400
 
+        # A poll asks its question in the poll itself, so the body is optional
+        # there and the question becomes the title.
+        poll = None
+
+        if kind == 'poll':
+
+            poll, problem = clean_poll(data.get('poll'))
+
+            if problem:
+
+                return jsonify({
+                    "status": "error",
+                    "message": problem,
+                    "field": "poll"
+                }), 400
+
+            if not body:
+                body = poll['question']
+
+            if not title:
+                title = poll['question'][:MAX_POST_TITLE]
+
         if not body:
 
             return jsonify({
@@ -4535,6 +4698,14 @@ def forum_create_post():
             "reactions": {},
             "media": media
         }
+
+        if poll:
+
+            row["poll"] = {
+                "question": poll["question"],
+                "options": poll["options"]
+            }
+            row["closes_at"] = poll["closes_at"]
 
         result = mongo.db.community_posts.insert_one(row)
 
@@ -4684,6 +4855,10 @@ def forum_delete_post(post_id):
 
         mongo.db[SAVED_COLLECTION].delete_many({"post_id": str(post['_id'])})
 
+        mongo.db[POLL_VOTES_COLLECTION].delete_many(
+            {"post_id": str(post['_id'])}
+        )
+
         mongo.db.community_posts.delete_one({"_id": post['_id']})
 
         return jsonify({
@@ -4751,6 +4926,118 @@ def forum_save_post(post_id):
             "status": "success",
             "saved": False,
             "post_id": str(post['_id'])
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/polls/<post_id>',
+    methods=['GET', 'OPTIONS']
+)
+def poll_read(post_id):
+    """One poll, with its counts and what the caller voted."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        if (post.get('kind') or '') != 'poll':
+
+            return jsonify({
+                "status": "error",
+                "message": "That post is not a poll.",
+                "code": "not_a_poll"
+            }), 400
+
+        return jsonify({
+            "status": "success",
+            "data": poll_summary(post, actor_username())
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/polls/<post_id>/vote',
+    methods=['POST', 'OPTIONS']
+)
+def poll_vote(post_id):
+    """Vote, or change your vote.
+
+    The answer is the same whether the vote was new or a change, so a second
+    request from a slow network is not an error to show anyone. One row per
+    person per poll, guaranteed by the unique index, and the counts are read
+    from those rows rather than kept in a counter that can drift.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        if (post.get('kind') or '') != 'poll':
+
+            return jsonify({
+                "status": "error",
+                "message": "That post is not a poll.",
+                "code": "not_a_poll"
+            }), 400
+
+        if poll_is_closed(post):
+
+            return jsonify({
+                "status": "error",
+                "message": "This poll has closed.",
+                "code": "poll_closed"
+            }), 409
+
+        data = request.get_json(silent=True) or {}
+
+        choice = str(data.get('option') or data.get('key') or '').strip()
+
+        keys = [
+            option.get('key')
+            for option in (post.get('poll') or {}).get('options') or []
+        ]
+
+        if choice not in keys:
+
+            return jsonify({
+                "status": "error",
+                "message": "That is not one of the options.",
+                "field": "option"
+            }), 400
+
+        me = actor_username()
+
+        mongo.db[POLL_VOTES_COLLECTION].update_one(
+            {"post_id": str(post['_id']), "username": me},
+            {
+                "$set": {"option": choice},
+                "$setOnInsert": {"created_at": utc_now()}
+            },
+            upsert=True
+        )
+
+        fresh = mongo.db.community_posts.find_one({"_id": post['_id']})
+
+        return jsonify({
+            "status": "success",
+            "data": poll_summary(fresh, me)
         }), 200
 
     except Exception as e:
@@ -5077,6 +5364,19 @@ NOTIFICATION_COLLECTION = 'community_notifications'
 # A saved post is private to the account that saved it. One row per person per
 # post, enforced by a unique index rather than by hoping the page asks once.
 SAVED_COLLECTION = 'community_saved_posts'
+
+# One vote per person per poll, held as its own row. The unique index is the
+# rule: a second request from a slow network lands on the same row instead of
+# becoming a second vote.
+POLL_VOTES_COLLECTION = 'community_poll_votes'
+
+MAX_POLL_QUESTION = 200
+
+MAX_POLL_OPTION = 80
+
+MAX_POLL_OPTIONS = 6
+
+MIN_POLL_OPTIONS = 2
 
 MAX_PREVIEW = 140
 
