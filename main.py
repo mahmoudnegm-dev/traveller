@@ -12109,6 +12109,81 @@ def admin_accounts():
     }), 200
 
 
+@app.route('/api/admin/posts/<post_id>/delete', methods=['POST'])
+def admin_delete_post(post_id):
+    """
+    Take down any post, with the reason on the record.
+
+    The row and its comments go, and the files behind them, so nothing is left
+    to show up again in a feed that forgot to filter it.
+    """
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    data = request.get_json(silent=True) or {}
+    reason = (data.get('reason') or '').strip()
+
+    if not reason:
+        return jsonify({
+            "status": "error",
+            "message": "Say why this post is being taken down.",
+            "field": "reason"
+        }), 400
+
+    try:
+        oid = ObjectId(post_id)
+    except Exception:
+        return jsonify({
+            "status": "error",
+            "message": "No such post."
+        }), 404
+
+    post = mongo.db.community_posts.find_one({"_id": oid})
+
+    if not post:
+        return jsonify({
+            "status": "error",
+            "message": "No such post."
+        }), 404
+
+    files = 0
+
+    for item in (post.get('media') or []):
+        files += delete_community_file((item or {}).get('url'))
+
+    comments = mongo.db.community_post_comments.delete_many(
+        {"post_id": str(post['_id'])}
+    ).deleted_count
+
+    mongo.db.community_posts.delete_one({"_id": oid})
+
+    audit(admin, "post.delete", None, {
+        "post_id": str(oid),
+        "author": post.get('username'),
+        "reason": reason
+    })
+
+    mongo.db[MODERATION_LOG_COLLECTION].insert_one({
+        "action": "post.delete",
+        "post_id": str(oid),
+        "author": post.get('username'),
+        "reason": reason,
+        "actor_id": str(admin['_id']),
+        "actor_username": admin.get('username'),
+        "at": utc_now(),
+        "ip": client_ip()
+    })
+
+    return jsonify({
+        "status": "success",
+        "deleted": True,
+        "post_id": str(oid),
+        "comments_removed": comments,
+        "media_removed": files
+    }), 200
+
+
 if __name__ == '__main__':
 
     app.run(
