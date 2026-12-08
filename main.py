@@ -146,6 +146,14 @@ def after_request(response):
 
         response.headers['Vary'] = ', '.join(vary)
 
+    # Which model answered, for our own counts. A header, so it never reaches
+    # anything a visitor reads on the page.
+    served_by = getattr(g, 'ai_model', None)
+
+    if served_by:
+
+        response.headers['X-AI-Model'] = served_by
+
     return response
 
 
@@ -193,6 +201,118 @@ def ai_key_for(route):
     if route == "places":
         return GROQ_API_KEY_PLACES
     return GROQ_API_KEY_CHAT
+
+
+
+# A key that is out of quota should cost a retry, not the page. Extra keys
+# arrive in GROQ_API_KEYS, comma-separated, and are tried after the route's own.
+GROQ_EXTRA_KEYS = tuple(
+    key.strip()
+    for key in os.environ.get("GROQ_API_KEYS", "").split(",")
+    if key.strip()
+)
+
+GROQ_QUOTA_STATUS = 429
+
+
+def groq_key_chain(route):
+    """The keys to try for this route, its own first, each one once."""
+    ordered = [
+        ai_key_for(route)
+    ]
+
+    for other in ("chat", "places"):
+
+        ordered.append(
+            ai_key_for(other)
+        )
+
+    ordered.extend(
+        GROQ_EXTRA_KEYS
+    )
+
+    chain = []
+
+    for key in ordered:
+
+        if key and key not in chain:
+
+            chain.append(key)
+
+    return chain
+
+
+def groq_post_with_keys(body, route, timeout):
+    """One pass through the keys for one model, each key tried once."""
+    chain = groq_key_chain(route)
+
+    if not chain:
+
+        chain = [
+            ai_key_for(route)
+        ]
+
+    response = None
+
+    for key in chain:
+
+        response = requests.post(
+            GROQ_API_URL,
+            json=body,
+            headers={
+                "Authorization": (
+                    f"Bearer {key}"
+                ),
+                "Content-Type": (
+                    "application/json"
+                )
+            },
+            timeout=timeout
+        )
+
+        if response.status_code != GROQ_QUOTA_STATUS:
+
+            return response
+
+    return response
+
+
+def groq_post(body, route, timeout):
+    """POST to Groq: the keys in turn, then the fallback model once.
+
+    A 429 is a limit, not the caller's mistake, so the next key gets the same
+    request. Groq counts its limits per organisation and per model, so when
+    every key is spent the same request goes once to the fallback model,
+    which carries its own daily allowance. One pass, then the honest answer.
+    Returns the response and the model that produced it.
+    """
+    model = body.get('model')
+
+    response = groq_post_with_keys(
+        body,
+        route,
+        timeout
+    )
+
+    if response.status_code != GROQ_QUOTA_STATUS:
+
+        return response, model
+
+    if model == AI_FALLBACK_MODEL:
+
+        return response, model
+
+    fallback_body = dict(body)
+
+    fallback_body['model'] = AI_FALLBACK_MODEL
+
+    response = groq_post_with_keys(
+        fallback_body,
+        route,
+        timeout
+    )
+
+    return response, AI_FALLBACK_MODEL
 
 
 # ============================================================
@@ -8555,15 +8675,6 @@ def chat():
             else None
         )
 
-        headers = {
-            "Authorization": (
-                f"Bearer {GROQ_API_KEY_CHAT}"
-            ),
-            "Content-Type": (
-                "application/json"
-            )
-        }
-
         payload = {
 
             "model": (
@@ -8596,12 +8707,40 @@ def chat():
             "temperature": 0.3
         }
 
-        response = requests.post(
-            GROQ_API_URL,
-            json=payload,
-            headers=headers,
-            timeout=20
+        response, served_by_model = groq_post(
+            payload,
+            'chat',
+            20
         )
+
+        g.ai_model = served_by_model
+
+        if response.status_code == 429:
+
+            return jsonify({
+                "status": "error",
+                "message": (
+                    "The daily AI limit is reached. "
+                    "Try again later."
+                )
+            }), 429
+
+        if response.status_code != 200:
+
+            try:
+                detail = response.json()
+            except Exception:
+                detail = None
+
+            return jsonify({
+                "status": "error",
+                "message": redact_secrets(
+                    (detail or {})
+                    .get('error', {})
+                    .get('message')
+                    or f"Groq API HTTP {response.status_code}"
+                )
+            }), response.status_code
 
         ai_reply = (
             response
@@ -8872,6 +9011,11 @@ AI_ALLOWED_MODELS = {
     'openai/gpt-oss-120b'
 }
 
+# A second model with its own daily allowance. Groq counts limits per
+# organisation and per model, so this is a second bucket on the same key, not
+# a second account. It is only asked when the first model is out of quota.
+AI_FALLBACK_MODEL = 'openai/gpt-oss-20b'
+
 AI_MAX_BODY_BYTES = 32 * 1024
 
 AI_UPSTREAM_TIMEOUT = 35
@@ -9105,19 +9249,13 @@ def ai_forward(route):
 
     try:
 
-        upstream = requests.post(
-            GROQ_API_URL,
-            json=body,
-            headers={
-                "Authorization": (
-                    f"Bearer {ai_key_for(route)}"
-                ),
-                "Content-Type": (
-                    "application/json"
-                )
-            },
-            timeout=AI_UPSTREAM_TIMEOUT
+        upstream, served_by_model = groq_post(
+            body,
+            route,
+            AI_UPSTREAM_TIMEOUT
         )
+
+        g.ai_model = served_by_model
 
     except requests.Timeout:
 
@@ -9156,6 +9294,48 @@ def ai_forward(route):
         }), upstream.status_code
 
     payload = upstream.json()
+
+    # The fallback model is the smaller one. If its answer is cut short, or is
+    # not the JSON the page asked for, say so plainly rather than hand the page
+    # half a plan or try again in a loop.
+    if served_by_model == AI_FALLBACK_MODEL:
+
+        choice = (payload.get('choices') or [{}])[0]
+
+        content = (
+            (choice.get('message') or {}).get('content') or ''
+        )
+
+        if choice.get('finish_reason') == 'length':
+
+            return jsonify({
+                "error": {
+                    "message": (
+                        "The answer was cut short. "
+                        "Try a shorter request."
+                    )
+                }
+            }), 502
+
+        if (
+            (body.get('response_format') or {}).get('type') == 'json_object'
+            and content
+        ):
+
+            try:
+
+                json.loads(content)
+
+            except Exception:
+
+                return jsonify({
+                    "error": {
+                        "message": (
+                            "The model did not return a usable "
+                            "answer. Try again."
+                        )
+                    }
+                }), 502
 
     # Say out loud what the upstream said about how it ended, so a page can
     # tell "the model was cut off" from "the model failed".
