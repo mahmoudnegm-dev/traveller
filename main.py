@@ -11589,6 +11589,8 @@ def community_member_profile(username):
             "profile_pic": target.get('profile_pic') or DEFAULT_PROFILE_PIC,
             "verified": bool(target.get('verified')),
             "display_name": target.get('display_name') or name,
+            "bio": target.get('bio') or '',
+            "country": target.get('country') or '',
             "phone": published_phone,
             "joined_at": forum_time(joined),
             "counts": {
