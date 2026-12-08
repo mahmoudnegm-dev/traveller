@@ -7438,6 +7438,103 @@ def save_feedback():
 
 
 # ============================================================
+# 34b. FEEDBACK MODERATION (ADMIN)
+# ============================================================
+#
+# The feedback form is open to everyone, so the list needs a way to take a row
+# down. Reading and deleting are admin-only, on the same guard as the
+# verification routes: a moderator acts on content, and this is content.
+
+
+def build_feedback_response(row):
+    return {
+        "feedback_id": str(row['_id']),
+        "name": row.get('name') or '',
+        "message": row.get('message') or '',
+        "rating": row.get('rating'),
+        "timestamp": row.get('timestamp') or ''
+    }
+
+
+@app.route(
+    '/api/admin/feedback',
+    methods=['GET']
+)
+def admin_feedback_list():
+    """Every feedback row, newest first, so the admin page can show them."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    try:
+
+        rows = list(
+            mongo.db.feedbacks
+            .find({})
+            .sort([("_id", -1)])
+            .limit(500)
+        )
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "data": [build_feedback_response(row) for row in rows]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/admin/feedback/<feedback_id>',
+    methods=['DELETE']
+)
+def admin_delete_feedback(feedback_id):
+    """Remove one feedback row. Only that row, by id, and only an admin."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    object_id = safe_object_id(feedback_id)
+
+    if not object_id:
+
+        return jsonify({
+            "status": "error",
+            "message": "Invalid feedback ID"
+        }), 400
+
+    try:
+
+        row = mongo.db.feedbacks.find_one({"_id": object_id})
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That feedback does not exist."
+            }), 404
+
+        mongo.db.feedbacks.delete_one({"_id": object_id})
+
+        return jsonify({
+            "status": "success",
+            "data": {
+                "feedback_id": str(object_id),
+                "deleted": True,
+                "name": row.get('name') or ''
+            }
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
 # 35b. UPLOAD SNIFFING
 # ============================================================
 
