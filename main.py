@@ -6477,6 +6477,57 @@ def forum_create_post():
         return server_error(e)
 
 
+def apply_post_cursor(query, before, after, before_id):
+    """Narrow a post query to the page that comes after a cursor.
+
+    The database keeps a timestamp to the millisecond, so a burst of posts can
+    share one. A plain `created_at <` cursor then stops dead at the tie and
+    everything written in that same millisecond is unreachable for good, so the
+    reader sends the id of the last row it saw and the id breaks the tie.
+    """
+    if after:
+
+        query["created_at"] = {"$gt": after}
+
+        return query
+
+    if not before:
+
+        return query
+
+    tie_id = None
+
+    if before_id:
+
+        try:
+            tie_id = ObjectId(str(before_id))
+        except Exception:
+            tie_id = None
+
+    if tie_id is None:
+
+        query["created_at"] = {"$lt": before}
+
+        return query
+
+    clause = {
+        "$or": [
+            {"created_at": {"$lt": before}},
+            {"created_at": before, "_id": {"$lt": tie_id}}
+        ]
+    }
+
+    # A viewer who is not an admin already carries an $or from
+    # visible_post_query, and one dict cannot hold two of them.
+    if "$or" in query:
+
+        return {"$and": [query, clause]}
+
+    query.update(clause)
+
+    return query
+
+
 def forum_list_posts():
     """Newest first, one page at a time."""
     try:
@@ -6514,17 +6565,12 @@ def forum_list_posts():
 
         after = parse_iso_datetime(request.args.get('after'))
 
-        if before or after:
-
-            window = {}
-
-            if before:
-                window["$lt"] = before
-
-            if after:
-                window["$gt"] = after
-
-            query["created_at"] = window
+        query = apply_post_cursor(
+            query,
+            before,
+            after,
+            request.args.get('before_id')
+        )
 
         rows = list(
             mongo.db.community_posts
@@ -7102,16 +7148,12 @@ def forum_list_comments(post_id):
 
         after = parse_iso_datetime(request.args.get('after'))
 
-        window = {}
-
-        if before:
-            window["$lt"] = before
-
-        if after:
-            window["$gt"] = after
-
-        if window:
-            query["created_at"] = window
+        query = apply_post_cursor(
+            query,
+            before,
+            after,
+            request.args.get('before_id')
+        )
 
         rows = list(
             mongo.db.community_post_comments
@@ -8536,16 +8578,12 @@ def community_feed():
 
         after = parse_iso_datetime(request.args.get('after'))
 
-        window = {}
-
-        if before:
-            window["$lt"] = before
-
-        if after:
-            window["$gt"] = after
-
-        if window:
-            query["created_at"] = window
+        query = apply_post_cursor(
+            query,
+            before,
+            after,
+            request.args.get('before_id')
+        )
 
         rows = list(
             mongo.db.community_posts
