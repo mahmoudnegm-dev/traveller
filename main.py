@@ -7778,6 +7778,14 @@ def community_group_join(room_id):
                 "data": build_group_response(updated, me)
             }), 200
 
+        if room.get('closed'):
+
+            return jsonify({
+                "status": "error",
+                "message": "This group is closed by the admins.",
+                "code": "group_closed"
+            }), 403
+
         if group_privacy(room) != 'open' and not group_member(room, me):
 
             return jsonify({
@@ -10769,10 +10777,80 @@ def ai_rate_limited(ip):
     return False
 
 
+# The AI the admin panel controls: one switch per capability, a daily ceiling
+# and the words a person sees when it is off. Read on every request, so a
+# change in the panel lands on the next call, not after the next deploy.
+AI_SETTINGS_ID = 'ai_settings'
+AI_USAGE_COLLECTION = 'ai_usage'
+AI_DEFAULT_DAILY_LIMIT = 500
+AI_FALLBACK_DEFAULT = 'The AI assistant is paused right now. Please try again later.'
+AI_CAPABILITIES = ('chat', 'places')
+
+
+def ai_settings():
+
+    doc = mongo.db.settings.find_one({"_id": AI_SETTINGS_ID}) or {}
+
+    features = doc.get('features') or {}
+
+    limit = doc.get('daily_limit')
+
+    if isinstance(limit, bool) or not isinstance(limit, int):
+
+        limit = AI_DEFAULT_DAILY_LIMIT
+
+    limit = max(0, min(limit, 100000))
+
+    message = str(doc.get('fallback_message') or '').strip() or AI_FALLBACK_DEFAULT
+
+    return {
+        "enabled": doc.get('enabled') is not False,
+        "features": {
+            name: features.get(name) is not False for name in AI_CAPABILITIES
+        },
+        "daily_limit": limit,
+        "fallback_message": message[:300]
+    }
+
+
+def ai_usage_today():
+
+    return mongo.db[AI_USAGE_COLLECTION].find_one({"_id": quiz_day()}) or {}
+
+
+def ai_count(what):
+
+    mongo.db[AI_USAGE_COLLECTION].update_one(
+        {"_id": quiz_day()},
+        {"$inc": {what: 1}, "$set": {"updated_at": utc_now()}},
+        upsert=True
+    )
+
+
 def ai_forward(route):
     """
     One place that talks to Groq. The key never leaves the server.
     """
+
+    settings_now = ai_settings()
+
+    if not settings_now['enabled'] or not settings_now['features'].get(route, True):
+
+        return jsonify({
+            "error": {
+                "message": settings_now['fallback_message']
+            }
+        }), 503
+
+    if settings_now['daily_limit'] and ai_usage_today().get('calls', 0) >= settings_now['daily_limit']:
+
+        return jsonify({
+            "error": {
+                "message": settings_now['fallback_message']
+            }
+        }), 429
+
+    ai_count('calls')
 
     ip = (
         request.headers.get('X-Forwarded-For', '')
@@ -10923,6 +11001,8 @@ def ai_forward(route):
 
     except requests.Timeout:
 
+        ai_count('failures')
+
         return jsonify({
             "error": {
                 "message": "The model took too long. Try again."
@@ -10931,6 +11011,8 @@ def ai_forward(route):
 
     except Exception:
 
+        ai_count('failures')
+
         return jsonify({
             "error": {
                 "message": "AI request failed"
@@ -10938,6 +11020,8 @@ def ai_forward(route):
         }), 502
 
     if upstream.status_code != 200:
+
+        ai_count('failures')
 
         try:
             detail = upstream.json()
@@ -14819,7 +14903,10 @@ def public_groups():
             }), 401
 
         rows = list(
-            mongo.db.custom_rooms.find({"is_public": True}).limit(100)
+            mongo.db.custom_rooms.find({
+                "is_public": True,
+                "closed": {"$ne": True}
+            }).limit(100)
         )
 
         out = []
@@ -15677,17 +15764,94 @@ GAME_BANK = {
 }
 
 
+GAME_QUESTIONS_COLLECTION = 'community_game_questions'
+GAME_RULES_ID = 'game_rules'
+GAME_RULE_LIMITS = {'points_per_correct': (1, 100), 'questions_per_round': (1, 10)}
+
+
+def game_rules():
+    """
+    Points per right answer and how many questions a round deals.
+
+    The panel writes them; the game reads them on every request, so a change
+    lands on the next round rather than on the next deploy. A missing or
+    nonsense value falls back to the numbers the app ships with.
+    """
+    doc = mongo.db.settings.find_one({"_id": GAME_RULES_ID}) or {}
+
+    points = doc.get('points_per_correct')
+    per_round = doc.get('questions_per_round')
+
+    if isinstance(points, bool) or not isinstance(points, int):
+
+        points = GAME_POINTS_PER_CORRECT
+
+    if isinstance(per_round, bool) or not isinstance(per_round, int):
+
+        per_round = GAME_QUESTIONS_PER_ROUND
+
+    low, high = GAME_RULE_LIMITS['points_per_correct']
+    points = max(low, min(points, high))
+
+    low, high = GAME_RULE_LIMITS['questions_per_round']
+    per_round = max(low, min(per_round, high))
+
+    return {
+        "points_per_correct": points,
+        "questions_per_round": per_round
+    }
+
+
+def game_questions(game):
+    """The questions an admin saved for a game, or the bank it ships with."""
+    rows = list(
+        mongo.db[GAME_QUESTIONS_COLLECTION]
+        .find({"game": game})
+        .sort([("position", 1), ("_id", 1)])
+    )
+
+    out = []
+
+    for row in rows:
+
+        options = [str(o).strip() for o in (row.get('options') or []) if str(o).strip()]
+
+        answer = row.get('answer')
+
+        if len(options) < 2 or isinstance(answer, bool) or not isinstance(answer, int):
+
+            continue
+
+        if answer < 0 or answer >= len(options):
+
+            continue
+
+        text = str(row.get('question') or '').strip()
+
+        if not text:
+
+            continue
+
+        out.append({
+            "question": text,
+            "options": options,
+            "answer": answer
+        })
+
+    return out or GAME_BANK[game]['questions']
+
+
 def game_round_questions(game, day):
     """
     The round for this game today: the same questions for everybody, and the
     same ones all day, taken from a bank that never runs dry because the
     window wraps around it.
     """
-    bank = GAME_BANK[game]['questions']
+    bank = game_questions(game)
     start = datetime.fromisoformat(day).toordinal() % len(bank)
     picked = []
 
-    for step in range(GAME_QUESTIONS_PER_ROUND):
+    for step in range(game_rules()['questions_per_round']):
         picked.append(bank[(start + step) % len(bank)])
 
     return picked
@@ -15730,8 +15894,8 @@ def list_games():
                 "key": key,
                 "title": GAME_BANK[key]['title'],
                 "blurb": GAME_BANK[key]['blurb'],
-                "questions": GAME_QUESTIONS_PER_ROUND,
-                "points_per_correct": GAME_POINTS_PER_CORRECT,
+                "questions": game_rules()['questions_per_round'],
+                "points_per_correct": game_rules()['points_per_correct'],
                 "played": bool(played),
                 "score": played.get('score') if played else None,
                 "points": played.get('points') if played else None
@@ -15797,7 +15961,7 @@ def get_game_round(game):
             "game": game,
             "title": GAME_BANK[game]['title'],
             "day": day,
-            "points_per_correct": GAME_POINTS_PER_CORRECT,
+            "points_per_correct": game_rules()['points_per_correct'],
             "questions": shown,
             "played": bool(played),
             "score": played.get('score') if played else None,
@@ -15840,7 +16004,7 @@ def answer_game_round(game):
         data = request.get_json(silent=True) or {}
         answers = data.get('answers')
 
-        if not isinstance(answers, list) or len(answers) != GAME_QUESTIONS_PER_ROUND:
+        if not isinstance(answers, list) or len(answers) != game_rules()['questions_per_round']:
 
             return jsonify({
                 "status": "error",
@@ -15882,7 +16046,7 @@ def answer_game_round(game):
             if choice == questions[position]["answer"]
         )
 
-        points = score * GAME_POINTS_PER_CORRECT
+        points = score * game_rules()['points_per_correct']
 
         try:
 
@@ -15892,7 +16056,7 @@ def answer_game_round(game):
                 "day": day,
                 "answers": picked,
                 "score": score,
-                "total": GAME_QUESTIONS_PER_ROUND,
+                "total": game_rules()['questions_per_round'],
                 "points": points,
                 "created_at": utc_now()
             })
@@ -15910,7 +16074,7 @@ def answer_game_round(game):
             "status": "success",
             "game": game,
             "score": score,
-            "total": GAME_QUESTIONS_PER_ROUND,
+            "total": game_rules()['questions_per_round'],
             "points": points,
             "answers": [question["answer"] for question in questions],
             "choices": picked
@@ -16047,6 +16211,855 @@ def member_cups(username):
     except Exception as e:
 
         return server_error(e)
+
+
+# ============================================================
+# 46. ADMIN DASHBOARD - ANALYTICS, GAMES, GROUPS, STORIES, AI
+# ============================================================
+#
+# Every route here sits behind admin_or_forbidden(), and every one that changes
+# something writes an audit row. The panel is a view, not a permission: what it
+# may do is decided here, so a tab that is hidden is never the protection.
+
+
+def admin_day_start():
+
+    now = utc_now()
+
+    return now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def admin_count(collection, query=None):
+
+    return mongo.db[collection].count_documents(query or {})
+
+
+def admin_distinct_users(collection, since):
+
+    return {
+        name for name in
+        mongo.db[collection].distinct('username', {"created_at": {"$gte": since}})
+        if name
+    }
+
+
+def game_points_today(today):
+
+    total = 0
+
+    for row in mongo.db[GAMES_COLLECTION].aggregate([
+        {"$match": {"created_at": {"$gte": today}}},
+        {"$group": {"_id": None, "points": {"$sum": "$points"}}}
+    ]):
+
+        total = int(row.get('points') or 0)
+
+    return total
+
+
+def seed_game_questions(game):
+    """Copy the shipped bank into the table so the panel can edit it."""
+    if mongo.db[GAME_QUESTIONS_COLLECTION].count_documents({"game": game}):
+
+        return
+
+    rows = []
+
+    for position, item in enumerate(GAME_BANK[game]['questions']):
+
+        rows.append({
+            "game": game,
+            "position": position,
+            "question": item['question'],
+            "options": list(item['options']),
+            "answer": item['answer'],
+            "created_at": utc_now()
+        })
+
+    if rows:
+
+        mongo.db[GAME_QUESTIONS_COLLECTION].insert_many(rows)
+
+
+def reindex_game_questions(game):
+
+    rows = list(
+        mongo.db[GAME_QUESTIONS_COLLECTION]
+        .find({"game": game})
+        .sort([("position", 1), ("_id", 1)])
+    )
+
+    for position, row in enumerate(rows):
+
+        if row.get('position') != position:
+
+            mongo.db[GAME_QUESTIONS_COLLECTION].update_one(
+                {"_id": row['_id']},
+                {"$set": {"position": position}}
+            )
+
+
+def game_question_rows(game):
+
+    return [
+        {
+            "position": position,
+            "question": item['question'],
+            "options": item['options'],
+            "answer": item['answer']
+        }
+        for position, item in enumerate(game_questions(game))
+    ]
+
+
+@app.route('/api/admin/analytics', methods=['GET'])
+def admin_analytics():
+    """The numbers the panel opens on, counted from the rows themselves."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    today = admin_day_start()
+    month = today - timedelta(days=30)
+
+    active_today = set()
+    active_month = set()
+
+    for collection in (
+        'community_messages',
+        'community_posts',
+        'community_post_comments'
+    ):
+
+        active_today |= admin_distinct_users(collection, today)
+        active_month |= admin_distinct_users(collection, month)
+
+    return jsonify({
+        "status": "success",
+        "generated_at": iso_utc(today),
+        "users": {
+            "total": admin_count('users'),
+            "new_today": admin_count('users', {"created_at": {"$gte": today}}),
+            "new_30d": admin_count('users', {"created_at": {"$gte": month}}),
+            "active_today": len(active_today),
+            "active_30d": len(active_month),
+            "verified": admin_count('users', {"verified": True}),
+            "banned": admin_count('users', {"banned": True}),
+            "admins": admin_count('users', {"role": 'admin'})
+        },
+        "content": {
+            "posts": admin_count('community_posts', {"kind": {"$ne": 'story'}}),
+            "stories": admin_count('community_posts', {"kind": 'story'}),
+            "comments": admin_count('community_post_comments'),
+            "messages": admin_count('community_messages'),
+            "groups": admin_count('custom_rooms'),
+            "public_groups": admin_count('custom_rooms', {"is_public": True}),
+            "follows": admin_count('community_follows')
+        },
+        "games": {
+            "rounds_today": admin_count(GAMES_COLLECTION, {"created_at": {"$gte": today}}),
+            "rounds_30d": admin_count(GAMES_COLLECTION, {"created_at": {"$gte": month}}),
+            "players_today": len(admin_distinct_users(GAMES_COLLECTION, today)),
+            "points_today": game_points_today(today)
+        },
+        "contests": {
+            "total": admin_count(CONTESTS_COLLECTION),
+            "open": admin_count(CONTESTS_COLLECTION, {"status": 'open'}),
+            "entries": admin_count(CONTEST_ENTRIES_COLLECTION)
+        },
+        "moderation": {
+            "reports_open": admin_count(REPORTS_COLLECTION, {"status": 'open'}),
+            "reports_total": admin_count(REPORTS_COLLECTION),
+            "chat_reports_open": admin_count(CHAT_REPORTS_COLLECTION, {"status": 'open'}),
+            "verification_requests_open": admin_count(
+                VERIFICATION_REQUESTS_COLLECTION,
+                {"status": 'open'}
+            )
+        }
+    }), 200
+
+
+@app.route('/api/admin/games', methods=['GET'])
+def admin_games():
+    """The question bank, the scoring rules and how often each game is played."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    today = admin_day_start()
+    games = []
+
+    for name in GAME_BANK:
+
+        games.append({
+            "game": name,
+            "title": GAME_BANK[name]['title'],
+            "blurb": GAME_BANK[name]['blurb'],
+            "custom": mongo.db[GAME_QUESTIONS_COLLECTION].count_documents(
+                {"game": name}
+            ) > 0,
+            "plays_today": admin_count(
+                GAMES_COLLECTION,
+                {"game": name, "created_at": {"$gte": today}}
+            ),
+            "plays_total": admin_count(GAMES_COLLECTION, {"game": name}),
+            "questions": game_question_rows(name)
+        })
+
+    return jsonify({
+        "status": "success",
+        "rules": game_rules(),
+        "limits": {
+            "points_per_correct": list(GAME_RULE_LIMITS['points_per_correct']),
+            "questions_per_round": list(GAME_RULE_LIMITS['questions_per_round'])
+        },
+        "games": games
+    }), 200
+
+
+@app.route('/api/admin/games/rules', methods=['POST', 'OPTIONS'])
+def admin_game_rules():
+    """Change what a right answer is worth and how long a round is."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    data = request.get_json(silent=True) or {}
+    update = {}
+
+    for field, limits in GAME_RULE_LIMITS.items():
+
+        if field not in data:
+
+            continue
+
+        value = data.get(field)
+
+        if isinstance(value, bool) or not isinstance(value, int):
+
+            return jsonify({
+                "status": "error",
+                "message": "That is not a whole number.",
+                "field": field
+            }), 400
+
+        low, high = limits
+
+        if value < low or value > high:
+
+            return jsonify({
+                "status": "error",
+                "message": "Between %d and %d." % (low, high),
+                "field": field
+            }), 400
+
+        update[field] = value
+
+    if not update:
+
+        return jsonify({
+            "status": "error",
+            "message": "Nothing to change."
+        }), 400
+
+    update['updated_at'] = utc_now()
+    update['updated_by'] = admin.get('username')
+
+    mongo.db.settings.update_one(
+        {"_id": GAME_RULES_ID},
+        {"$set": update},
+        upsert=True
+    )
+
+    audit(admin, "games.rules", None, {
+        key: value for key, value in update.items()
+        if key not in ('updated_at', 'updated_by')
+    })
+
+    return jsonify({
+        "status": "success",
+        "rules": game_rules()
+    }), 200
+
+
+def clean_game_question(data):
+
+    question = str(data.get('question') or '').strip()
+    options = data.get('options')
+    answer = data.get('answer')
+
+    if len(question) < 5 or len(question) > 300:
+
+        return None, {
+            "message": "A question is between 5 and 300 characters.",
+            "field": "question"
+        }
+
+    if not isinstance(options, list) or len(options) < 2 or len(options) > 6:
+
+        return None, {
+            "message": "Give between 2 and 6 options.",
+            "field": "options"
+        }
+
+    cleaned = []
+
+    for option in options:
+
+        text = str(option or '').strip()
+
+        if not text or len(text) > 120:
+
+            return None, {
+                "message": "Each option is between 1 and 120 characters.",
+                "field": "options"
+            }
+
+        cleaned.append(text)
+
+    if len(set(cleaned)) != len(cleaned):
+
+        return None, {
+            "message": "Two options are the same.",
+            "field": "options"
+        }
+
+    if isinstance(answer, bool) or not isinstance(answer, int):
+
+        return None, {
+            "message": "The answer is the number of the right option.",
+            "field": "answer"
+        }
+
+    if answer < 0 or answer >= len(cleaned):
+
+        return None, {
+            "message": "The answer is the number of the right option.",
+            "field": "answer"
+        }
+
+    return {
+        "question": question,
+        "options": cleaned,
+        "answer": answer
+    }, None
+
+
+@app.route(
+    '/api/admin/games/<game>/questions',
+    methods=['POST', 'OPTIONS']
+)
+def admin_game_add_question(game):
+    """Add a question to a game's bank. It joins the rotation from now on."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    if game not in GAME_BANK:
+
+        return jsonify({
+            "status": "error",
+            "message": "That game does not exist."
+        }), 404
+
+    row, problem = clean_game_question(request.get_json(silent=True) or {})
+
+    if problem:
+
+        return jsonify({
+            "status": "error",
+            "message": problem['message'],
+            "field": problem['field']
+        }), 400
+
+    seed_game_questions(game)
+
+    position = mongo.db[GAME_QUESTIONS_COLLECTION].count_documents({"game": game})
+
+    mongo.db[GAME_QUESTIONS_COLLECTION].insert_one({
+        "game": game,
+        "position": position,
+        "question": row['question'],
+        "options": row['options'],
+        "answer": row['answer'],
+        "created_at": utc_now(),
+        "created_by": admin.get('username')
+    })
+
+    audit(admin, "games.question.add", game, {
+        "position": position,
+        "question": row['question'][:120]
+    })
+
+    return jsonify({
+        "status": "success",
+        "game": game,
+        "count": position + 1,
+        "questions": game_question_rows(game)
+    }), 200
+
+
+@app.route(
+    '/api/admin/games/<game>/questions/<int:position>/remove',
+    methods=['POST', 'OPTIONS']
+)
+def admin_game_remove_question(game, position):
+    """Take one question out of a game's bank."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    if game not in GAME_BANK:
+
+        return jsonify({
+            "status": "error",
+            "message": "That game does not exist."
+        }), 404
+
+    seed_game_questions(game)
+
+    row = mongo.db[GAME_QUESTIONS_COLLECTION].find_one({
+        "game": game,
+        "position": position
+    })
+
+    if not row:
+
+        return jsonify({
+            "status": "error",
+            "message": "There is no question in that place."
+        }), 404
+
+    remaining = mongo.db[GAME_QUESTIONS_COLLECTION].count_documents({"game": game})
+
+    if remaining <= 2:
+
+        return jsonify({
+            "status": "error",
+            "message": "A game keeps at least two questions."
+        }), 400
+
+    mongo.db[GAME_QUESTIONS_COLLECTION].delete_one({"_id": row['_id']})
+    reindex_game_questions(game)
+
+    audit(admin, "games.question.remove", game, {
+        "position": position,
+        "question": str(row.get('question') or '')[:120]
+    })
+
+    return jsonify({
+        "status": "success",
+        "game": game,
+        "questions": game_question_rows(game)
+    }), 200
+
+
+@app.route(
+    '/api/admin/games/<game>/reset',
+    methods=['POST', 'OPTIONS']
+)
+def admin_game_reset(game):
+    """Put a game back on the questions it shipped with."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    if game not in GAME_BANK:
+
+        return jsonify({
+            "status": "error",
+            "message": "That game does not exist."
+        }), 404
+
+    mongo.db[GAME_QUESTIONS_COLLECTION].delete_many({"game": game})
+
+    audit(admin, "games.question.reset", game, {})
+
+    return jsonify({
+        "status": "success",
+        "game": game,
+        "questions": game_question_rows(game)
+    }), 200
+
+
+@app.route('/api/admin/stories', methods=['GET'])
+def admin_stories():
+    """Every story, newest first, so the panel can take one down."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    limit = normalize_limit(
+        request.args.get('limit', 50),
+        default=50,
+        maximum=100
+    )
+
+    rows = list(
+        mongo.db.community_posts
+        .find({"kind": 'story'})
+        .sort([("created_at", -1), ("_id", -1)])
+        .limit(limit)
+    )
+
+    stories = []
+
+    for row in rows:
+
+        stories.append({
+            "post_id": str(row['_id']),
+            "author": row.get('username'),
+            "body": (row.get('body') or '')[:240],
+            "media": list(row.get('media') or []),
+            "hidden": bool(row.get('hidden')),
+            "created_at": iso_utc(row['created_at'])
+            if row.get('created_at') else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(stories),
+        "stories": stories
+    }), 200
+
+
+@app.route('/api/admin/groups', methods=['GET'])
+def admin_groups():
+    """Every group with what a moderator needs: who runs it and who is in it."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    rows = list(
+        mongo.db.custom_rooms
+        .find({})
+        .sort([("created_at", -1)])
+        .limit(200)
+    )
+
+    groups = []
+
+    for row in rows:
+
+        members = [name for name in (row.get('members') or []) if name]
+        moderators = [name for name in (row.get('moderators') or []) if name]
+
+        groups.append({
+            "room_id": row.get('room_id'),
+            "name": row.get('room_name') or '',
+            "description": row.get('description') or '',
+            "privacy": group_privacy(row),
+            "creator": row.get('creator'),
+            "member_count": len(members),
+            "post_count": group_post_count(row.get('room_id')),
+            "message_count": admin_count(
+                'community_messages',
+                {"room": row.get('room_id')}
+            ),
+            "closed": bool(row.get('closed')),
+            "moderators": moderators,
+            "created_at": iso_utc(row['created_at'])
+            if row.get('created_at') else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(groups),
+        "groups": groups
+    }), 200
+
+
+@app.route(
+    '/api/admin/groups/<room_id>/closed',
+    methods=['POST', 'OPTIONS']
+)
+def admin_group_closed(room_id):
+    """Close a group to new members, or open it again."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    row = room_row_or_none(room_id)
+
+    if not row:
+
+        return jsonify({
+            "status": "error",
+            "message": "That group does not exist."
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+    closed = data.get('closed')
+
+    if not isinstance(closed, bool):
+
+        return jsonify({
+            "status": "error",
+            "message": "closed is true or false.",
+            "field": "closed"
+        }), 400
+
+    changes = {"closed": closed}
+
+    if closed:
+
+        changes['is_public'] = False
+
+    mongo.db.custom_rooms.update_one({"room_id": room_id}, {"$set": changes})
+
+    audit(admin, "groups.close" if closed else "groups.open", room_id, {})
+
+    return jsonify({
+        "status": "success",
+        "room_id": room_id,
+        "closed": closed
+    }), 200
+
+
+@app.route(
+    '/api/admin/groups/<room_id>/moderator',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
+def admin_group_moderator(room_id):
+    """Make someone a moderator of one group, or take that away."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    row = room_row_or_none(room_id)
+
+    if not row:
+
+        return jsonify({
+            "status": "error",
+            "message": "That group does not exist."
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+    username = str(data.get('username') or '').strip()
+
+    if not username:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say who the moderator is.",
+            "field": "username"
+        }), 400
+
+    target = mongo.db.users.find_one({"username": username})
+
+    if not target:
+
+        return jsonify({
+            "status": "error",
+            "message": "No such account.",
+            "field": "username"
+        }), 404
+
+    if request.method == 'DELETE':
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$pull": {"moderators": username}}
+        )
+
+        audit(admin, "groups.moderator.remove", room_id, {"username": username})
+
+    else:
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$addToSet": {"moderators": username}}
+        )
+
+        audit(admin, "groups.moderator.add", room_id, {"username": username})
+
+    updated = mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+    return jsonify({
+        "status": "success",
+        "room_id": room_id,
+        "moderators": [name for name in (updated.get('moderators') or []) if name]
+    }), 200
+
+
+@app.route('/api/admin/ai', methods=['GET', 'POST', 'OPTIONS'])
+def admin_ai():
+    """Read or change the AI switches, with the day's usage beside them."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    if request.method == 'GET':
+
+        usage = ai_usage_today()
+
+        current = ai_settings()
+        current['status'] = 'success'
+        current['usage'] = {
+            "day": quiz_day(),
+            "calls": int(usage.get('calls') or 0),
+            "failures": int(usage.get('failures') or 0)
+        }
+
+        return jsonify(current), 200
+
+    data = request.get_json(silent=True) or {}
+    update = {}
+
+    if 'enabled' in data:
+
+        if not isinstance(data.get('enabled'), bool):
+
+            return jsonify({
+                "status": "error",
+                "message": "enabled is true or false.",
+                "field": "enabled"
+            }), 400
+
+        update['enabled'] = data['enabled']
+
+    if 'features' in data:
+
+        features = data.get('features')
+
+        if not isinstance(features, dict):
+
+            return jsonify({
+                "status": "error",
+                "message": "features is an object of on and off.",
+                "field": "features"
+            }), 400
+
+        cleaned = {}
+
+        for name, value in features.items():
+
+            if name not in AI_CAPABILITIES:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "There is no AI feature called %s." % name,
+                    "field": "features"
+                }), 400
+
+            if not isinstance(value, bool):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Each feature is true or false.",
+                    "field": "features"
+                }), 400
+
+            cleaned[name] = value
+
+        if cleaned:
+
+            update['features'] = cleaned
+
+    if 'daily_limit' in data:
+
+        limit = data.get('daily_limit')
+
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0 or limit > 100000:
+
+            return jsonify({
+                "status": "error",
+                "message": "The daily limit is a whole number between 0 and 100000.",
+                "field": "daily_limit"
+            }), 400
+
+        update['daily_limit'] = limit
+
+    if 'fallback_message' in data:
+
+        message = str(data.get('fallback_message') or '').strip()
+
+        if not message or len(message) > 300:
+
+            return jsonify({
+                "status": "error",
+                "message": "Write what people see, up to 300 characters.",
+                "field": "fallback_message"
+            }), 400
+
+        update['fallback_message'] = message
+
+    if not update:
+
+        return jsonify({
+            "status": "error",
+            "message": "Nothing to change."
+        }), 400
+
+    update['updated_at'] = utc_now()
+    update['updated_by'] = admin.get('username')
+
+    mongo.db.settings.update_one(
+        {"_id": AI_SETTINGS_ID},
+        {"$set": update},
+        upsert=True
+    )
+
+    audit(admin, "ai.update", None, {
+        key: value for key, value in update.items()
+        if key not in ('updated_at', 'updated_by')
+    })
+
+    current = ai_settings()
+    current['status'] = 'success'
+
+    return jsonify(current), 200
 
 
 if __name__ == '__main__':
