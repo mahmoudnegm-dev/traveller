@@ -320,3 +320,143 @@ def test_message_info_is_the_senders_to_read(client):
     allowed = client.get('/api/community/message/%s/reads' % msg_id,
                          headers=auth(admin))
     assert allowed.status_code == 200
+
+
+def group(client, creator, members):
+    room = make_room(client, creator)
+    main.mongo.db.custom_rooms.update_one(
+        {'room_id': room},
+        {'$set': {'members': members, 'is_group': True}}
+    )
+    return room
+
+
+def test_the_creator_adds_somebody_and_the_chat_says_so(client):
+    creator = make_user('creator')
+    maya = make_user('maya')
+
+    room = group(client, creator, ['creator'])
+
+    added = client.post('/api/community/room/%s/members' % room,
+                        json={'action': 'add', 'username': 'maya'},
+                        headers=auth(creator))
+    assert added.status_code == 200, added.get_json()
+    assert 'maya' in added.get_json()['members']
+
+    info = client.get('/api/community/room/%s' % room, headers=auth(maya))
+    assert info.status_code == 200
+    body = info.get_json()
+    assert [m['username'] for m in body['members']] == ['creator', 'maya']
+    assert body['members'][0]['is_creator'] is True
+    assert body['you_run_it'] is False
+
+    note = main.mongo.db.community_notifications.find_one({'user': 'maya'})
+    assert note is not None
+    assert note['kind'] == 'group_added'
+    assert note['room'] == room
+
+
+def test_only_the_creator_or_the_admin_changes_the_members(client):
+    creator = make_user('creator')
+    maya = make_user('maya')
+    omar = make_user('omar')
+
+    room = group(client, creator, ['creator', 'maya'])
+
+    refused = client.post('/api/community/room/%s/members' % room,
+                          json={'action': 'add', 'username': 'omar'},
+                          headers=auth(maya))
+    assert refused.status_code == 403
+    assert refused.get_json()['code'] == 'not_allowed'
+
+    missing = client.post('/api/community/room/%s/members' % room,
+                          json={'action': 'add', 'username': 'ghost'},
+                          headers=auth(creator))
+    assert missing.status_code == 404
+    assert missing.get_json()['code'] == 'no_such_user'
+
+    twice = client.post('/api/community/room/%s/members' % room,
+                        json={'action': 'add', 'username': 'maya'},
+                        headers=auth(creator))
+    assert twice.status_code == 409
+    assert twice.get_json()['code'] == 'already_member'
+
+
+def test_a_member_can_be_removed_but_never_the_creator(client):
+    creator = make_user('creator')
+    maya = make_user('maya')
+
+    room = group(client, creator, ['creator', 'maya'])
+
+    removed = client.post('/api/community/room/%s/members' % room,
+                          json={'action': 'remove', 'username': 'maya'},
+                          headers=auth(creator))
+    assert removed.status_code == 200
+    assert removed.get_json()['members'] == ['creator']
+
+    creator_out = client.post('/api/community/room/%s/members' % room,
+                              json={'action': 'remove', 'username': 'creator'},
+                              headers=auth(creator))
+    assert creator_out.status_code == 409
+    assert creator_out.get_json()['code'] == 'is_creator'
+
+
+def test_leaving_is_for_members_and_the_creator_keeps_the_group(client):
+    creator = make_user('creator')
+    maya = make_user('maya')
+    stranger = make_user('stranger')
+
+    room = group(client, creator, ['creator', 'maya'])
+
+    left = client.post('/api/community/room/%s/leave' % room, json={}, headers=auth(maya))
+    assert left.status_code == 200
+    assert left.get_json()['left'] is True
+    assert 'maya' not in main.mongo.db.custom_rooms.find_one({'room_id': room})['members']
+
+    refused = client.post('/api/community/room/%s/leave' % room, json={}, headers=auth(creator))
+    assert refused.status_code == 409
+    assert refused.get_json()['code'] == 'is_creator'
+
+    outsider = client.post('/api/community/room/%s/leave' % room, json={}, headers=auth(stranger))
+    assert outsider.status_code == 403
+
+
+def test_the_group_description_is_the_creators_to_write(client):
+    creator = make_user('creator')
+    maya = make_user('maya')
+
+    room = group(client, creator, ['creator', 'maya'])
+
+    written = client.post('/api/community/room/%s/info' % room,
+                          json={'description': 'Trips up the Nile, every Friday.'},
+                          headers=auth(creator))
+    assert written.status_code == 200
+    assert written.get_json()['description'] == 'Trips up the Nile, every Friday.'
+
+    info = client.get('/api/community/room/%s' % room, headers=auth(maya))
+    assert info.get_json()['description'] == 'Trips up the Nile, every Friday.'
+
+    refused = client.post('/api/community/room/%s/info' % room,
+                          json={'description': 'mine now'},
+                          headers=auth(maya))
+    assert refused.status_code == 403
+
+    too_long = client.post('/api/community/room/%s/info' % room,
+                           json={'description': 'x' * 301},
+                           headers=auth(creator))
+    assert too_long.status_code == 400
+    assert too_long.get_json()['code'] == 'too_long'
+
+
+def test_a_group_page_is_closed_to_people_outside_it(client):
+    creator = make_user('creator')
+    stranger = make_user('stranger')
+
+    room = group(client, creator, ['creator'])
+
+    response = client.get('/api/community/room/%s' % room, headers=auth(stranger))
+    assert response.status_code == 403
+    assert response.get_json()['code'] == 'not_a_member'
+
+    anonymous = client.get('/api/community/room/%s' % room)
+    assert anonymous.status_code == 401

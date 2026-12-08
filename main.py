@@ -14062,6 +14062,357 @@ def message_reads(msg_id):
         return server_error(e)
 
 
+# ============================================================
+# WHATSAPP GROUP MANAGEMENT: who is in a chat, and who runs it
+# ============================================================
+
+MAX_ROOM_DESCRIPTION = 300
+
+
+def room_row_or_none(room_id):
+    return mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+
+def room_runs(username, row):
+    """Whether this account may change a chat's members or description."""
+    if is_admin():
+        return True
+
+    return bool(row and row.get('creator') == username)
+
+
+@app.route(
+    '/api/community/room/<room_id>',
+    methods=['GET']
+)
+def room_info(room_id):
+    """One chat's own page: name, description, members, and who runs it."""
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to open a chat.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not may_use_room(room_id, username):
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat is not one of yours.",
+                "code": "not_a_member"
+            }), 403
+
+        members = row.get('members') or []
+
+        return jsonify({
+            "status": "success",
+            "room_id": room_id,
+            "room_name": row.get('room_name'),
+            "description": row.get('description') or '',
+            "creator": row.get('creator'),
+            "is_group": bool(row.get('is_group')),
+            "you_run_it": room_runs(username, row),
+            "members": [
+                {
+                    "username": name,
+                    "verified": author_verified(name),
+                    "is_creator": name == row.get('creator')
+                }
+                for name in members
+            ]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/room/<room_id>/members',
+    methods=['POST', 'OPTIONS']
+)
+def room_members(room_id):
+    """Add somebody to a chat, or take them out of it."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not room_runs(username, row):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the admin or the group's creator can change who is in it.",
+                "code": "not_allowed"
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        action = str(data.get('action') or 'add').strip().lower()
+
+        target = str(data.get('username') or '').strip()
+
+        if not target:
+
+            return jsonify({
+                "status": "error",
+                "message": "Name the account.",
+                "code": "no_user"
+            }), 400
+
+        members = list(row.get('members') or [])
+
+        if action == 'add':
+
+            if get_user_by_username(target) is None:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "There is no account by that name.",
+                    "code": "no_such_user"
+                }), 404
+
+            if target in members:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Already in this chat.",
+                    "code": "already_member"
+                }), 409
+
+            members.append(target)
+
+            mongo.db.custom_rooms.update_one(
+                {"room_id": room_id},
+                {"$set": {"members": members, "is_group": True}}
+            )
+
+            notify(
+                target,
+                'group_added',
+                username,
+                room=room_id,
+                room_name=row.get('room_name')
+            )
+
+            return jsonify({
+                "status": "success",
+                "members": members
+            }), 200
+
+        if action == 'remove':
+
+            if target == row.get('creator'):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "The group's creator cannot be removed.",
+                    "code": "is_creator"
+                }), 409
+
+            if target not in members:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That account is not in this chat.",
+                    "code": "not_a_member"
+                }), 404
+
+            members.remove(target)
+
+            mongo.db.custom_rooms.update_one(
+                {"room_id": room_id},
+                {"$set": {"members": members}}
+            )
+
+            return jsonify({
+                "status": "success",
+                "members": members
+            }), 200
+
+        return jsonify({
+            "status": "error",
+            "message": "Action must be add or remove.",
+            "code": "bad_action"
+        }), 400
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/room/<room_id>/leave',
+    methods=['POST', 'OPTIONS']
+)
+def leave_room(room_id):
+    """Walk out of a chat. The creator has to hand it over, not vanish."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        members = list(row.get('members') or [])
+
+        if username not in members and not is_admin():
+
+            return jsonify({
+                "status": "error",
+                "message": "You are not in this chat.",
+                "code": "not_a_member"
+            }), 403
+
+        if username == row.get('creator'):
+
+            return jsonify({
+                "status": "error",
+                "message": "You created this group, so it stays yours until it is deleted.",
+                "code": "is_creator"
+            }), 409
+
+        if username in members:
+            members.remove(username)
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": {"members": members}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "left": True
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/room/<room_id>/info',
+    methods=['POST', 'OPTIONS']
+)
+def set_room_info(room_id):
+    """The line under the group's name."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not room_runs(username, row):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the admin or the group's creator can describe it.",
+                "code": "not_allowed"
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        description = str(data.get('description') or '').strip()
+
+        if len(description) > MAX_ROOM_DESCRIPTION:
+
+            return jsonify({
+                "status": "error",
+                "message": "Keep the description under %d characters." % MAX_ROOM_DESCRIPTION,
+                "code": "too_long"
+            }), 400
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": {"description": description}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "description": description
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
 if __name__ == '__main__':
 
     app.run(
