@@ -80,9 +80,13 @@ def test_writing_needs_a_session_and_real_text(client):
     assert post(client, user, body='ok', kind='announcement').status_code == 400
     assert post(client, user, body='ok', title='x' * 200).status_code == 400
     assert post(client, user, body='x' * 6000).status_code == 400
-    assert post(client, user, body='ok', title=None).status_code == 400
+    # A title is no longer required: the first line of the body becomes one.
+    untitled = post(client, user, body='ok', title=None)
+    assert untitled.status_code == 201
+    assert untitled.get_json()['data']['title'] == 'ok'
 
-    assert main.mongo.db.community_posts.count_documents({}) == 0
+    # Only the untitled post above was written; every refusal wrote nothing.
+    assert main.mongo.db.community_posts.count_documents({}) == 1
 
 
 def test_a_story_is_open_to_everyone(client):

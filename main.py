@@ -4127,12 +4127,20 @@ def forum_create_post():
 
         body = (data.get('body') or '').strip()
 
-        if kind in ('post', 'tip') and not title:
+        # A feed post and a story do not need a title: the page posts what
+        # somebody wrote, not a headline. When there is none, the first line
+        # becomes the title so the card still has something to lead with. A
+        # caller that sends a title (the forum does) is unaffected.
+        if not title and kind in ('post', 'tip'):
+
+            title = body.split('\n')[0].strip()[:MAX_POST_TITLE]
+
+        if not title and kind in ('post', 'tip') and not body:
 
             return jsonify({
                 "status": "error",
-                "message": "A title is required.",
-                "field": "title"
+                "message": "A post needs some text.",
+                "field": "body"
             }), 400
 
         if not body:

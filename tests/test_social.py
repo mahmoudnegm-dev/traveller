@@ -403,3 +403,41 @@ def test_stories_come_back_in_one_strip_per_person(client):
     assert len(one_person['authors']) == 1
 
     assert client.get('/api/community/stories').status_code == 401
+
+
+# ------------------------------------------------------- posts without a title
+
+def test_a_post_needs_no_title_and_gets_one_from_the_first_line(client):
+    user = make_user('writer')
+
+    response = client.post('/api/community/posts', json={
+        "body": "Sunset over the Nile\nanyone walking the corniche tonight?"
+    }, headers=auth(user))
+
+    assert response.status_code == 201
+
+    data = response.get_json()['data']
+
+    assert data['title'] == 'Sunset over the Nile'
+    assert data['body'] == "Sunset over the Nile\nanyone walking the corniche tonight?"
+
+
+def test_a_story_needs_no_title(client):
+    user = make_user('writer')
+
+    response = client.post('/api/community/posts', json={
+        "kind": "story", "body": "corniche tonight"
+    }, headers=auth(user))
+
+    assert response.status_code == 201
+    assert response.get_json()['data']['kind'] == 'story'
+
+
+def test_a_post_with_no_text_at_all_is_still_refused(client):
+    user = make_user('writer')
+
+    response = client.post('/api/community/posts', json={"body": "   "},
+                           headers=auth(user))
+
+    assert response.status_code == 400
+    assert response.get_json()['field'] == 'body'
