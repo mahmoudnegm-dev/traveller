@@ -68,6 +68,13 @@ CORS(
 )
 
 
+# Endpoints whose body is the same for every caller, and that set their own
+# caching. Everything else answers per-caller and must not be stored.
+PUBLIC_CACHE_ENDPOINTS = (
+    'get_community_media',
+)
+
+
 @app.after_request
 def after_request(response):
     # Echo the caller's origin only when it is on the allowlist.
@@ -110,6 +117,34 @@ def after_request(response):
         'Access-Control-Max-Age',
         '86400'
     )
+
+    # Every JSON answer this app serves is per-caller: his own rows, his own
+    # view of somebody else's, or the list of who is online right now. A shared
+    # cache that stored one and handed it to the next caller would leak names,
+    # an inbox or a presence list, and the only thing separating two callers is
+    # a token in a header the cache is not keyed on. So: private, and not
+    # stored at all - presence is stale in thirty seconds anyway.
+    #
+    # The media route is the exception, which is why this is keyed on the
+    # endpoint: its bytes are the same for everyone and it sets its own long
+    # cache, so overriding it here would cost bandwidth and gain nothing.
+    if (
+        response.mimetype == 'application/json'
+        and request.endpoint not in PUBLIC_CACHE_ENDPOINTS
+    ):
+
+        response.headers['Cache-Control'] = 'private, no-store'
+
+        vary = [
+            token.strip()
+            for token in response.headers.get('Vary', '').split(',')
+            if token.strip()
+        ]
+
+        if 'Authorization' not in vary:
+            vary.append('Authorization')
+
+        response.headers['Vary'] = ', '.join(vary)
 
     return response
 
