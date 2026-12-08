@@ -5264,6 +5264,10 @@ def purge_account(user):
         {"owner": username}
     ).deleted_count
 
+    removed['friends'] = mongo.db[FRIENDS_COLLECTION].delete_many(
+        {"$or": [{"a": username}, {"b": username}]}
+    ).deleted_count
+
     # The forum: the posts go, and the replies under them go with them. A
     # reply left on someone else's post is removed and that post's counter is
     # corrected, so no post ends up claiming replies that are not there.
@@ -14958,6 +14962,233 @@ def community_leaderboard():
                 "comment": POINTS_PER_COMMENT,
                 "contest_entry": POINTS_PER_CONTEST_ENTRY
             }
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# FRIENDS - one row per pair, whichever way round they asked
+# ============================================================
+
+FRIENDS_COLLECTION = 'community_friends'
+
+
+def _friend_pair(one, other):
+
+    return tuple(sorted([one, other]))
+
+
+@app.route(
+    '/api/community/friends',
+    methods=['GET', 'OPTIONS']
+)
+def list_friends():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        friends = []
+        incoming = []
+        outgoing = []
+
+        for row in mongo.db[FRIENDS_COLLECTION].find(
+            {"$or": [{"a": me}, {"b": me}]}
+        ):
+
+            other = row['b'] if row['a'] == me else row['a']
+
+            if row.get('status') == 'accepted':
+
+                friends.append(other)
+
+            elif row.get('requested_by') == me:
+
+                outgoing.append(other)
+
+            else:
+
+                incoming.append(other)
+
+        return jsonify({
+            "status": "success",
+            "friends": sorted(friends),
+            "incoming": sorted(incoming),
+            "outgoing": sorted(outgoing)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/friends/request',
+    methods=['POST', 'OPTIONS']
+)
+def ask_to_be_friends():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        other = (data.get('username') or '').strip()
+
+        if not other:
+
+            return jsonify({
+                "status": "error",
+                "message": "Say who you want to add."
+            }), 400
+
+        if other == me:
+
+            return jsonify({
+                "status": "error",
+                "message": "You are already yourself."
+            }), 400
+
+        if not mongo.db.users.find_one({"username": other}):
+
+            return jsonify({
+                "status": "error",
+                "message": "There is no such account."
+            }), 404
+
+        if mongo.db.community_blocks.find_one({
+            "$or": [
+                {"blocker": other, "blocked": me},
+                {"blocker": me, "blocked": other}
+            ]
+        }):
+
+            return jsonify({
+                "status": "error",
+                "message": "That account cannot be added."
+            }), 403
+
+        a, b = _friend_pair(me, other)
+
+        existing = mongo.db[FRIENDS_COLLECTION].find_one({"a": a, "b": b})
+
+        if existing:
+
+            return jsonify({
+                "status": "success",
+                "already": True,
+                "state": existing.get('status')
+            }), 200
+
+        mongo.db[FRIENDS_COLLECTION].insert_one({
+            "a": a,
+            "b": b,
+            "status": "pending",
+            "requested_by": me,
+            "created_at": utc_now(),
+            "decided_at": None
+        })
+
+        return jsonify({
+            "status": "success",
+            "already": False,
+            "state": "pending"
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/friends/respond',
+    methods=['POST', 'OPTIONS']
+)
+def answer_a_friend_request():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        other = (data.get('username') or '').strip()
+
+        accept = bool(data.get('accept'))
+
+        a, b = _friend_pair(me, other)
+
+        row = mongo.db[FRIENDS_COLLECTION].find_one({"a": a, "b": b})
+
+        if not row or row.get('status') != 'pending':
+
+            return jsonify({
+                "status": "error",
+                "message": "There is no request to answer."
+            }), 404
+
+        # The person who was asked decides, never the one who asked.
+        if row.get('requested_by') == me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the person you asked can answer."
+            }), 403
+
+        if accept:
+
+            mongo.db[FRIENDS_COLLECTION].update_one(
+                {"_id": row['_id']},
+                {"$set": {"status": "accepted", "decided_at": utc_now()}}
+            )
+
+            return jsonify({
+                "status": "success",
+                "state": "accepted"
+            }), 200
+
+        mongo.db[FRIENDS_COLLECTION].delete_one({"_id": row['_id']})
+
+        return jsonify({
+            "status": "success",
+            "state": "declined"
         }), 200
 
     except Exception as e:
