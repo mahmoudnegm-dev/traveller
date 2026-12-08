@@ -10891,6 +10891,25 @@ def ai_forward(route):
             }
         }), 400
 
+    # A message with no words is not something the model can answer, and the
+    # upstream sits on it until the timeout instead of saying so. Refuse it
+    # here, in the same place and the same shape as the check above, so an
+    # incomplete call fails at once.
+    for message in messages:
+
+        if (
+            not isinstance(message, dict)
+            or not isinstance(message.get('content'), str)
+            or not message['content'].strip()
+        ):
+
+            return jsonify({
+                "error": {
+                    "message": "each message needs content"
+                },
+                "field": "messages"
+            }), 400
+
     model = data.get(
         'model',
         'openai/gpt-oss-120b'

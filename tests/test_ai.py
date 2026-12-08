@@ -152,3 +152,19 @@ def test_upstream_failure_keeps_its_message(client, upstream, monkeypatch):
     # Every provider is down, so the caller gets the one sentence the router
     # promises instead of whichever provider failed last.
     assert 'busy' in response.get_json()['error']['message'].lower()
+
+@pytest.mark.parametrize('message', [
+    {},
+    {"role": "user"},
+    {"role": "user", "content": ""},
+    {"role": "user", "content": "   "},
+    "hello",
+])
+def test_a_message_with_no_words_fails_before_the_upstream(client, upstream, message):
+    """An incomplete call is answered here, not left hanging on the model."""
+
+    response = client.post('/api/ai/places', json={"messages": [message]})
+
+    assert response.status_code == 400
+    assert response.get_json()['field'] == 'messages'
+    assert upstream.sent is None
