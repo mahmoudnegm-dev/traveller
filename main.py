@@ -6,11 +6,16 @@ from flask_pymongo import PyMongo
 from bson.objectid import ObjectId
 from bson import json_util
 from gridfs import GridFS
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+import base64
 import hashlib
+import io
 import json
+import random
+import time
 import re
 import secrets
+import uuid
 import smtplib
 import requests
 from flask import g
@@ -66,6 +71,13 @@ CORS(
 )
 
 
+# Endpoints whose body is the same for every caller, and that set their own
+# caching. Everything else answers per-caller and must not be stored.
+PUBLIC_CACHE_ENDPOINTS = (
+    'get_community_media',
+)
+
+
 @app.after_request
 def after_request(response):
     # Echo the caller's origin only when it is on the allowlist.
@@ -108,6 +120,42 @@ def after_request(response):
         'Access-Control-Max-Age',
         '86400'
     )
+
+    # Every JSON answer this app serves is per-caller: his own rows, his own
+    # view of somebody else's, or the list of who is online right now. A shared
+    # cache that stored one and handed it to the next caller would leak names,
+    # an inbox or a presence list, and the only thing separating two callers is
+    # a token in a header the cache is not keyed on. So: private, and not
+    # stored at all - presence is stale in thirty seconds anyway.
+    #
+    # The media route is the exception, which is why this is keyed on the
+    # endpoint: its bytes are the same for everyone and it sets its own long
+    # cache, so overriding it here would cost bandwidth and gain nothing.
+    if (
+        response.mimetype == 'application/json'
+        and request.endpoint not in PUBLIC_CACHE_ENDPOINTS
+    ):
+
+        response.headers['Cache-Control'] = 'private, no-store'
+
+        vary = [
+            token.strip()
+            for token in response.headers.get('Vary', '').split(',')
+            if token.strip()
+        ]
+
+        if 'Authorization' not in vary:
+            vary.append('Authorization')
+
+        response.headers['Vary'] = ', '.join(vary)
+
+    # Which model answered, for our own counts. A header, so it never reaches
+    # anything a visitor reads on the page.
+    served_by = getattr(g, 'ai_model', None)
+
+    if served_by:
+
+        response.headers['X-AI-Model'] = served_by
 
     return response
 
@@ -158,6 +206,898 @@ def ai_key_for(route):
     return GROQ_API_KEY_CHAT
 
 
+
+# A key that is out of quota should cost a retry, not the page. Extra keys
+# arrive in GROQ_API_KEYS, comma-separated, and are tried after the route's own.
+GROQ_EXTRA_KEYS = tuple(
+    key.strip()
+    for key in os.environ.get("GROQ_API_KEYS", "").split(",")
+    if key.strip()
+)
+
+GROQ_QUOTA_STATUS = 429
+
+
+def groq_key_chain(route):
+    """The keys to try for this route, its own first, each one once."""
+    ordered = [
+        ai_key_for(route)
+    ]
+
+    for other in ("chat", "places"):
+
+        ordered.append(
+            ai_key_for(other)
+        )
+
+    ordered.extend(
+        GROQ_EXTRA_KEYS
+    )
+
+    chain = []
+
+    for key in ordered:
+
+        if key and key not in chain:
+
+            chain.append(key)
+
+    return chain
+
+
+def groq_post_with_keys(body, route, timeout):
+    """One pass through the keys for one model, each key tried once."""
+    chain = groq_key_chain(route)
+
+    if not chain:
+
+        chain = [
+            ai_key_for(route)
+        ]
+
+    response = None
+
+    for key in chain:
+
+        response = requests.post(
+            GROQ_API_URL,
+            json=body,
+            headers={
+                "Authorization": (
+                    f"Bearer {key}"
+                ),
+                "Content-Type": (
+                    "application/json"
+                )
+            },
+            timeout=timeout
+        )
+
+        if response.status_code != GROQ_QUOTA_STATUS:
+
+            return response
+
+    return response
+
+
+def groq_post(body, route, timeout):
+    """POST to Groq: the keys in turn, then the fallback model once.
+
+    A 429 is a limit, not the caller's mistake, so the next key gets the same
+    request. Groq counts its limits per organisation and per model, so when
+    every key is spent the same request goes once to the fallback model,
+    which carries its own daily allowance. One pass, then the honest answer.
+    Returns the response and the model that produced it.
+    """
+    model = body.get('model')
+
+    response = groq_post_with_keys(
+        body,
+        route,
+        timeout
+    )
+
+    if response.status_code != GROQ_QUOTA_STATUS:
+
+        return response, model
+
+    if model == AI_FALLBACK_MODEL:
+
+        return response, model
+
+    fallback_body = dict(body)
+
+    fallback_body['model'] = AI_FALLBACK_MODEL
+
+    response = groq_post_with_keys(
+        fallback_body,
+        route,
+        timeout
+    )
+
+    return response, AI_FALLBACK_MODEL
+
+
+
+# ============================================================
+# 4c. FREE-MODEL ROUTER
+# ============================================================
+#
+# One request, one answer, whichever free model can carry it. The chain is
+# ordered by quality for this project; a model that is cooling down, out of
+# its own quota or behind an open breaker is skipped before it is called, so
+# the user sees one answer and never a provider error.
+#
+# Counters live in Mongo because a serverless function forgets everything
+# between requests.
+
+LLM_STATE = 'llm_router_state'
+
+LLM_EXHAUSTED_MESSAGE = (
+    'الخدمة مشغولة دلوقتي، جرّب تاني بعد شوية · '
+    'The assistant is busy right now, try again in a moment'
+)
+
+# Minutes and days are counted in UTC, the way the providers reset them.
+LLM_BREAKER_AFTER = 3
+
+LLM_BREAKER_MINUTES = 5
+
+
+def llm_registry():
+    """Every free model this deployment can reach, with its real free limits.
+
+    The numbers are the ones the providers publish (AI Studio for Gemini, the
+    console for the rest). A model with no key is simply not in the list, so a
+    missing key degrades the chain instead of breaking it.
+    """
+    chain = []
+
+    gemini_key = os.environ.get('GEMINI_API_KEY', '').strip()
+
+    if gemini_key:
+        # The workhorses: 500 a day each, and the ones normal traffic lands on.
+        chain.append({
+            'model': 'gemini-3.5-flash-lite', 'provider': 'gemini',
+            'rpm': 15, 'rpd': 500, 'long_ok': True
+        })
+        chain.append({
+            'model': 'gemini-3.1-flash-lite', 'provider': 'gemini',
+            'rpm': 15, 'rpd': 500, 'long_ok': True
+        })
+        # The quality tier: 20 a day each, kept for whole itineraries.
+        chain.append({
+            'model': 'gemini-3.6-flash', 'provider': 'gemini',
+            'rpm': 5, 'rpd': 20, 'long_ok': True
+        })
+        chain.append({
+            'model': 'gemini-3.8-flash', 'provider': 'gemini',
+            'rpm': 5, 'rpd': 20, 'long_ok': True
+        })
+        # 14,400 a day but only 16K tokens a minute: bulk and short answers.
+        chain.append({
+            'model': 'gemma-4-31b-it', 'provider': 'gemini',
+            'rpm': 30, 'rpd': 14400, 'long_ok': False
+        })
+
+    if (
+        os.environ.get('GROQ_API_KEY', '').strip()
+        or os.environ.get('GROQ_API_KEY_CHAT', '').strip()
+        or os.environ.get('GROQ_API_KEY_PLACES', '').strip()
+        or os.environ.get('GROQ_API_KEYS', '').strip()
+    ):
+        # Groq's free tier drops to 10 requests a minute and 100 a day per
+        # model on Dec 14, 2026, so the counters use those numbers already.
+        chain.append({
+            'model': 'openai/gpt-oss-120b', 'provider': 'groq',
+            'rpm': 10, 'rpd': 100, 'long_ok': False
+        })
+
+    if os.environ.get('OPENROUTER_API_KEY', '').strip():
+        chain.append({
+            'model': 'nvidia/nemotron-3-ultra-550b-a55b:free',
+            'provider': 'openrouter', 'rpm': 20, 'rpd': 50, 'long_ok': True
+        })
+
+    if (
+        os.environ.get('CLOUDFLARE_ACCOUNT_ID', '').strip()
+        and os.environ.get('CLOUDFLARE_AI_TOKEN', '').strip()
+    ):
+        chain.append({
+            'model': '@cf/openai/gpt-oss-120b', 'provider': 'cloudflare',
+            'rpm': 20, 'rpd': 200, 'long_ok': True
+        })
+
+    if os.environ.get('COHERE_API_KEY', '').strip():
+        chain.append({
+            'model': 'command-a', 'provider': 'cohere',
+            'rpm': 20, 'rpd': 33, 'long_ok': True
+        })
+
+    return chain
+
+
+# Which model goes first depends on what is being asked: the bubble wants the
+# cheap workhorse, a whole itinerary wants the quality tier while its 20 a day
+# last, and bulk classification wants the model with 14,400 a day.
+LLM_TASK_ORDER = {
+    'chat': [
+        'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite',
+        'openai/gpt-oss-120b', 'gemini-3.6-flash', 'gemini-3.8-flash',
+        'nvidia/nemotron-3-ultra-550b-a55b:free', '@cf/openai/gpt-oss-120b',
+        'command-a', 'gemma-4-31b-it'
+    ],
+    'plan': [
+        'gemini-3.8-flash', 'gemini-3.6-flash',
+        'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite',
+        'nvidia/nemotron-3-ultra-550b-a55b:free', '@cf/openai/gpt-oss-120b',
+        'command-a', 'openai/gpt-oss-120b', 'gemma-4-31b-it'
+    ],
+    'classify': [
+        'gemma-4-31b-it', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite',
+        'openai/gpt-oss-120b', 'gemini-3.6-flash', 'gemini-3.8-flash',
+        'nvidia/nemotron-3-ultra-550b-a55b:free', '@cf/openai/gpt-oss-120b',
+        'command-a'
+    ]
+}
+
+
+def llm_chain(task='chat'):
+    """The registry in the order this kind of request should try it."""
+    available = llm_registry()
+    by_model = {entry['model']: entry for entry in available}
+    order = LLM_TASK_ORDER.get(task) or LLM_TASK_ORDER['chat']
+
+    chain = [by_model[model] for model in order if model in by_model]
+
+    # Anything a future key adds that the order does not name yet still gets
+    # used, after the models this project ranked.
+    named = {entry['model'] for entry in chain}
+    chain.extend([entry for entry in available if entry['model'] not in named])
+
+    return chain
+
+
+def llm_buckets(now=None):
+    """(day key, minute key) in UTC, the way the providers count."""
+    now = now or utc_now()
+    return now.strftime('%Y-%m-%d'), now.strftime('%Y-%m-%dT%H:%M')
+
+
+def llm_state(model):
+    return mongo.db[LLM_STATE].find_one({'model': model}) or {}
+
+
+def llm_save_state(model, fields):
+    mongo.db[LLM_STATE].update_one(
+        {'model': model},
+        {'$set': fields},
+        upsert=True
+    )
+
+
+def llm_available(entry, budget, now=None):
+    """Whether this model may be called right now, and why not when it may not."""
+    now = now or utc_now()
+
+    state = llm_state(entry['model'])
+
+    for key in ('cooldown_until', 'breaker_until', 'disabled_until'):
+        until = state.get(key)
+        if isinstance(until, datetime) and until > now:
+            return False, key
+
+    day_key, minute_key = llm_buckets(now)
+
+    if state.get('day') == day_key and int(state.get('day_count') or 0) >= entry['rpd']:
+        return False, 'daily_quota'
+
+    if (
+        state.get('minute') == minute_key
+        and int(state.get('minute_count') or 0) >= entry['rpm']
+    ):
+        return False, 'minute_quota'
+
+    return True, ''
+
+
+def llm_count(entry, now=None):
+    """One call against this model's minute and day buckets."""
+    now = now or utc_now()
+    day_key, minute_key = llm_buckets(now)
+    state = llm_state(entry['model'])
+
+    day_count = int(state.get('day_count') or 0) if state.get('day') == day_key else 0
+    minute_count = (
+        int(state.get('minute_count') or 0)
+        if state.get('minute') == minute_key else 0
+    )
+
+    llm_save_state(entry['model'], {
+        'day': day_key, 'day_count': day_count + 1,
+        'minute': minute_key, 'minute_count': minute_count + 1
+    })
+
+
+def llm_fail(entry, kind, detail=''):
+    """Record a failed hop and open the breaker when it keeps failing."""
+    now = utc_now()
+    state = llm_state(entry['model'])
+    failures = int(state.get('consecutive_failures') or 0) + 1
+
+    fields = {
+        'consecutive_failures': failures,
+        'last_error': kind,
+        'last_error_at': now,
+        'last_error_detail': str(detail)[:200]
+    }
+
+    if failures >= LLM_BREAKER_AFTER:
+        fields['breaker_until'] = now + timedelta(minutes=LLM_BREAKER_MINUTES)
+
+    llm_save_state(entry['model'], fields)
+
+
+def llm_ok(entry):
+    llm_save_state(entry['model'], {
+        'consecutive_failures': 0,
+        'last_ok_at': utc_now()
+    })
+
+
+def llm_cool(entry, seconds=None, until=None, disable=False):
+    """Park a model: a short cooldown, a daily stop, or a provider that is out."""
+    now = utc_now()
+
+    if until is None:
+        until = now + timedelta(seconds=max(1, int(seconds or 60)))
+
+    key = 'disabled_until' if disable else 'cooldown_until'
+    llm_save_state(entry['model'], {key: until})
+
+
+def llm_next_midnight(now=None):
+    now = now or utc_now()
+    return (now + timedelta(days=1)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+
+
+def llm_retry_after(response):
+    """The seconds a provider asked us to wait, when it says so."""
+    raw = ''
+
+    try:
+        raw = response.headers.get('Retry-After', '') or ''
+    except Exception:
+        raw = ''
+
+    try:
+        return max(1, int(float(str(raw).strip())))
+    except (TypeError, ValueError):
+        return None
+
+
+def llm_reset_at(response):
+    """The moment a daily quota comes back, from the provider's own header."""
+    raw = ''
+
+    try:
+        raw = (
+            response.headers.get('X-RateLimit-Reset', '')
+            or response.headers.get('x-ratelimit-reset', '')
+        )
+    except Exception:
+        raw = ''
+
+    try:
+        stamp = int(float(str(raw).strip()))
+    except (TypeError, ValueError):
+        return None
+
+    # Either a unix stamp or a number of seconds from now.
+    if stamp > 1000000000:
+        return datetime.utcfromtimestamp(stamp)
+
+    return utc_now() + timedelta(seconds=max(1, stamp))
+
+
+def llm_is_daily_quota(response, detail):
+    text = ''
+
+    try:
+        text = (response.text or '')[:600]
+    except Exception:
+        text = ''
+
+    text = (text + ' ' + json.dumps(detail or {})[:600]).lower()
+
+    markers = (
+        'per day', 'per-day', 'daily', 'free-models-per-day',
+        'resource_exhausted', 'quota', 'exceeded your current quota'
+    )
+
+    return any(marker in text for marker in markers)
+
+
+class LLMResponse(object):
+    """The OpenAI-shaped answer every provider is translated into."""
+
+    def __init__(self, status_code, payload, text=''):
+        self.status_code = status_code
+        self._payload = payload
+        self.text = text
+
+    def json(self):
+        return self._payload
+
+
+def llm_openai_payload(text, model, usage=None):
+    return {
+        "id": "llm-" + str(int(time.time() * 1000)),
+        "object": "chat.completion",
+        "model": model,
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": text},
+                "finish_reason": "stop"
+            }
+        ],
+        "usage": usage or {}
+    }
+
+
+def llm_messages_text(messages):
+    """The whole conversation as one block, for providers without roles."""
+    lines = []
+
+    for message in messages or []:
+        role = str((message or {}).get('role') or 'user')
+        content = (message or {}).get('content')
+
+        if isinstance(content, list):
+            content = ' '.join(
+                str(part.get('text') or '')
+                for part in content
+                if isinstance(part, dict)
+            )
+
+        lines.append(role + ': ' + str(content or ''))
+
+    return '\n\n'.join(lines)
+
+
+def llm_gemini_parts(messages):
+    """Gemini keeps the system prompt apart from the turns."""
+    system = []
+    turns = []
+
+    for message in messages or []:
+        role = str((message or {}).get('role') or 'user')
+        content = (message or {}).get('content')
+
+        if isinstance(content, list):
+            content = ' '.join(
+                str(part.get('text') or '')
+                for part in content
+                if isinstance(part, dict)
+            )
+
+        content = str(content or '')
+
+        if role == 'system':
+            system.append(content)
+            continue
+
+        turns.append({
+            'role': 'model' if role == 'assistant' else 'user',
+            'parts': [{'text': content}]
+        })
+
+    return '\n\n'.join(system), turns
+
+
+def llm_call_gemini(entry, body, timeout):
+    key = os.environ.get('GEMINI_API_KEY', '').strip()
+    system, turns = llm_gemini_parts(body.get('messages'))
+
+    payload = {
+        'contents': turns or [{'role': 'user', 'parts': [{'text': 'Hello'}]}],
+        'generationConfig': {
+            'temperature': float(body.get('temperature', 0.3)),
+            'maxOutputTokens': int(body.get('max_tokens') or 2000)
+        }
+    }
+
+    if system:
+        payload['systemInstruction'] = {'parts': [{'text': system}]}
+
+    answer = requests.post(
+        'https://generativelanguage.googleapis.com/v1beta/models/'
+        + entry['model'] + ':generateContent',
+        headers={
+            'Content-Type': 'application/json',
+            'x-goog-api-key': key
+        },
+        json=payload,
+        timeout=timeout
+    )
+
+    if answer.status_code != 200:
+        return answer, ''
+
+    try:
+        detail = answer.json()
+    except Exception:
+        return answer, ''
+
+    candidates = detail.get('candidates') or []
+
+    if not candidates:
+        return answer, ''
+
+    parts = (
+        (candidates[0].get('content') or {}).get('parts') or []
+    )
+
+    text = ''.join(str(part.get('text') or '') for part in parts)
+
+    return answer, text.strip()
+
+
+def llm_call_openai_style(entry, body, timeout, url, headers):
+    payload = {
+        'model': entry['model'],
+        'messages': body.get('messages') or [],
+        'temperature': float(body.get('temperature', 0.3)),
+        'max_tokens': int(body.get('max_tokens') or 2000)
+    }
+
+    if entry['provider'] == 'groq' and body.get('reasoning_effort'):
+        payload['reasoning_effort'] = body['reasoning_effort']
+
+    if body.get('response_format'):
+        payload['response_format'] = body['response_format']
+
+    answer = requests.post(url, headers=headers, json=payload, timeout=timeout)
+
+    if answer.status_code != 200:
+        return answer, ''
+
+    try:
+        detail = answer.json()
+    except Exception:
+        return answer, ''
+
+    try:
+        text = detail['choices'][0]['message']['content']
+    except (KeyError, IndexError, TypeError):
+        return answer, ''
+
+    return answer, str(text or '').strip()
+
+
+def llm_call_cloudflare(entry, body, timeout):
+    account = os.environ.get('CLOUDFLARE_ACCOUNT_ID', '').strip()
+    token = os.environ.get('CLOUDFLARE_AI_TOKEN', '').strip()
+
+    answer = requests.post(
+        'https://api.cloudflare.com/client/v4/accounts/'
+        + account + '/ai/run/' + entry['model'],
+        headers={
+            'Authorization': 'Bearer ' + token,
+            'Content-Type': 'application/json'
+        },
+        json={
+            'messages': body.get('messages') or [],
+            'temperature': float(body.get('temperature', 0.3)),
+            'max_tokens': int(body.get('max_tokens') or 2000)
+        },
+        timeout=timeout
+    )
+
+    if answer.status_code != 200:
+        return answer, ''
+
+    try:
+        detail = answer.json()
+    except Exception:
+        return answer, ''
+
+    result = detail.get('result') or {}
+    text = result.get('response') or result.get('text') or ''
+
+    if isinstance(text, dict):
+        text = text.get('content') or ''
+
+    return answer, str(text or '').strip()
+
+
+def llm_call(entry, body, timeout, route='chat'):
+    """One provider call, translated into (response, text)."""
+    provider = entry['provider']
+
+    if provider == 'groq':
+        # The existing path already rotates keys and its own fallback model.
+        groq_body = dict(body)
+        groq_body['model'] = entry['model']
+        answer, served = groq_post(groq_body, route, timeout)
+
+        if answer.status_code != 200:
+            return answer, '', served
+
+        try:
+            detail = answer.json()
+        except Exception:
+            return answer, '', served
+
+        try:
+            return answer, str(
+                detail['choices'][0]['message']['content'] or ''
+            ).strip(), served
+        except (KeyError, IndexError, TypeError):
+            return answer, '', served
+
+    if provider == 'gemini':
+        answer, text = llm_call_gemini(entry, body, timeout)
+        return answer, text, entry['model']
+
+    if provider in ('openrouter', 'cohere', 'zai'):
+        urls = {
+            'openrouter': 'https://openrouter.ai/api/v1/chat/completions',
+            'cohere': 'https://api.cohere.ai/compatibility/v1/chat/completions',
+            'zai': 'https://api.z.ai/api/paas/v4/chat/completions'
+        }
+        keys = {
+            'openrouter': 'OPENROUTER_API_KEY',
+            'cohere': 'COHERE_API_KEY',
+            'zai': 'ZAI_API_KEY'
+        }
+        answer, text = llm_call_openai_style(
+            entry, body, timeout, urls[provider],
+            {
+                'Authorization': 'Bearer '
+                + os.environ.get(keys[provider], ''),
+                'Content-Type': 'application/json'
+            }
+        )
+        return answer, text, entry['model']
+
+    if provider == 'openrouter_removed':
+        return llm_call_openai_style(
+            entry, body, timeout,
+            'https://openrouter.ai/api/v1/chat/completions',
+            {
+                'Authorization': 'Bearer ' + os.environ.get('OPENROUTER_API_KEY', ''),
+                'Content-Type': 'application/json'
+            }
+        )
+
+    if provider == 'cohere':
+        return llm_call_openai_style(
+            entry, body, timeout,
+            'https://api.cohere.ai/compatibility/v1/chat/completions',
+            {
+                'Authorization': 'Bearer ' + os.environ.get('COHERE_API_KEY', ''),
+                'Content-Type': 'application/json'
+            }
+        )
+
+    if provider == 'zai':
+        return llm_call_openai_style(
+            entry, body, timeout,
+            'https://api.z.ai/api/paas/v4/chat/completions',
+            {
+                'Authorization': 'Bearer ' + os.environ.get('ZAI_API_KEY', ''),
+                'Content-Type': 'application/json'
+            }
+        )
+
+    if provider == 'cloudflare':
+        answer, text = llm_call_cloudflare(entry, body, timeout)
+        return answer, text, entry['model']
+
+    raise ValueError('unknown provider ' + str(provider))
+
+
+def llm_shrink(body):
+    """Drop the least useful context when a model says the prompt is too long.
+
+    The retrieved passages are the oldest long blocks, so the middle of a long
+    user turn and every system message stay; the tail of the conversation is
+    what the question is usually about.
+    """
+    messages = list(body.get('messages') or [])
+
+    if not messages:
+        return None
+
+    for index in range(len(messages) - 1, -1, -1):
+        content = messages[index].get('content')
+
+        if isinstance(content, str) and len(content) > 400:
+            messages[index] = dict(messages[index])
+            messages[index]['content'] = content[: int(len(content) * 0.5)]
+            return dict(body, messages=messages)
+
+    if len(messages) > 1:
+        return dict(body, messages=messages[1:])
+
+    return None
+
+
+def llm_is_context_error(response, detail):
+    text = ''
+
+    try:
+        text = (response.text or '')[:400]
+    except Exception:
+        text = ''
+
+    text = (text + ' ' + json.dumps(detail or {})[:400]).lower()
+
+    return any(
+        marker in text
+        for marker in ('context length', 'too long', 'maximum context',
+                       'context_length_exceeded', 'token limit')
+    )
+
+
+def llm_post(body, route, timeout):
+    """Ask the chain, in order, until one model answers.
+
+    Returns (response, model) with the same shape the Groq path returns, so
+    every caller keeps working. Failover happens only before an answer exists,
+    so the user never sees two half answers stitched together.
+    """
+    budget = 'long' if (
+        int(body.get('max_tokens') or 0) > 2000
+        or route == 'places'
+    ) else 'short'
+
+    messages = body.get('messages') or []
+
+    task = 'plan' if route == 'places' else 'chat'
+    candidates = llm_chain(task)
+
+    if budget == 'long':
+        # Long itineraries go to the models with room for them first; the
+        # short-turn models stay at the end of the chain rather than vanishing.
+        candidates = (
+            [e for e in candidates if e.get('long_ok')]
+            + [e for e in candidates if not e.get('long_ok')]
+        )
+
+    hop_notes = []
+
+    for entry in candidates:
+        ready, why = llm_available(entry, budget)
+
+        if not ready:
+            hop_notes.append(entry['model'] + ':' + str(why))
+            continue
+
+        attempt_body = dict(body)
+
+        # reasoning_effort belongs to the GPT-OSS family on Groq; every other
+        # provider rejects it.
+        if entry['provider'] != 'groq':
+            attempt_body.pop('reasoning_effort', None)
+
+        tried_after_5xx = False
+        shrunk = False
+
+        while True:
+            llm_count(entry)
+
+            try:
+                answer, text, served = llm_call(
+                    entry, attempt_body, timeout, route
+                )
+            except requests.Timeout:
+                llm_fail(entry, 'timeout')
+                break
+            except Exception as exc:
+                llm_fail(entry, 'network', exc)
+                break
+
+            status = answer.status_code
+
+            if status == 200 and text:
+                llm_ok(entry)
+
+                if entry['provider'] == 'groq':
+                    # Groq's own answer already has the shape the caller
+                    # reads, finish_reason included.
+                    return answer, served or entry['model']
+
+                return LLMResponse(
+                    200,
+                    llm_openai_payload(text, served or entry['model'])
+                ), served or entry['model']
+
+            if status == 200:
+                # A 200 with nothing usable in it is not an answer.
+                llm_fail(entry, 'empty_answer')
+                break
+
+            try:
+                detail = answer.json()
+            except Exception:
+                detail = {}
+
+            if status == 429:
+                seconds = llm_retry_after(answer)
+                reset = llm_reset_at(answer)
+
+                if reset and llm_is_daily_quota(answer, detail):
+                    llm_cool(entry, until=reset)
+                elif llm_is_daily_quota(answer, detail):
+                    llm_cool(entry, until=llm_next_midnight())
+                else:
+                    llm_cool(entry, seconds=seconds or 60)
+
+                llm_fail(entry, 'rate_limited', detail)
+                hop_notes.append(entry['model'] + ':429')
+                break
+
+            if status in (402, 403):
+                llm_cool(entry, until=llm_next_midnight(), disable=True)
+                llm_fail(entry, 'provider_disabled', detail)
+                hop_notes.append(entry['model'] + ':' + str(status))
+                break
+
+            if status == 400 and not llm_is_context_error(answer, detail):
+                return answer, served or entry['model']
+
+            if status == 400 and llm_is_context_error(answer, detail) and not shrunk:
+                smaller = llm_shrink(attempt_body)
+
+                if smaller is not None:
+                    attempt_body = smaller
+                    shrunk = True
+                    continue
+
+            if status == 503 and entry['provider'] == 'gemini':
+                llm_fail(entry, 'capacity', detail)
+                hop_notes.append(entry['model'] + ':503')
+                break
+
+            if 500 <= status < 600:
+                if not tried_after_5xx:
+                    tried_after_5xx = True
+                    time.sleep(0.4 + random.random() * 0.4)
+                    continue
+
+                llm_fail(entry, 'server_error', detail)
+                hop_notes.append(entry['model'] + ':5xx')
+                break
+
+            llm_fail(entry, 'http_' + str(status), detail)
+            hop_notes.append(entry['model'] + ':' + str(status))
+            break
+
+    # Nothing left: one short sentence a person can act on, never a trace.
+    app.logger.warning(
+        'llm router exhausted for route %s after %d hops: %s',
+        route,
+        len(hop_notes),
+        ', '.join(hop_notes) or 'nothing ready'
+    )
+
+    return LLMResponse(
+        503,
+        {
+            "error": {
+                "message": LLM_EXHAUSTED_MESSAGE,
+                "code": "all_models_busy"
+            }
+        },
+        text=LLM_EXHAUSTED_MESSAGE
+    ), 'none'
+
+
 # ============================================================
 # 5. CONSTANTS / HELPERS
 # ============================================================
@@ -175,6 +1115,13 @@ LOGIN_BUCKETS = {}
 REGISTER_BUCKETS = {}
 
 UPLOAD_BUCKETS = {}
+
+# The feedback form is open to everyone, so it gets its own small ceiling.
+FEEDBACK_BUCKETS = {}
+
+MAX_FEEDBACK_NAME = 80
+
+MAX_FEEDBACK_MESSAGE = 2000
 
 # One upload, in bytes. Vercel refuses anything past 4.5 MB anyway; this
 # is the limit that holds when the app runs somewhere else.
@@ -295,6 +1242,19 @@ def serialize_datetime(value):
         return None
 
     return str(value)
+
+
+def live_message_filter(now=None):
+    """Messages that have not reached the end of their life yet."""
+    now = now or utc_now()
+
+    return {
+        "$or": [
+            {"expires_at": {"$exists": False}},
+            {"expires_at": None},
+            {"expires_at": {"$gt": now}}
+        ]
+    }
 
 
 def build_message_response(msg):
@@ -478,7 +1438,30 @@ def build_message_response(msg):
             ''
         ),
 
-        "created_at": created_at_value
+        # The badge belongs to the account, not to the message: it is read
+        # here, every time a row is built, so a revoked badge goes away
+        # without touching a single message.
+        "verified": author_verified(
+            msg.get('username')
+        ),
+
+        "created_at": created_at_value,
+
+        # A forwarded copy says so, and the row that is pinned in its room
+        # says so, on the message itself rather than in a second table.
+        "forwarded": bool(msg.get('forwarded')),
+
+        "forwarded_from": msg.get('forwarded_from'),
+
+        "pinned": bool(msg.get('pinned')),
+
+        "mentions": msg.get('mentions') or [],
+
+        "expires_at": (
+            iso_utc(msg.get('expires_at'))
+            if isinstance(msg.get('expires_at'), datetime)
+            else msg.get('expires_at')
+        )
     }
 
 
@@ -550,6 +1533,11 @@ def create_indexes():
             ]
         )
 
+        mongo.db.community_starred_messages.create_index(
+            [("username", 1), ("msg_id", 1)],
+            unique=True
+        )
+
         mongo.db.custom_rooms.create_index(
             "room_id",
             unique=True
@@ -578,6 +1566,151 @@ def create_indexes():
             unique=True
         )
 
+        mongo.db.community_posts.create_index(
+            [
+                ("created_at", -1),
+                ("kind", 1)
+            ]
+        )
+
+        mongo.db.community_posts.create_index(
+            "username"
+        )
+
+        mongo.db.community_posts.create_index(
+            "repost_key",
+            unique=True,
+            sparse=True
+        )
+
+        mongo.db.community_contests.create_index(
+            [("created_at", -1)]
+        )
+        mongo.db.community_contest_entries.create_index(
+            [("contest_id", 1), ("username", 1)],
+            unique=True
+        )
+        mongo.db.community_game_rounds.create_index(
+            [("username", 1), ("game", 1), ("day", 1)],
+            unique=True
+        )
+        mongo.db.community_game_rounds.create_index(
+            [("game", 1), ("day", 1)]
+        )
+        mongo.db.community_post_comments.create_index(
+            [
+                ("post_id", 1),
+                ("created_at", 1)
+            ]
+        )
+
+        mongo.db.community_post_comments.create_index(
+            "username"
+        )
+
+        mongo.db.community_follows.create_index(
+            [
+                ("follower", 1),
+                ("following", 1)
+            ],
+            unique=True
+        )
+
+        mongo.db.community_follows.create_index(
+            "following"
+        )
+
+        mongo.db[SAVED_COLLECTION].create_index(
+            [
+                ("username", 1),
+                ("post_id", 1)
+            ],
+            unique=True
+        )
+
+        mongo.db[SAVED_COLLECTION].create_index(
+            "username"
+        )
+
+        mongo.db[POLL_VOTES_COLLECTION].create_index(
+            [
+                ("post_id", 1),
+                ("username", 1)
+            ],
+            unique=True
+        )
+
+        mongo.db.community_notifications.create_index(
+            [
+                ("user", 1),
+                ("created_at", -1)
+            ]
+        )
+
+        # My plans, newest first, is the list query.
+        mongo.db.community_plans.create_index(
+            [
+                ("owner", 1),
+                ("updated_at", -1)
+            ]
+        )
+
+        # Closing an account finds every file it ever uploaded this way.
+        mongo.db['fs.files'].create_index(
+            "metadata.username"
+        )
+
+        # A typing row whose client vanished should not live forever.
+        mongo.db.community_typing.create_index(
+            "updated_at",
+            expireAfterSeconds=3600
+        )
+
+        # The desks read their queues newest first: a filter plus a sort
+        # wants one index that carries both.
+        mongo.db[SAFETY_FLAGS_COLLECTION].create_index(
+            [("status", 1), ("created_at", -1)]
+        )
+
+        mongo.db[APPEALS_COLLECTION].create_index(
+            [("username", 1), ("created_at", -1)]
+        )
+
+        mongo.db[APPEALS_COLLECTION].create_index(
+            [("status", 1), ("created_at", -1)]
+        )
+
+        mongo.db[SECURITY_EVENTS_COLLECTION].create_index(
+            [("created_at", -1)]
+        )
+
+        # How many reports one post, comment or room has: counted by id.
+        mongo.db[REPORTS_COLLECTION].create_index(
+            [("target_id", 1)]
+        )
+
+        mongo.db[REPORTS_COLLECTION].create_index(
+            [("status", 1), ("created_at", -1)]
+        )
+
+        # Retention. A notification a year old, a security line half a year
+        # old and a story past its own expiry are not worth the space or the
+        # exposure: Mongo removes them itself.
+        mongo.db.community_notifications.create_index(
+            "created_at",
+            expireAfterSeconds=365 * 24 * 60 * 60
+        )
+
+        mongo.db[SECURITY_EVENTS_COLLECTION].create_index(
+            "created_at",
+            expireAfterSeconds=180 * 24 * 60 * 60
+        )
+
+        mongo.db[HIGHLIGHTS_COLLECTION].create_index(
+            "expires_at",
+            expireAfterSeconds=0
+        )
+
     except Exception:
         # Never prevent the application from starting
         # because an index already exists or MongoDB temporarily
@@ -585,9 +1718,63 @@ def create_indexes():
         pass
 
 
+# What a room is. Kept beside is_group, which older rows and older readers
+# still carry: nothing here reads is_group to decide what a room is.
+ROOM_KIND_GROUP = 'group'
+ROOM_KIND_DM = 'dm'
+ROOM_KIND_SUPPORT = 'support'
+ROOM_KINDS = (ROOM_KIND_GROUP, ROOM_KIND_DM, ROOM_KIND_SUPPORT)
+
+
+def room_kind_of(row):
+    """What a room is, from the row itself.
+
+    A row written since the kind went in says it. An older row is read from
+    what it carries: a support thread is support, a room with no privacy
+    setting and at most two people is a one-to-one chat, and anything else
+    is a group.
+    """
+    row = row or {}
+    kind = row.get('kind')
+
+    if kind in ROOM_KINDS:
+        return kind
+
+    if row.get('is_support'):
+        return ROOM_KIND_SUPPORT
+
+    members = [name for name in (row.get('members') or []) if name]
+
+    if not row.get('privacy') and len(members) <= 2:
+        return ROOM_KIND_DM
+
+    return ROOM_KIND_GROUP
+
+
+def backfill_room_kinds():
+    """Write the kind onto every room that predates it. Safe to re-run."""
+    changed = 0
+
+    rows = list(mongo.db.custom_rooms.find(
+        {"kind": {"$nin": list(ROOM_KINDS)}}
+    ))
+
+    for row in rows:
+
+        result = mongo.db.custom_rooms.update_one(
+            {"_id": row['_id']},
+            {"$set": {"kind": room_kind_of(row)}}
+        )
+
+        changed += result.modified_count
+
+    return changed
+
+
 # Try creating indexes without breaking startup.
 try:
     create_indexes()
+    backfill_room_kinds()
 except Exception:
     pass
 
@@ -802,13 +1989,18 @@ PROTECTED_PREFIXES = (
     # they sit behind the same guard as the community: the caller is resolved
     # once, from the token, and never from the body.
     '/api/profile',
-    '/api/admin/'
+    '/api/admin/',
+    # A saved plan is the owner's own document, so it sits behind the guard too.
+    '/api/plans'
 )
 
 # Media is fetched by <img>, <audio> and <a> tags, which cannot send a header.
 # The file id is a random ObjectId, so the URL itself is the capability.
 PUBLIC_COMMUNITY_PREFIXES = (
     '/api/community/media/',
+    # A banned person has no session, and this is the one door left open: it
+    # asks for the account's own password and writes a single appeal row.
+    '/api/community/appeals/ban',
 )
 
 
@@ -990,6 +2182,133 @@ def clean_room(value):
     return value.strip()[:64] or GLOBAL_ROOM
 
 
+# Every room is public today, and his page opens one without a join step, so
+# this stays off and the check below answers "allowed" for everyone. The day a
+# room can be private this is the one switch: set ROOMS_REQUIRE_MEMBERSHIP and
+# the room routes start refusing a caller who is not in the room, with a code
+# the page can act on.
+ROOMS_REQUIRE_MEMBERSHIP = os.environ.get(
+    'ROOMS_REQUIRE_MEMBERSHIP',
+    ''
+).strip().lower() in ('1', 'true', 'yes')
+
+# The routes that name a room. Everything else reaches a room through a
+# message id, which cannot be guessed.
+ROOM_ROUTES = (
+    '/api/community/history',
+    '/api/community/search',
+    '/api/community/send',
+    '/api/community/messages/new',
+    '/api/community/unread',
+    '/api/community/read',
+    '/api/community/typing',
+    '/api/community/poll/create',
+    '/api/community/share-location',
+    '/api/community/share-destination',
+    '/api/community/share-trip-plan'
+)
+
+
+def room_member_names(room):
+    """Who counts as being in this room.
+
+    The member list, the creator, and anybody who has posted in it: a person
+    who has talked in a room is in it, so turning the rule on never cuts off
+    somebody who was already there.
+    """
+    row = mongo.db.custom_rooms.find_one({"room_id": room})
+
+    names = set(row.get('members') or []) if row else set()
+
+    if row and row.get('creator'):
+        names.add(row['creator'])
+
+    for posted in mongo.db.community_messages.find(
+        {"room": room},
+        {"username": 1}
+    ):
+
+        if posted.get('username'):
+            names.add(posted['username'])
+
+    return names
+
+
+def room_access_error(room):
+    """None when the caller may use this room, else the response to send.
+
+    The code is stable so the page can act on it without reading the message:
+    403 with code "not_a_member" means join the room first, and 404 with
+    "no_such_room" means there is nothing to join.
+    """
+    if room == GLOBAL_ROOM:
+        return None
+
+    # A group is by invitation whatever the global switch says.
+    if not room_is_closed(room) and not ROOMS_REQUIRE_MEMBERSHIP:
+        return None
+
+    username = actor_username()
+
+    if not username:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    if is_admin():
+        # An admin answers people wherever they are, so the inbox works.
+        return None
+
+    row = mongo.db.custom_rooms.find_one({"room_id": room})
+
+    if not row:
+
+        return jsonify({
+            "status": "error",
+            "message": "That room does not exist.",
+            "code": "no_such_room",
+            "room": room
+        }), 404
+
+    if username in room_member_names(room):
+        return None
+
+    return jsonify({
+        "status": "error",
+        "message": "Join this room to read it.",
+        "code": "not_a_member",
+        "room": room
+    }), 403
+
+
+@app.before_request
+def enforce_room_membership():
+    """One place that decides whether the caller may use the room it names.
+
+    Runs after the sign-in guard, so the caller is already resolved. Off by
+    default while every room is public.
+    """
+    if request.method == 'OPTIONS':
+        return None
+
+    if request.path not in ROOM_ROUTES:
+        return None
+
+    room = clean_room(
+        request.args.get('room')
+        or (request.get_json(silent=True) or {}).get('room')
+    )
+
+    # A group is closed whatever the global switch says.
+    if not room_is_closed(room) and not ROOMS_REQUIRE_MEMBERSHIP:
+        return None
+
+    return room_access_error(room)
+
+
 def clean_optional_room(value):
     """
     A room name that may be absent. Anything that is not a plain string
@@ -1018,6 +2337,177 @@ def server_error(error, message="Something went wrong. Please try again."):
         "status": "error",
         "message": message
     }), 500
+
+
+# ============================================================
+# 5c. THE DEFAULT AVATAR
+# ============================================================
+# An account without a picture of its own is shown this one, at
+# <api host>/static/uploads/default.jpg. A serverless deployment
+# does not ship the static folder with the function, so the bytes
+# travel inside this module and one route serves them.
+DEFAULT_AVATAR_JPEG = base64.b64decode(
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoM"
+    "DAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsN"
+    "FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wgAR"
+    "CAGQAZADASIAAhEBAxEB/8QAHAABAQACAwEBAAAAAAAAAAAAAAECBwUGCAME/8QAGwEBAAEF"
+    "AQAAAAAAAAAAAAAAAAEDBAUGBwL/2gAMAwEAAhADEAAAAfPAuaIAoEgAAC0igAAAAAACKMWU"
+    "IAAACLIAAACyAAALSUAAAAAAAAAAAEoxZQgAAIsAgKBIABVAAAAC0xZCKRFEUYsicWUIAAAC"
+    "TKEAABFkKJAAKoAAAZAEAAAAAAAAYsicQAASZQgAAAAFUAAFFEAAAP3dm33gL7V/fOwtMy/z"
+    "fRYV+v8ARdtL+h5T4/1hofcsT0cbBYAAJRisSABJlCAAAWZAAAoogAAWU7d1f0/g73k/oc4z"
+    "4AADDMedem+qfL3RcB+dZnrIIAJRisSABJliAAWgABaIAAVZBLYO+dc7G5psIYa7AAAAaM3n"
+    "r/MWuhR0zXZMpCCACUYhICUYgWZAADLHIBACrIJAeiu4dI7vynZgsawAAADqvaunXlLzsOsa"
+    "wBJlIQQAY5YpAAkyxLZQADIIAFlRIADcG2vMvprnmeDXr4AAABqvanmrP2PWh0XAgAYrIBAD"
+    "EJASwoAFmQCAGUsgkAoN46O++Pr+snUe3cx2IKPsAAdVq+eH0R+n83TddSslbwADHKQggBJl"
+    "ikAAABljkAgC09ABQAD67e05bGt6y+3lTumo5Te7UrH19tfLR/S8hR2tp/5TbcWF/QAiwASj"
+    "EeQDHKJgAAALZUALLKiQCygAFAAAABAAJYAASWQCCWECQAALZUALLKiQCygAFAAAABAAJYAA"
+    "SWQCCWECQAALZUALLKiQCygAFZdhpeuuO/8AJ2FfVrbal61I2lxtXzr92Tr1/Q+Yq+QEsAAJ"
+    "LIBBLCBIAADLHIBAGSX0AWcl4njv1bf2RrWR0t3zurWch8PuYq6CAAD4/ZLpnQ93srbeUfye"
+    "s9b7NjtKTlOL2XHB7gQg8gEuKQAAAGWNKEAW45SZcjvzE3XRdu/oaBnAsawAAAAAAAHw1LuF"
+    "fUfJGHpPQW/4PiZcctahABjYkACWUAAyCAHZHo3X7/4ckc/zgeZAAAAAAAAAAcfyD1HmrrHr"
+    "Pzpv+D6uNhsAMQkBLCZY0oAGWOQ5bjfSOJueW5E5rsIeZAAAAAAAAAAAAfh/c9R5c4b0z5r6"
+    "Rr/yxyxzFqAAxsAMkoAOX8etkbf+X15bsYWVYAAAAAAAAAAAAABqbbPzvKXkVzfCdT1sPfkQ"
+    "QAGWNKBvPTfqvVsl9Bo2ZAAAAAAAAAAAAAAAA11ob155W3jD8YNqxjGwAAAtxptTdfUO38x2"
+    "IMXcgAAAAAAAAAAAAAAANNbl6tkrfzVE6hrgAAAD7fHtVH36TzOR7QAAAAAAAAAAAAAAAAAl"
+    "Hkn8vcOn9b1gK9MCWIUSbG1ztjF3O6BzHYgAAAAAAAAAAAAAAAAANF6z29qHpuvBlbVCACxK"
+    "7g0/t7D3e4hzXYAAAAAAAAAAAAAAAAAANS6Z3JpvpGAQzVmEAAG0tW96x1x6HHL9jAAAAAAA"
+    "AAAAAAAAAAA0tqfYGv8Ap2uhk7YD/8QAKxAAAQQBAwIFBAMBAAAAAAAAAwIEBQYBADBQEUAH"
+    "EhMUIhUgITEkM3Bg/9oACAEBAAEFAv8AX+mumumun+KfvX645myO/LH0T8Nq9HNNJGhGlDQv"
+    "TmvxzvUhRE9HrBxHF4mv1skypmyBHg+520C+DYK0SIzw9dg8zLsQkBHsLQkqLLBZh3XCjGop"
+    "ImORFMNqTYIk2Rgrbl4SlMfcym5eGPoSPCUYHkity7g9SH4So46QG5acdYDhKaTzwW5bienA"
+    "cJQnXx3L468rfhIKR+lyf73LDI/VJThafNe7bbVumvYteGAdbY0BYBzIdienhQwHDgjs/DjK"
+    "sJIe6pVgRkOB/YUqAjl7qMeDGW4LxTV6dkttdn4tIv2NLv2NObu+Lp0+cPl/8HnZxxOdnHE5"
+    "2ccTnZxxOe5QnJMgr0k40KkyK9IoR9YoP4zQfwuhH0WkyKNHrsk30tCh5389s3amdkZUd2bT"
+    "SoRzbQQDbJ2DBG4S7qMa609o7oWnLQzInAMY5zIljKOIWgNxNR7xgDcjkqQE2n8a5jSd4lOV"
+    "qhqUomm7cTUXZGANyKZpWU6WhQ1dzHxp5RxC11vDp7aZr7eZRJRbiKcdvCwh5k8fHAjG/cPm"
+    "AJFvOQRoU3awcIWadNGgmLfunLYTwE9BkhXPZxkaWVeR7AMa17x6yFINpaLLEPOxQhRF1+FT"
+    "DMu+nYdEyyKJQSdhSYbrwN1hvMnfio5Uq/CJABcAQaSomY1UTIb1IjPbsuCusZ7qP3WDNT96"
+    "IaQj4JaMETJssxz/AHKGx9R1wl9Y+Uu5VGntIPhLO095CbYRZOZA8CRwmU4Xh0DLVztVcHuJ"
+    "7hraD0J/aoovPMcNfReWU2vD9P8AJ4bxAT89rw+4fxA/p2vD9Xz4bxAV8Nqgk6P+G8QF/wAr"
+    "apZfTnuGvBfUnPt//8QAKxEAAQIEBQIGAwEAAAAAAAAAAQIDAAQREiAhIjFAEzAQFDNBUXEy"
+    "QmBh/9oACAEDAQE/Af65iVLmpW0IYbRsPBbDa9xD8qW9ScxxJZnqqqdhimmekqo2PDlU2tDF"
+    "NJuaPDZ9NOJ301fXDk13N2/GKbXa3T54bLpaVdCVBYuTgUoIFyoedLyq8Rt1TR0widQfyEea"
+    "Z+YXOoH4isOPLdOr+HCSrYQJd0/rHlXviDLuj9YKVJ3HCAJyENySlZryhEs0j2xLlml+0OSS"
+    "hmjOCCMj3mZdT31DbKGhp7TjSHRqh6XUz9dyXl+rqVtAAGQ7hFcjExLdPUnbtS7PWV/kAUyH"
+    "eIrkYmGekrLbsAXGghpsNJtHAdbDqbTBBSaHHJt1VefbhTrdDeMcuixsDhPovbIxIFygOItN"
+    "qiMMuKup4kyKOnDK+sOJNescLBo6niTBq6rx/8QANhEAAAQCBgcFCAMAAAAAAAAAAQIDBAAF"
+    "ERIgITFAEzAyQVGBsSJhcZGhEBUjNFJg0fAUM0L/2gAIAQIBAT8B+7n82I0HRp3m6QtMHK+2"
+    "eKRhF+5Q2Dwwm5HQ6NS43oOUmz3+IlQTaNGNmUvRdpVT7RcnN1tK7N3XWpSronZO+7JvgodK"
+    "08R62mYUuU6OIdcnO0BSc6Tca1JUBVdV9xcm+aFeoimOO6FkToHFNQKBCwkkdc4JphSIwwZl"
+    "ZI1Ax35R0zReFoVCFpCsUfhGpDyj3Q9+j1D8wjIVzf2jQHnDVkizLQkHPf8AY51U0ts1EGmb"
+    "MuKgR73ZfX6D+ILM2ZsFAgiqauwYByRjFIFYw0BDmepJ9lAKw+kLzV2viejwugREbxsANF4Q"
+    "hNHaGB6fG+G09SU7K4VR9IKYpwrFGkNc+mKTIKBvNwh09WeGpUHlu1TV6s0NSkPLdDGZJPQo"
+    "wNw1kzmYNA0aW30gxhONYw36wphINYuMSyaA6+Ert9dVMnwMkrtocIMYTjWNjrimEo1i4xLX"
+    "wPUu1tBj+dQc4JlE5sAh45M7WFUf0Mg0cmaLAqWCHKoUDlwG3PXNRMEC/wCumSkLmuQW5t2H"
+    "hbma2ndHNwu8slLltA6Ibl52llNEkZTgGUQU0qRVOIWZoaqzUHKSo1Zkn+77M3+SPy6hlJP8"
+    "kTn1GzMS12igd2UlhajNMO7r7f/EAEAQAAIBAAUIBggDBwUAAAAAAAECAwAEERIhIjAxQVBR"
+    "YXETQFKhscEjMkJTYoGR4SAzchQVgIKS0fAFJEOio//aAAgBAQAGPwL+KXo6vE0r8NVA1dnx"
+    "93D/AHpkVSMne4vHvpkoq8hTKRW5inpKpHbvQXT3ULVKcg+7m/vTo6xE0TcdeyukcmKqg4vr"
+    "bgKCKrxiNBu1/jMU8YkjOo06WMmWqH2tac9kZVoq0eMjb+FFjjUIiiwKNWZZHUMrCwg66Xo7"
+    "TVZPUPZ+HYyogvOxsApHV10jFjvbXm5avJ7QwO46jR4pBddDdI2KZ2GTAtv8x0eedjrC6J1x"
+    "/UP8GxZZdckvhnRJrikB+uGxatxvH/tna5yB7xsWMdh2XvztY+IqvfsWtVY6bRIPA+Wdq1WG"
+    "lm6Q/LYsM5/L9V/0mm/OSyqfRjITkNjfscremiGRb7S/bN/ssTf7iYY2eyux0liYpIhtDCl1"
+    "rI60vrJv4jM6nrLepH5nhR5pWvyObSdkK8bFHXEMukUEdfF1vfKMDzFBJE6yIfaU2j8JeRgi"
+    "DSzGwUMdQHSP75hgOQ10aSRy7tiWbXsu9BM8TfCaWSLFPzFh7qZdS/pk+1Mmpf1SfalkSxQc"
+    "hePfS9WJnlPxH+CWxQWO4Y0yanJZvbJ8aZXQx83t8KZVbiHJSaY13HhF96YV3/y+9MmtxHmp"
+    "FMkwycnsplVOQjemV4UsdSh3MLNjXIImlfcgtoDWJEq67hlNQXozWG3ynypdijWIbkFmZuyx"
+    "rINzi2mTEau2+I+VCatKlYHZOS1Lk8TxNucbBuVeJpDrs0DmaB67J0ze7TBfrTo4Y1iTsoLM"
+    "+UlRZE7LC2hepv0De7bFftS5WYjHuOo8j10KoLMdAFBLXyUX3K6fnQRwxrFGPZUdTMcqLJGd"
+    "KsKGX/TzeHuGOPyNCrAqwwIOrrQhq6XjrOpedLw9LWNcp8t3V7W9HONEq6fnvp0U62dlhobl"
+    "1i6mRCvrykYD70EMCXV1nW3E9ZMM6X0P1HKljekgb1JbNPDn1a4LUhX8yTd96JDClyNdA628"
+    "MyB420g0sxert+XJ5Hj1RYItJxLalG+iQQixF+pO89deCZbyN3caNBJjrV+0N/UlRAWZjYAN"
+    "dLuBnfGRvLr5j0TLjG+40aN1KupsKnV1H94SjhCPFtg/vCIYjCbyPUIqsuF45R3DWaJHGLqI"
+    "LoGwWRxeRhYQddJaucVGKHeurPtXHGXPgv6dhitKPSVfTxXXnoauumRrKLGgsRRdA4bDKsLV"
+    "YWEUnqx/42sHEas7PWyMIxcXmf8AO/YtXrg9odG3lnYMMqX0p+f22LWVstZB0i/LOJENLsFo"
+    "qL6qi6NilToOBpNCdMblc3VBqVr/ANBses7nsf6jNu/YhPiNjwP24vA5uut8Cjv2PUW4OPDN"
+    "17+Tz2PUf1N4DN15eCHx2PUV4ufDN1pN8VvfseppuRj35uMdtGXz8tj3fdxKPP8AF//EACsQ"
+    "AAEBBQcFAQEBAQEAAAAAAAERACEwMUEgQFFhcYGhUJGxwfDR4RBg8f/aAAgBAQABPyG4pHTo"
+    "CXVL2l5T/lEZLIIydIRkhoyMnQUZLijJfkgyYYH6McTtWnBS9gQQ+sQGTEmQ3YSk4Wp+gwoJ"
+    "j+6Uw1AGAwwRAGAywAoy/skMVQAeA6D7DYBxpzAyMEi8AQXFBkHny+jUQnTFiTU26J7OWYwO"
+    "bHRwICnYfuCRdgINOUA7BzPAZBwZUAYQTgGB1AYFggBEkj1VL1lBIugEBGMtBD1JcAyIpDm6"
+    "b6ghuehpf7GWMrgiGSAREFoCEJWEXseyKACTxKeIQi0bqNIen5AB+xQp3BlF5F0FoQwpqjd0"
+    "Ua6kORtGAIgV5SS5e4owFQidx/IhiiIEnnAeUUDJHoOQIOSe0Q2xZFoW1MF5zoHtPZgQAIIA"
+    "vBFYfDBVj923Kne2bRsm0IwwVmfFfBIYyyhKaudTIbxjDFkQakEGAs6gH25eIKKcs3/w8mOD"
+    "VHUwTZN6Ml5UQmTUd0O2KWoaVAJUWXiXUA3akMPhDN2rEjcqKSvIncsTZFNdRVgICRXnvwyB"
+    "6vzNiB+vzJgMg5qXufhsNRvwNBIXIzgi4CCb8C/m5gvRsm5gvRsm5gv5jBcMm9quGCgilRR4"
+    "NMe7ODE/b2jEQj2DCKRXNxgH25qyh3uchlQiFAB5NnOEFzeQnFEvpqwZZdfUHDuw8hbEjsQN"
+    "lx0+MEowHI8suEgwY7lDfahbA92052F0ximd0QXcznCBtSIyDWY8MIgWgCOaO5hA29HpdDPk"
+    "yvMZr+MN1Fkf6SCCAKScAGBzpAz+umgfo0l4KIXOsPUgWCmJh/qWh7sQ+6GhLMf6bJhi3WgJ"
+    "3CxKjC4Fw7yyGjm7ngUyDdmAxErl70PErZtCyLT9hE0yRjkZB1vI8mJU3kC94FC4lQs9oQ5c"
+    "zMLQ2TbFioEkZcBmYGYdAeTic72Ng6faebTYF6J+hzYMUf6LeotSTVW8J1WYb6n2e5UDAhnB"
+    "KSDqf+jAFoMNCwMpIyDAhuYfHBkL+cKPm7ByNWJ6dPCFGNowniXUzt6Bv0FNl8QqJek7MYQs"
+    "rUgoGn6GC1Gh0Al0EDUxLgMwypJC2tN62smEHHCaCfZ8DoYa5SKvoX940hfrwFTsFZH1eCAI"
+    "OhqXsOqDMNV5Cbpdki/0CdcDopArtzD+CjaK/qFvC4DoqOdyz/hYklXO5RhdIEDIBOiiJUaG"
+    "Rm3qIGUhqOFILcPlOjuCEQ9heVh5zXuDo+gb3f2GpUDmPzo+cvI66XZKWI36OlbGbQ2Ul2D+"
+    "9HV/qUB6hv8AXcf0ccku3Er7Wv/aAAwDAQACAAMAAAAQ/wD/AN//AP8A+0wwwwwww49//wD/"
+    "AP8A/wD/AP8Af/8A/OMMMMMMMMMMMNPP/wD/APf/AP8A/wD+wwwxynn/AO+4YsMMPf8A/wD/"
+    "AN//AP7DDHWf/wD/AP8A/wD/AO+osMPf/wD/AP8A/sMMd/8A/wD87nLGP/8A+8sMPf8A/wD6"
+    "wwx//wD/ANge999uz9//APyww1//AOMMd/8A/hB+999994BR/wD7yw0/+wwzv/4QQXfffffa"
+    "gQUf/wA4MPcsMd//ANBBBQ99999rBBB9/vLDHDDS/wD4wQRffffffpiQQU//AOIMMMN7/wDh"
+    "BR99N/3w+99hBR//AKgwww3/AOkEFX3133323320EFX+8MMMP/8ApBB99999999999BB9/8A"
+    "wwww9/6QQVffecv+sffeQQVf+wwww9v/AMkEPb9z332xzQMEX/8AuDDDDG//ACzrvfffffff"
+    "fbQV/wD8oMOMNPf+r/333333333333X/ALjDTvDDyx99999999999999t+yDDf8Ayw0l/fff"
+    "fffffffffffboAx3/wCsNP33333333333333332ANf8A/wD7/ffffffffffffffffff3/wD/"
+    "AP8A+3vffffffffffffffffbdP8A/wD/AK/ffffffffffffffffffVP/AP8A959999999999"
+    "99999999929//wD7fffffffffffffffffffVv/8A/8QAKhEAAQIEBQMEAwEAAAAAAAAAAQAR"
+    "ICExsTBAUWHRQXGBkeHw8RBQwaH/2gAIAQMBAT8Q/dunTp06dPkXwnyQMSP9HtygMvuZlMKI"
+    "DL7iRQc/0BlBd1N9kA0hBVAZf4HTJj1hn88RB2k/T2fFMRAtaC0RgOarRDFDqLOkQz9cnPzf"
+    "EMYmFOo2Q6RwYD0jAI5OnQbRiE4D+Lx0KCMYH1HKlPaeEEnF6DlPIpadMAQnKCE5QQnAlxj2"
+    "CoxWuvlI5VWK9lLDDuMAQmEiw5UyGaVKoDjvP2QAAYQEAhiqg07S9lMxmlCiLDGEQmAk4lq4"
+    "1TQCevXCbAeeqNOZ6uYBgHKhf7ICAMBiAEgcFGP6/tglFmUV4QBAGAxgAQOCj6xThCM4KxQz"
+    "5NzkCHxbFHApiN6oUd/q+SYetI9/q0epxmfOS1uqPEW7JAVKZPa0kQtLewfKMP5QQ3NjlLWw"
+    "hem95ZR6b2l+f//EACgRAQAAAwUJAQEBAAAAAAAAAAEAESExQVFhgRAgMEBxkaGxwdHwUP/a"
+    "AAgBAgEBPxDlpbgcsnNP+I8DHw6sXI1SG1SWAyOxbrOKk51h8Ulgszsz8SgMM+z4YOTovKKb"
+    "WwZF78M63QqlWa7gozIcPOk5lz1uc638jLYx50lGlvld566lbWzzLZLjG1AfyW8w7XzbXkHI"
+    "KM9SienXeNMozerQPunHNyiAKrB/Gx/Y/jgKmI3O5dgAf12LACsqrF/Cw72ruPIW4hYlE6Px"
+    "mZQ+Swmr88nSK8op0TyqvzyxbSNqqur8JH+Qcg8ciZHND3HoVN9Ds6o+qmewgyfSUfXJORBa"
+    "rINYfcwWfp7BgxMBDh9CvdYRmTdxEJJiSCDCh3amiQ8ZkK/o89YNiSxGY68Ui1w2D24HluIs"
+    "J7hQdD6zc+FYa3qq6n0k5xKGjavY3nkvIeHaiXYYueBq0kL9yqq2vECogqJaQSJIdhlnial4"
+    "cGaK6Q9rkeWmMPUmmat7xg6SFRLmLsKYxwGT4dOAkMgVciLFVoGAsPrnPkLsS0xLz8zkw7Mw"
+    "Ecnfd9Wp6LO76eSVZWvqWmj731MaKTpR5ZuvJT5aLN0o8W6b2cU9icKrN5KyyMrp7k91BMJd"
+    "0PvKMhwTsj5sdgwZy+URlEF3HGxPavzlFQzdy/dv/8QAKhABAAEDAwMEAwADAQEAAAAAAREA"
+    "ITEgMEFRYXEQgZGhQFCxwdHw4fH/2gAIAQEAAT8Q1BG1D6I3Y9EO0k7YTQRtIj8ONok0kbAT"
+    "WNg/JOySNQTsBNBH5aTSRsJGgJrGsNsJqdTryryryryqfWp0kbaa80keoRrCNkFo62gHG2h4"
+    "p6WlGyk60msUEawjYE0E7/gpe1KNhJ1pOsI1hOKCd9lQSsHVpn/rfyn/APG/tCCRE6myl7Uk"
+    "Z1pO4Ea5PFBBsK3JNm6ige6Ku9BLAHYC/wDw13XKj/wwFDTciDx0sFWnLEDj3K7WpV7n9FEu"
+    "YvskCT3PNSxqUiT6OR7i7CTUHjWk7Qa+V2bEyvYsg2U5du5tV4aUfkK7dXXl67Il1MhwEaPt"
+    "sGUYitDgNnDDnY5TWmwE64Luy2ivYKm6+OR6jmKBDiNLgHTZOhxRUhByNKnYRWVHKF057h2Z"
+    "LmtI1hGrmdgplzBY49wpVpdZL3ny2OgG3Clhi94HiHkU5pCCV8pE+T4p2HMaknUNUj21hNBH"
+    "pMY+fFz4j4DdscXhiwnla9n0SaSNcV+NQ2gligg1BOhkQB6k79u7BgSryB/wONCRqSaSHZGo"
+    "wagnQZq4DKHl/wBJu3gW6HkYpzoSNRk1D1LGkS6gnUT4DHjCfB3UVAocyE+FTpSNQh0t/Qzq"
+    "MGoI1EZFQ5RY8J8t0jN7GPuepEnUJNTnUEuoagmoCgZcrj9KjbkJSBuJ2S+2oEqDlWA80pR5"
+    "PhkAeT2VJGoahDqGNJ5280Eek169VzwHXA+Th24PClLiydLvYl0qIICDoVmkjbPOlvqEG2CP"
+    "UMiVbLD36I2RRzQhJuLATMl18mVm0LsQROek8dw+VY5RvWM+nQwAQAWAD1SdsJHaLuoxpCXS"
+    "QQKUjlGKgPwNHvXD6gnYo7KyZ7g/mkd/QYPdWoXTCnHfa67w7KS6nl64r/MHGlL6XGps/iRj"
+    "UEVO9skfqe4ay+qe/lAp0kslE/woN9jwRNFiyQY+EihQOZkf8QsFJPnU4/Es9JnbGyNtzpyN"
+    "nlpy0mdRbfc6ctPDZwdOWkzpM7bnTltMDZwdOWkzpM7bnTltMDZ5actJn8Vzpy04GznpM7Wa"
+    "KsmH/AFq+DwH8yoEITwoeyf2oHFMl04y0tTcpH2TOrkUbTEu8VDZyLF29mgqAMCp7H/eaPyG"
+    "fYRfVMyTPwAB23OnI/EjHo7SchHmLDuwUZdkfiYQ3urLlpyv/ZM0NFbA76FN2W711lmeaXky"
+    "H4YDQGM5hPW4+wUaOyT4QlW9lJANgT7zA7i+jj8SLOoxpZR0hQnlIHy0AxGKhulj24eaFWtv"
+    "ckMvdl3xK7C59ks9y9TxQLKr0ufU7FGm+mJOQ/pPUNLjUsrtKQ0r1NwJu9gF17FKOcR8+zj/"
+    "ALDTAmDD72y92V6/hnoGBPbPPcuUE6TPB5v8nosU7ea8zIlx7PqtKgdRjS+NbYXhG4+K+3AN"
+    "CshoNln/ANA5ePx7FVWwjA/S3OEq8HUgL7zuNzk1vjS21FDqVGItBzBzGPcwUEaBgFvyD4MA"
+    "H5P1OmBzA6nhktQCxaC5IeI4w5LY0qXThRnUpNBCUQEzgms8BxlsXzlpErymUbquv5fGGXT0"
+    "RyBuC41Oc+cAyxWOTouch6qDUt/QvpUPqY8sPIk8ImxyoGagTiYUrKMwX9gsH5pe4xixMnlX"
+    "H/ClHvHjDWA6PCcInSfRy6W2yclSMSLKgDlVCiXyZJjZu+h1Zefz7nulceT2/Y5KDEksJQr3"
+    "pQalsjDQuZEJ5v7C7efT9CUAgL6Pklm6K4aUu0tLS+RNvYsO6FYU5KmgfB+hK3M0hInkWn6C"
+    "ZaW+QJXdaVqGdEYlpBe3J418foydHO4ush8XjorGsY9ZsyB+dn2xe1CJGrAQfAfowu4gRk9w"
+    "UqXFlPk+218+qzsD6XTiqndZ4I/SrKanDru+V7T0XaGaxunWX5+P0ps3EHM048x+9KRJccbZ"
+    "SrAPUx/aJ4HHAh9B+lOE6zCED4WpW5TPfH0GoZ0nBQt6E/T9MblAaQ+6X0aSxWKGdBJAgHn+"
+    "Sv6cCAsp7h/g0LFZ9Bis+pyzCiOF/wDD9OdyyixwL/nQs6Bj9a0RZ1DHpmCW9dBj7/T5gluX"
+    "QY+/RZ2BiieYTic3lv08y27pPRLe+9LO0LcPKG19/pwtMgfSQ/nV/9k="
+)
+
+
+@app.route('/static/uploads/default.jpg', methods=['GET'])
+@app.route('/static/uploads/default.jpeg', methods=['GET'])
+def default_avatar():
+    """The picture every account falls back to, served here."""
+    response = make_response(DEFAULT_AVATAR_JPEG)
+    response.headers['Content-Type'] = 'image/jpeg'
+    response.headers['Content-Length'] = str(len(DEFAULT_AVATAR_JPEG))
+    response.headers['Cache-Control'] = 'public, max-age=604800'
+    return response
 
 
 # ============================================================
@@ -1053,6 +2543,131 @@ def status():
 # 7. REGISTER
 # ============================================================
 
+EMAIL_CODE_TTL_MINUTES = 15
+EMAIL_CODE_RESEND_SECONDS = 60
+EMAIL_CODE_MAX_TRIES = 8
+
+
+def verify_template_id():
+    """The EmailJS template that carries the confirmation code.
+
+    The id is not a secret: it names a template inside the same account the
+    reset mail already uses, so it ships as the default and an environment
+    variable can override it.
+    """
+    return (
+        os.environ.get('EMAILJS_VERIFY_TEMPLATE_ID', '')
+        or 'template_wyv3wtt'
+    )
+
+
+def email_code_hash(code):
+    return hashlib.sha256(
+        ('smart-traveller-verify:' + str(code)).encode('utf-8')
+    ).hexdigest()
+
+
+def new_email_code():
+    return '%06d' % secrets.randbelow(1000000)
+
+
+def email_verified(user):
+    """An account from before verification existed counts as confirmed."""
+    return (user or {}).get('email_verified') is not False
+
+
+def store_email_code(username, code):
+    now = utc_now()
+
+    mongo.db.users.update_one(
+        {"username": username},
+        {"$set": {
+            "email_code_hash": email_code_hash(code),
+            "email_code_expires": now + timedelta(minutes=EMAIL_CODE_TTL_MINUTES),
+            "email_code_sent_at": now,
+            "email_code_tries": 0
+        }}
+    )
+
+    return now
+
+
+def send_verify_via_emailjs(to_address, username, code):
+    """Hand the code to EmailJS. True only when it took the message."""
+    template = verify_template_id()
+    emailjs = emailjs_settings()
+
+    if (
+        not template
+        or not emailjs['service']
+        or not emailjs['public_key']
+        or not emailjs['private_key']
+    ):
+        note_mail_attempt('emailjs verify mail is not configured')
+        return False
+
+    payload = {
+        "service_id": emailjs['service'],
+        "template_id": template,
+        "user_id": emailjs['public_key'],
+        "template_params": {
+            "to_email": to_address,
+            "to_name": str(username or ''),
+            "username": str(username or ''),
+            "code": str(code),
+            "expires": str(EMAIL_CODE_TTL_MINUTES),
+            "subject": "Your Smart Traveller confirmation code"
+        }
+    }
+
+    payload['accessToken'] = emailjs['private_key']
+
+    try:
+        answer = requests.post(
+            'https://api.emailjs.com/api/v1.0/email/send',
+            json=payload,
+            timeout=20
+        )
+
+        if answer.status_code in (200, 201, 202):
+
+            note_mail_attempt('emailjs accepted the verify code')
+
+            return True
+
+        note_mail_attempt(
+            'emailjs verify HTTP '
+            + str(answer.status_code)
+            + ' ' + str(answer.text or '')[:120]
+        )
+
+        app.logger.warning(
+            'emailjs verify mail refused: %s %s',
+            answer.status_code,
+            (answer.text or '')[:200]
+        )
+
+    except Exception as error:
+
+        note_mail_attempt('emailjs verify error: ' + str(error))
+
+        app.logger.exception('emailjs verify mail failed')
+
+    return False
+
+
+def unverified_write_error():
+    """Reading stays open to everyone; writing waits for the code."""
+    return jsonify({
+        "status": "error",
+        "code": "email_unverified",
+        "message": (
+            "Confirm your email before you post. "
+            "Check your inbox for the code."
+        )
+    }), 403
+
+
 @app.route(
     '/register',
     methods=['POST', 'OPTIONS']
@@ -1078,6 +2693,15 @@ def register():
                 "status": "error",
                 "message": "Missing required data"
             }), 400
+
+        for field in ('email', 'username', 'password'):
+
+            if not isinstance(data.get(field), str):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Missing required data"
+                }), 400
 
         if rate_limited(
             REGISTER_BUCKETS,
@@ -1160,6 +2784,8 @@ def register():
 
             "password": hashed_pw,
 
+            "email_verified": False,
+
             "profile_pic": DEFAULT_PROFILE_PIC,
 
             # NEW:
@@ -1179,9 +2805,19 @@ def register():
             user_doc
         )
 
+        # The account exists from here on. A mail problem changes only whether
+        # the code went out, never whether the person has an account.
+        code = new_email_code()
+
+        store_email_code(new_username, code)
+
+        sent = send_verify_via_emailjs(new_email, new_username, code)
+
         return jsonify({
             "status": "success",
-            "message": "Account created successfully!"
+            "message": "Account created successfully!",
+            "email_verified": False,
+            "verification_sent": bool(sent)
         }), 201
 
     except Exception as e:
@@ -1190,6 +2826,240 @@ def register():
             "status": "error",
             "message": "Registration service error"
         }), 500
+
+
+@app.route(
+    '/api/community/verify-email/status',
+    methods=['GET', 'OPTIONS']
+)
+def verify_email_status():
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    me = actor_username()
+
+    if not me:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in first."
+        }), 401
+
+    doc = mongo.db.users.find_one({"username": me}) or {}
+
+    return jsonify({
+        "status": "success",
+        "verified": email_verified(doc),
+        "email": doc.get('email') or '',
+        "sent_at": forum_time(doc.get('email_code_sent_at')),
+        "expires_at": forum_time(doc.get('email_code_expires'))
+    }), 200
+
+
+@app.route(
+    '/api/community/verify-email',
+    methods=['POST', 'OPTIONS']
+)
+def verify_email_code():
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        code = str(data.get('code') or '').strip()
+
+        if not re.match(r'^\d{6}$', code):
+
+            return jsonify({
+                "status": "error",
+                "code": "code_missing",
+                "message": "Enter the six-digit code we sent you."
+            }), 400
+
+        doc = mongo.db.users.find_one({"username": me}) or {}
+
+        if email_verified(doc):
+
+            return jsonify({
+                "status": "success",
+                "verified": True,
+                "message": "Your email is already confirmed."
+            }), 200
+
+        stored = doc.get('email_code_hash')
+
+        if not stored:
+
+            return jsonify({
+                "status": "error",
+                "code": "code_missing",
+                "message": "Ask for a code first, then enter it here."
+            }), 400
+
+        if int(doc.get('email_code_tries') or 0) >= EMAIL_CODE_MAX_TRIES:
+
+            return jsonify({
+                "status": "error",
+                "code": "too_many_tries",
+                "message": "Too many wrong codes. Ask for a new one."
+            }), 429
+
+        expires = doc.get('email_code_expires')
+
+        if not expires or expires < utc_now():
+
+            return jsonify({
+                "status": "error",
+                "code": "code_expired",
+                "message": "That code has expired. Ask for a new one."
+            }), 410
+
+        if stored != email_code_hash(code):
+
+            mongo.db.users.update_one(
+                {"username": me},
+                {"$inc": {"email_code_tries": 1}}
+            )
+
+            return jsonify({
+                "status": "error",
+                "code": "code_wrong",
+                "message": "That code is not right. Check the last email."
+            }), 400
+
+        mongo.db.users.update_one(
+            {"username": me},
+            {
+                "$set": {"email_verified": True},
+                "$unset": {
+                    "email_code_hash": "",
+                    "email_code_expires": "",
+                    "email_code_sent_at": "",
+                    "email_code_tries": ""
+                }
+            }
+        )
+
+        return jsonify({
+            "status": "success",
+            "verified": True,
+            "message": "Email confirmed."
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/verify-email/resend',
+    methods=['POST', 'OPTIONS']
+)
+def verify_email_resend():
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        doc = mongo.db.users.find_one({"username": me}) or {}
+
+        if email_verified(doc):
+
+            return jsonify({
+                "status": "success",
+                "verified": True,
+                "sent": False,
+                "message": "Your email is already confirmed."
+            }), 200
+
+        last = doc.get('email_code_sent_at')
+
+        if last and (utc_now() - last).total_seconds() < EMAIL_CODE_RESEND_SECONDS:
+
+            return jsonify({
+                "status": "error",
+                "code": "resend_cooldown",
+                "message": "Give it a minute, then ask for another code."
+            }), 429
+
+        code = new_email_code()
+
+        store_email_code(me, code)
+
+        sent = send_verify_via_emailjs(doc.get('email') or '', me, code)
+
+        return jsonify({
+            "status": "success",
+            "verified": False,
+            "sent": bool(sent),
+            "message": (
+                "Code sent. Check your inbox."
+                if sent
+                else "We could not send the code. Try again."
+            )
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.before_request
+def block_unverified_writes():
+    """A reader who has not confirmed an email cannot post, comment or message.
+
+    Registered after the session hook, so the account is already on g.
+    """
+    if request.method != 'POST':
+
+        return None
+
+    path = request.path.rstrip('/')
+
+    writing = (
+        path == '/api/community/posts'
+        or path.endswith('/comments')
+        or path.endswith('/repost')
+        or path in ('/api/community/send', '/api/community/messages/new')
+    )
+
+    if not writing:
+
+        return None
+
+    user = getattr(g, 'current_user', None)
+
+    if user and not email_verified(user):
+
+        return unverified_write_error()
+
+    return None
 
 
 # ============================================================
@@ -1210,6 +3080,22 @@ def login():
         data = request.get_json(
             silent=True
         ) or {}
+
+        username_field = data.get('username')
+        email_field = data.get('email')
+        password_field = data.get('password')
+
+        # A sign-in names a person with strings. Anything else, such as a
+        # query operator where a name should be, is refused before it can
+        # reach the database.
+        for field in (username_field, email_field, password_field):
+
+            if field is not None and not isinstance(field, str):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Invalid credentials"
+                }), 400
 
         attempt_key = (
             request.headers.get('X-Forwarded-For', '')
@@ -1234,21 +3120,17 @@ def login():
         user = mongo.db.users.find_one({
             "$or": [
                 {
-                    "email": data.get(
-                        'email'
-                    )
+                    "email": email_field
                 },
                 {
-                    "username": data.get(
-                        'username'
-                    )
+                    "username": username_field
                 }
             ]
         })
 
         if user and bcrypt.check_password_hash(
             user['password'],
-            data.get('password') or ''
+            password_field or ''
         ):
 
             now = utc_now()
@@ -1264,6 +3146,26 @@ def login():
                     }
                 }
             )
+
+            # A name on ADMIN_USERNAMES is a promotion the deployment asked
+            # for, so it is written onto the account as a role: the permission
+            # then survives a rename and every later request reads it from the
+            # account instead of the environment.
+            listed = [
+                name.strip().lower()
+                for name in os.environ.get('ADMIN_USERNAMES', '').split(',')
+                if name.strip()
+            ]
+
+            if (
+                str(user.get('username', '')).lower() in listed
+                and user.get('role') not in STAFF_ROLES
+            ):
+                mongo.db.users.update_one(
+                    {'_id': user['_id']},
+                    {'$set': {'role': 'admin'}}
+                )
+                user['role'] = 'admin'
 
             token = issue_auth_token(user)
 
@@ -1383,8 +3285,19 @@ def who_am_i():
         "user": {
             "id": str(user['_id']),
             "username": user.get('username'),
+            "verified": bool(user.get('verified')),
+            "rules_accepted": bool(
+                (user.get('rules_version') or '') == RULES_VERSION
+            ),
+            "banned": bool(user.get('banned')),
             "name": (
-                user.get('name')
+                user.get('display_name')
+                or user.get('name')
+                or user.get('username')
+            ),
+            "display_name": (
+                user.get('display_name')
+                or user.get('name')
                 or user.get('username')
             ),
             "email": user.get('email'),
@@ -1449,14 +3362,57 @@ def brevo_api_key():
     return os.environ.get('BREVO_API_KEY', '')
 
 
+def emailjs_settings():
+    """
+    EmailJS sends through the account the site already uses for its welcome
+    mail, so a reset works without an SMTP host or a Brevo key. The public key
+    is the one the browser ships with; it is not a secret.
+    """
+    return {
+        "service": (
+            os.environ.get('EMAILJS_SERVICE_ID', '')
+            or 'service_2iqruip'
+        ),
+        "template": (
+            os.environ.get('EMAILJS_RESET_TEMPLATE_ID', '')
+            or os.environ.get('EMAILJS_TEMPLATE_ID', '')
+            or 'template_din5e95'
+        ),
+        "public_key": (
+            os.environ.get('EMAILJS_PUBLIC_KEY', '')
+            or 'QDJfboXBljO5dFA7P'
+        ),
+        "private_key": os.environ.get('EMAILJS_PRIVATE_KEY', '')
+    }
+
+
+def emailjs_ready():
+    """True when a reset can be handed to EmailJS."""
+    settings = emailjs_settings()
+
+    return bool(
+        settings['service']
+        and settings['template']
+        and settings['public_key']
+        and settings['private_key']
+    )
+
+
 def mail_configured():
     """
-    Whether this deployment can send anything at all.
+    Whether this server can really send mail.
+
+    EmailJS counts only when this server holds the private key that the
+    account's server-side mode requires: without it the API refuses the
+    call, so recovery stays off rather than promising a link nobody sends.
     """
     settings = mail_settings()
 
     if brevo_api_key():
         return bool(settings['sender'])
+
+    if emailjs_ready():
+        return True
 
     return bool(
         settings['host']
@@ -1476,7 +3432,7 @@ def reset_link(token):
     path = (
         os.environ.get('MAIL_RESET_PATH')
         or os.environ.get('RESET_PATH')
-        or '/reset-password'
+        or '/reset-password.html'
     )
 
     if not path.startswith('/'):
@@ -1485,13 +3441,34 @@ def reset_link(token):
     return f"{base}{path}?token={token}"
 
 
+# Every transport tried for the last reset mail, in order. The route writes
+# this to the log when nothing took the message: the person asking is told
+# only that it did not go, never why and never whether the address exists.
+MAIL_LAST_ATTEMPTS = []
+
+
+def note_mail_attempt(text):
+
+    MAIL_LAST_ATTEMPTS.append(str(text or '')[:200])
+
+
+def mail_failure_reason():
+
+    return '; '.join(MAIL_LAST_ATTEMPTS) or 'no transport tried'
+
+
 def send_reset_mail(to_address, username, token):
     """
     One plain message with the link. True when the server took it.
     """
     settings = mail_settings()
 
+    del MAIL_LAST_ATTEMPTS[:]
+
     if not mail_configured():
+
+        note_mail_attempt('no mail transport configured')
+
         return False
 
     body = (
@@ -1513,6 +3490,8 @@ def send_reset_mail(to_address, username, token):
         "\r\n"
         + body
     )
+
+    sent = False
 
     if brevo_api_key():
 
@@ -1539,49 +3518,137 @@ def send_reset_mail(to_address, username, token):
                 timeout=20
             )
 
-            return answer.status_code in (200, 201, 202)
+            sent = answer.status_code in (200, 201, 202)
 
-        except Exception:
-            app.logger.exception('reset mail failed')
-            return False
+            if sent:
 
-    try:
-        server = smtplib.SMTP(
-            settings['host'],
-            settings['port'],
-            timeout=15
-        )
+                note_mail_attempt('brevo accepted the message')
 
-        server.ehlo()
+            else:
+
+                note_mail_attempt(
+                    'brevo HTTP '
+                    + str(answer.status_code)
+                    + ' ' + str(answer.text or '')[:120]
+                )
+
+        except Exception as error:
+
+            note_mail_attempt('brevo error: ' + str(error))
+
+            app.logger.exception('brevo reset mail failed')
+
+    if not sent and settings['host']:
 
         try:
-            server.starttls()
-            server.ehlo()
-
-        except smtplib.SMTPException:
-            # A server that speaks TLS from the first byte.
-            pass
-
-        if settings['user']:
-            server.login(
-                settings['user'],
-                settings['password']
+            server = smtplib.SMTP(
+                settings['host'],
+                settings['port'],
+                timeout=15
             )
 
-        server.sendmail(
-            settings['sender'],
-            [to_address],
-            message.encode('utf-8')
+            server.ehlo()
+
+            try:
+                server.starttls()
+                server.ehlo()
+
+            except smtplib.SMTPException:
+                # A server that speaks TLS from the first byte.
+                pass
+
+            if settings['user']:
+                server.login(
+                    settings['user'],
+                    settings['password']
+                )
+
+            server.sendmail(
+                settings['sender'],
+                [to_address],
+                message.encode('utf-8')
+            )
+
+            server.quit()
+
+            sent = True
+
+            note_mail_attempt('smtp accepted the message')
+
+        except Exception as error:
+
+            note_mail_attempt('smtp error: ' + str(error))
+
+            app.logger.exception('smtp reset mail failed')
+
+    # Last resort: the same account the browser uses. It only works when the
+    # EmailJS account allows server-side calls.
+    if not sent and emailjs_ready():
+        sent = send_reset_via_emailjs(
+            to_address,
+            username,
+            token,
+            body
         )
 
-        server.quit()
+    return sent
 
-        return True
 
-    except Exception:
-        app.logger.exception('reset mail failed')
-        return False
+def send_reset_via_emailjs(to_address, username, token, body):
+    """
+    Hand the reset to EmailJS. True only when it took the message.
+    """
+    emailjs = emailjs_settings()
 
+    payload = {
+        "service_id": emailjs['service'],
+        "template_id": emailjs['template'],
+        "user_id": emailjs['public_key'],
+        "template_params": {
+            "to_email": to_address,
+            "to_name": str(username or ''),
+            "username": str(username or ''),
+            "reset_link": reset_link(token),
+            "message": body,
+            "subject": "Reset your Smart Traveller password"
+        }
+    }
+
+    if emailjs['private_key']:
+        payload['accessToken'] = emailjs['private_key']
+
+    try:
+        answer = requests.post(
+            'https://api.emailjs.com/api/v1.0/email/send',
+            json=payload,
+            timeout=20
+        )
+
+        if answer.status_code in (200, 201, 202):
+
+            note_mail_attempt('emailjs accepted the message')
+
+            return True
+
+        note_mail_attempt(
+            'emailjs HTTP '
+            + str(answer.status_code)
+            + ' ' + str(answer.text or '')[:120]
+        )
+
+        app.logger.warning(
+            'emailjs reset mail refused: %s %s',
+            answer.status_code,
+            (answer.text or '')[:200]
+        )
+
+    except Exception as error:
+
+        note_mail_attempt('emailjs error: ' + str(error))
+
+        app.logger.exception('emailjs reset mail failed')
+
+    return False
 
 def hash_reset_token(token):
     """
@@ -1707,11 +3774,30 @@ def forgot_password():
 
         token = create_reset_token(user)
 
-        send_reset_mail(
+        sent = send_reset_mail(
             user['email'],
             user.get('username'),
             token
         )
+
+        # A transport that refused the message is not a success. The reason
+        # goes to the log; the person is told only that nothing was sent.
+        if not sent:
+
+            app.logger.error(
+                'reset mail to %s was not accepted: %s',
+                user['email'],
+                mail_failure_reason()
+            )
+
+            return jsonify({
+                "status": "error",
+                "message": (
+                    "We could not send the reset mail right now. "
+                    "Try again in a few minutes."
+                ),
+                "code": "mail_failed"
+            }), 502
 
     return jsonify(answer), 200
 
@@ -2002,6 +4088,37 @@ def verification_reason_or_error(data):
     return reason, None
 
 
+AUDIT_COLLECTION = 'admin_audit'
+
+
+def audit(actor, action, target=None, detail=None):
+    """
+    One append-only row per sensitive admin action.
+
+    It answers "who did what, to whom, and when" without depending on the
+    caller remembering to log it: every admin route that changes something
+    calls this with the row it just wrote.
+    """
+    actor = actor or {}
+    target = target or {}
+
+    try:
+        mongo.db[AUDIT_COLLECTION].insert_one({
+            "action": action,
+            "actor_id": str(actor.get('_id') or ''),
+            "actor_username": actor.get('username'),
+            "target_id": str(target.get('_id') or '') or None,
+            "target_username": target.get('username'),
+            "detail": detail or {},
+            "at": utc_now(),
+            "ip": client_ip()
+        })
+    except Exception as e:
+        # A failed log line must never take the action down with it, but it
+        # must be visible in the server log.
+        print('[audit] could not write', action, e)
+
+
 def set_verified(admin, target, verified, reason):
     """Write the flag, the record on the account, and the log row."""
     now = utc_now()
@@ -2042,6 +4159,13 @@ def set_verified(admin, target, verified, reason):
         "at": now,
         "ip": client_ip()
     })
+
+    audit(
+        admin,
+        "user.verify" if verified else "user.unverify",
+        target,
+        {"reason": reason}
+    )
 
     return record
 
@@ -2164,7 +4288,7 @@ def admin_verification_history(user_id):
     rows = list(
         mongo.db[VERIFICATION_COLLECTION]
         .find({"target_id": str(target['_id'])})
-        .sort([("at", -1)])
+        .sort([("at", -1), ("_id", -1)])
     )
 
     return jsonify({
@@ -2185,12 +4309,316 @@ def admin_verification_history(user_id):
 
 
 # ============================================================
+# 8e. VERIFICATION BY USERNAME
+# ============================================================
+#
+# Section 8d addresses an account by its database id, which a page never has:
+# a profile page or a forum post carries a username. These routes are the same
+# grant and the same append-only log, addressed the way the page can address
+# them, and they keep the locks that make the badge mean something:
+#
+#   1. The grant route refuses the admin's own account.
+#   2. The profile route does not accept the flag at all, so nobody can write
+#      it about themselves.
+#   3. set_verified is the only writer of the flag and of the log.
+#
+# Unlike 8d, a non-admin gets 403 here rather than a 404 mask, because the
+# admin page has to tell "you may not" apart from "no such member" to say
+# anything useful to the person looking at it.
+
+ADMIN_REQUIRED_BODY = {
+    "status": "error",
+    "message": "Admins only.",
+    "code": "admin_required"
+}
+
+
+def support_staff_or_forbidden():
+    """(user, None) for an admin or the support desk, else (None, response).
+
+    The desk answers the support threads. It is not an admin: banning people,
+    granting badges and reading the whole moderation queue stay with admins.
+    """
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401)
+
+    if is_admin(user) or user.get('role') == 'service':
+
+        return user, None
+
+    return None, (jsonify({
+        "status": "error",
+        "message": "Support staff only.",
+        "code": "support_required"
+    }), 403)
+
+
+def admin_or_forbidden():
+    """(user, None) for an admin, else (None, response)."""
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401)
+
+    if not is_admin(user):
+
+        return None, (jsonify(ADMIN_REQUIRED_BODY), 403)
+
+    return user, None
+
+
+def moderator_or_forbidden():
+    """(user, None) for an admin or a moderator, else (None, response).
+
+    Reviewing content is the moderator's job, so the reading and removing
+    routes take either role; changing who holds a role stays admin-only.
+    """
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401)
+
+    if is_admin(user) or (user.get('role') or '') == 'moderator':
+
+        return user, None
+
+    return None, (jsonify({
+        "status": "error",
+        "message": "Only staff can do that.",
+        "code": "staff_required"
+    }), 403)
+
+
+def member_by_username_or_error(username):
+    """(user, None) or (None, response) for a username in the URL."""
+    name = (username or '').strip()
+
+    if not name:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That member does not exist."
+        }), 404)
+
+    # Usernames are unique regardless of case, and a page may have the name
+    # the person typed rather than the one they registered.
+    target = mongo.db.users.find_one({
+        "username": {
+            "$regex": "^%s$" % re.escape(name),
+            "$options": "i"
+        }
+    })
+
+    if not target:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That member does not exist."
+        }), 404)
+
+    return target, None
+
+
+def verification_log_entries(target, limit=50):
+    """The log for one account, newest first, read as written."""
+    rows = list(
+        mongo.db[VERIFICATION_COLLECTION]
+        .find({"target_id": str(target['_id'])})
+        # Same-millisecond decisions are the precision the database keeps,
+        # so the id breaks the tie and the log keeps the order it was written
+        # in rather than an arbitrary one.
+        .sort([("at", -1), ("_id", -1)])
+        .limit(limit)
+    )
+
+    return [
+        {
+            "log_id": str(row['_id']),
+            "action": row.get('action'),
+            "verified": bool(row.get('verified')),
+            "reason": row.get('reason'),
+            "actor": row.get('actor_username'),
+            "at": iso_utc(row.get('at')) if row.get('at') else None
+        }
+        for row in rows
+    ]
+
+
+def verification_state(target):
+    record = target.get('verification') or {}
+
+    return {
+        "status": "success",
+        "user_id": str(target['_id']),
+        "username": target.get('username'),
+        "verified": bool(target.get('verified')),
+        # The record is shown whenever there is one, revoked included: the
+        # admin page needs to say who took the badge and why, and the badge
+        # being off is exactly the moment that matters.
+        "verification": verification_out(record) if record else None,
+        "history": verification_log_entries(target)
+    }
+
+
+@app.route(
+    '/api/admin/verification/<username>/grant',
+    methods=['POST']
+)
+def admin_grant_by_username(username):
+    """Grant the badge to one account, with a reason on the record."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    target, error = member_by_username_or_error(username)
+
+    if error:
+        return error
+
+    # Lock 1: an admin cannot grant the badge to themselves. The flag is only
+    # worth something if another person vouches for it.
+    if str(target['_id']) == str(admin['_id']):
+
+        return jsonify({
+            "status": "error",
+            "message": "You cannot verify your own account."
+        }), 409
+
+    if target.get('verified'):
+
+        return jsonify({
+            "status": "error",
+            "message": "That account is already verified."
+        }), 409
+
+    reason, error = verification_reason_or_error(
+        request.get_json(silent=True)
+    )
+
+    if error:
+        return error
+
+    set_verified(admin, target, True, reason)
+
+    target = mongo.db.users.find_one({"_id": target['_id']})
+
+    return jsonify(verification_state(target)), 200
+
+
+@app.route(
+    '/api/admin/verification/<username>/revoke',
+    methods=['POST']
+)
+def admin_revoke_by_username(username):
+    """Take the badge back, with a reason, and keep both on the record."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    target, error = member_by_username_or_error(username)
+
+    if error:
+        return error
+
+    if not target.get('verified'):
+
+        return jsonify({
+            "status": "error",
+            "message": "That account is not verified."
+        }), 409
+
+    reason, error = verification_reason_or_error(
+        request.get_json(silent=True)
+    )
+
+    if error:
+        return error
+
+    set_verified(admin, target, False, reason)
+
+    target = mongo.db.users.find_one({"_id": target['_id']})
+
+    return jsonify(verification_state(target)), 200
+
+
+@app.route(
+    '/api/admin/verification/<username>',
+    methods=['GET']
+)
+def admin_verification_state(username):
+    """The badge as it stands now, with the whole log behind it."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    target, error = member_by_username_or_error(username)
+
+    if error:
+        return error
+
+    return jsonify(verification_state(target)), 200
+
+
+@app.route(
+    '/api/admin/verification/<username>/log',
+    methods=['GET']
+)
+def admin_verification_log(username):
+    """Every grant and revocation for one account, newest first."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    target, error = member_by_username_or_error(username)
+
+    if error:
+        return error
+
+    entries = verification_log_entries(target)
+
+    return jsonify({
+        "status": "success",
+        "user_id": str(target['_id']),
+        "username": target.get('username'),
+        "verified": bool(target.get('verified')),
+        "count": len(entries),
+        "entries": entries
+    }), 200
+
+
+# ============================================================
 # 9. UPDATE PROFILE
 # ============================================================
 
 # The owner's own words on their profile. Short on purpose: a profile is a
 # card, not an essay, and every one of these is rendered next to a name.
 MAX_BIO = 400
+MAX_DISPLAY_NAME = 40
+
+# The page puts this straight into an <img src>.
+MAX_PROFILE_PIC_URL = 500
+MAX_LIST_LABEL = 40
 MAX_COUNTRY = 80
 MAX_HISTORY_ENTRIES = 20
 MAX_HISTORY_PLACE = 80
@@ -2264,10 +4692,16 @@ def profile_payload(user):
     return {
         "user_id": str(user['_id']),
         "username": user.get('username'),
+        "display_name": user.get('display_name') or user.get('username'),
         "profile_pic": user.get('profile_pic'),
         "bio": user.get('bio') or '',
         "country": user.get('country') or '',
         "egypt_history": list(user.get('egypt_history') or []),
+        "cover_image": user.get('cover_image') or '',
+        "interests": list(user.get('interests') or []),
+        "favorite_destinations": list(user.get('favorite_destinations') or []),
+        "visited_places": list(user.get('visited_places') or []),
+        "privacy": (user.get('privacy') or 'public'),
         "verified": bool(user.get('verified')),
         "verification": {
             "granted_by": verification.get('granted_by_username'),
@@ -2326,6 +4760,54 @@ def member_profile(username):
         "status": "success",
         "profile": profile_payload(target)
     }), 200
+
+
+def clean_text_list(value, limit, field):
+    """
+    A short list of short labels, or a problem to report back.
+
+    Each entry is trimmed, length-capped and de-duplicated case-insensitively,
+    so the profile shows what the owner typed and nothing else.
+    """
+    if value is None:
+        return [], None
+
+    if not isinstance(value, list):
+        return None, "The %s must be a list of short labels." % field
+
+    cleaned = []
+    seen = set()
+
+    for entry in value:
+
+        if not isinstance(entry, str):
+            return None, "The %s must be a list of short labels." % field
+
+        label = entry.strip()
+
+        if not label:
+            continue
+
+        if len(label) > MAX_LIST_LABEL:
+            return None, (
+                "Each entry in the %s must be %d characters or fewer."
+                % (field, MAX_LIST_LABEL)
+            )
+
+        key = label.lower()
+
+        if key in seen:
+            continue
+
+        seen.add(key)
+        cleaned.append(label)
+
+        if len(cleaned) > limit:
+            return None, (
+                "The %s can hold at most %d entries." % (field, limit)
+            )
+
+    return cleaned, None
 
 
 @app.route(
@@ -2392,6 +4874,30 @@ def update_profile():
                 new_username
             )
 
+        if 'display_name' in data:
+
+            shown = data.get('display_name')
+
+            if shown is not None and not isinstance(shown, str):
+                return jsonify({
+                    "status": "error",
+                    "message": "The display name must be text.",
+                    "field": "display_name"
+                }), 400
+
+            shown = (shown or '').strip()
+
+            if len(shown) > MAX_DISPLAY_NAME:
+                return jsonify({
+                    "status": "error",
+                    "message": "The display name must be %d characters or fewer."
+                               % MAX_DISPLAY_NAME,
+                    "field": "display_name"
+                }), 400
+
+            # An empty name falls back to the username everywhere it is read.
+            update_fields['display_name'] = shown or None
+
         if data.get('email'):
 
             new_email = str(
@@ -2425,9 +4931,33 @@ def update_profile():
             )
 
         if data.get('profile_pic'):
-            update_fields['profile_pic'] = (
-                data['profile_pic']
-            )
+
+            picture = data['profile_pic']
+
+            # The page puts this straight into an <img src>, so it is a
+            # picture address and nothing else: text, short, and either a
+            # path on this site or an http(s) URL.
+            if (
+                not isinstance(picture, str)
+                or len(picture) > MAX_PROFILE_PIC_URL
+                or not (
+                    picture.startswith('http://')
+                    or picture.startswith('https://')
+                    or (
+                        ':' not in picture
+                        and ' ' not in picture
+                        and not picture.startswith('//')
+                    )
+                )
+            ):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "The picture must be a link or a path on this site.",
+                    "field": "profile_pic"
+                }), 400
+
+            update_fields['profile_pic'] = picture
 
         # The owner's own words. Only the owner can write them: user_id above
         # is actor_id(), so an id in the body is ignored.
@@ -2482,6 +5012,76 @@ def update_profile():
                 }), 400
 
             update_fields['egypt_history'] = entries
+
+        if 'cover_image' in data:
+
+            cover = data.get('cover_image')
+
+            if cover is not None and not isinstance(cover, str):
+                return jsonify({
+                    "status": "error",
+                    "message": "The cover must be a picture address.",
+                    "field": "cover_image"
+                }), 400
+
+            cover = (cover or '').strip()
+
+            if (
+                len(cover) > MAX_PROFILE_PIC_URL
+                or (
+                    cover
+                    and not (
+                        cover.startswith('http://')
+                        or cover.startswith('https://')
+                        or cover.startswith('/')
+                    )
+                )
+            ):
+                return jsonify({
+                    "status": "error",
+                    "message": "The cover must be a picture address.",
+                    "field": "cover_image"
+                }), 400
+
+            update_fields['cover_image'] = cover
+
+        for field, limit in (
+            ('interests', 12),
+            ('favorite_destinations', 12),
+            ('visited_places', 40)
+        ):
+
+            if field in data:
+
+                cleaned, problem = clean_text_list(
+                    data.get(field),
+                    limit,
+                    field.replace('_', ' ')
+                )
+
+                if problem:
+                    return jsonify({
+                        "status": "error",
+                        "message": problem,
+                        "field": field
+                    }), 400
+
+                update_fields[field] = cleaned
+
+        if 'privacy' in data:
+
+            privacy = str(
+                data.get('privacy') or 'public'
+            ).strip().lower()
+
+            if privacy not in ('public', 'private'):
+                return jsonify({
+                    "status": "error",
+                    "message": "Privacy is either public or private.",
+                    "field": "privacy"
+                }), 400
+
+            update_fields['privacy'] = privacy
 
         if update_fields:
 
@@ -2585,6 +5185,20 @@ def get_room_history():
                     }
                 ]
 
+        # Nobody you blocked, and nobody who blocked you, is in your view of
+        # the room. One rule for the whole page: the block row decides.
+        hidden = blocked_usernames(
+            getattr(
+                g,
+                'current_user',
+                None
+            )
+        )
+        if hidden:
+            query["username"] = {
+                "$nin": hidden
+            }
+
         # ----------------------------------------------------
         # INCREMENTAL MESSAGES
         # ----------------------------------------------------
@@ -2614,6 +5228,14 @@ def get_room_history():
                     "$lt": before
                 }
             })
+
+        # What has reached the end of its life is not history any more.
+        query.setdefault(
+            "$and",
+            []
+        ).append(
+            live_message_filter()
+        )
 
         # ----------------------------------------------------
         # NEW DATA SORTING
@@ -2787,6 +5409,18 @@ def send_community_msg():
             "created_at": now
         }
 
+        members = room_member_names(room)
+
+        mentions = []
+
+        room_row = mongo.db.custom_rooms.find_one({"room_id": room})
+
+        vanish = int((room_row or {}).get('disappear_seconds') or 0)
+
+        if vanish > 0:
+
+            new_msg['expires_at'] = now + timedelta(seconds=vanish)
+
         result = (
             mongo.db.community_messages
             .insert_one(
@@ -2797,6 +5431,65 @@ def send_community_msg():
         new_msg['_id'] = (
             result.inserted_id
         )
+
+        # A name written with @ inside a room is a call-out: only people
+        # in the room count, and the sender never notifies themselves.
+        for name in MENTION_PATTERN.findall(
+            str(new_msg.get('message') or '')
+        ):
+
+            if name == username or name in mentions:
+                continue
+
+            if name not in members:
+                continue
+
+            mentions.append(name)
+
+            if not chat_flag(name, room, 'muted'):
+
+                notify(
+                    name,
+                    'mention',
+                    username,
+                    room=room,
+                    message_id=str(result.inserted_id),
+                    preview=str(new_msg.get('message') or '')[:120]
+                )
+
+        if mentions:
+
+            mongo.db.community_messages.update_one(
+                {"_id": result.inserted_id},
+                {"$set": {"mentions": mentions}}
+            )
+
+            new_msg['mentions'] = mentions
+
+        # A direct message is also a notification. The other person hears
+        # about it once in the centre, so a chat they never opened still
+        # reaches them. A group speaks through mention and group rows, and
+        # the public room is too busy to notify every message in it.
+        if room != GLOBAL_ROOM and not (room_row or {}).get('is_group'):
+
+            for name in members:
+
+                if name == username or name in mentions:
+
+                    continue
+
+                if chat_flag(name, room, 'muted'):
+
+                    continue
+
+                notify(
+                    name,
+                    'message',
+                    username,
+                    room=room,
+                    message_id=str(result.inserted_id),
+                    preview=str(new_msg.get('message') or '')[:120]
+                )
 
         return jsonify({
             "status": "success",
@@ -3477,6 +6170,248 @@ def purge_account(user):
     removed['chat_history'] = mongo.db.chat_history.delete_many(
         {"user_id": user_id}
     ).deleted_count
+    removed['plans'] = mongo.db.community_plans.delete_many(
+        {"owner": username}
+    ).deleted_count
+
+    removed['friends'] = mongo.db[FRIENDS_COLLECTION].delete_many(
+        {"$or": [{"a": username}, {"b": username}]}
+    ).deleted_count
+
+    removed['quiz_answers'] = mongo.db[QUIZ_ANSWERS_COLLECTION].delete_many(
+        {"username": username}
+    ).deleted_count
+
+    # The forum: the posts go, and the replies under them go with them. A
+    # reply left on someone else's post is removed and that post's counter is
+    # corrected, so no post ends up claiming replies that are not there.
+    own_posts = list(mongo.db.community_posts.find(
+        {"username": username}, {"_id": 1, "media": 1}
+    ))
+
+    media_files = 0
+
+    for post in own_posts:
+        for item in (post.get('media') or []):
+            media_files += delete_community_file((item or {}).get('url'))
+
+    replies_under_own_posts = 0
+
+    for post in own_posts:
+
+        replies_under_own_posts += (
+            mongo.db.community_post_comments.delete_many(
+                {"post_id": str(post['_id'])}
+            ).deleted_count
+        )
+
+    removed['posts'] = mongo.db.community_posts.delete_many(
+        {"username": username}
+    ).deleted_count
+    removed['replies_under_own_posts'] = replies_under_own_posts
+    removed['saved_posts'] = mongo.db[SAVED_COLLECTION].delete_many(
+        {"username": username}
+    ).deleted_count
+    # Votes on feed-post polls. The chat-room polls keep their own key
+    # further down, because they live on the message and are counted there;
+    # one key for both would let the second overwrite the first.
+    removed['feed_poll_votes'] = mongo.db[POLL_VOTES_COLLECTION].delete_many(
+        {"username": username}
+    ).deleted_count
+
+    my_replies = list(mongo.db.community_post_comments.find(
+        {"username": username}, {"post_id": 1}
+    ))
+
+    touched = {}
+
+    for reply in my_replies:
+
+        post_id = reply.get('post_id')
+        touched[post_id] = touched.get(post_id, 0) + 1
+
+    removed['replies'] = mongo.db.community_post_comments.delete_many(
+        {"username": username}
+    ).deleted_count
+
+    for post_id, count in touched.items():
+
+        object_id = safe_object_id(post_id)
+
+        if not object_id:
+            continue
+
+        mongo.db.community_posts.update_one(
+            {"_id": object_id},
+            {"$inc": {"comment_count": -count}}
+        )
+
+    removed['post_reactions'] = mongo.db.community_posts.update_many(
+        {},
+        {"$unset": {"reactions." + username: ""}}
+    ).modified_count if username and '.' not in username else 0
+
+    # The pictures on those posts go with them.
+    removed['post_media_files'] = media_files
+
+    # A report is one person's claim about a row. Closing the account takes the
+    # claims it filed, and takes the claims about the rows it took with it: a
+    # report with nothing behind it is not something an admin can act on.
+    gone_targets = [str(post['_id']) for post in own_posts]
+
+    gone_targets += [str(reply['_id']) for reply in my_replies]
+
+    removed['reports'] = mongo.db[REPORTS_COLLECTION].delete_many(
+        {"reporter": username}
+    ).deleted_count
+
+    if gone_targets:
+
+        removed['reports'] += mongo.db[REPORTS_COLLECTION].delete_many(
+            {"target_id": {"$in": gone_targets}}
+        ).deleted_count
+
+    # A highlight is a title over the account's own stories, so it goes with
+    # them; the stories themselves went above.
+    removed['highlights'] = mongo.db[HIGHLIGHTS_COLLECTION].delete_many(
+        {"username": username}
+    ).deleted_count
+
+    # The moderation log records what happened to other people's content, so
+    # the decisions stay: a takedown is still explainable after the account
+    # that was taken down has gone, and deleting the row would let closing an
+    # account erase the reason something vanished. The name does not stay.
+    # Every row the closed account acted in loses the actor and the address and
+    # keeps the action, the target and the time.
+    removed['moderation_log_entries_anonymised'] = mongo.db[
+        MODERATION_LOG_COLLECTION
+    ].update_many(
+        {"actor_username": username},
+        {"$set": {
+            "actor_username": None,
+            "actor_id": None,
+            "ip": None
+        }}
+    ).modified_count
+
+    # The social graph: the account stops following and stops being followed,
+    # and its notifications go. What it did to other people stays with them.
+    removed['follows_made'] = mongo.db[FOLLOW_COLLECTION].delete_many(
+        {"follower": username}
+    ).deleted_count
+    removed['followers_removed'] = mongo.db[FOLLOW_COLLECTION].delete_many(
+        {"following": username}
+    ).deleted_count
+    removed['notifications'] = mongo.db[NOTIFICATION_COLLECTION].delete_many(
+        {"user": username}
+    ).deleted_count
+    # The community AI leaves nothing behind: the bots the account made, the
+    # chats it had with any bot, and its daily counters.
+    bot_ids = [
+        str(row['_id']) for row in mongo.db[COMMUNITY_BOTS_COLLECTION].find(
+            {"owner": username}, {"_id": 1}
+        )
+    ]
+    removed['bots'] = mongo.db[COMMUNITY_BOTS_COLLECTION].delete_many(
+        {"owner": username}
+    ).deleted_count
+    removed['bot_threads'] = mongo.db[COMMUNITY_BOT_THREADS_COLLECTION].delete_many(
+        {"$or": [{"user": username}, {"bot_id": {"$in": bot_ids}}]}
+    ).deleted_count
+    usage_keys = [{"_id": {"$regex": "^user:" + re.escape(str(username)) + ":"}}]
+    usage_keys += [
+        {"_id": {"$regex": "^bot:" + re.escape(bot_id) + ":"}}
+        for bot_id in bot_ids
+    ]
+    removed['ai_usage'] = mongo.db[COMMUNITY_AI_USAGE_COLLECTION].delete_many(
+        {"$or": usage_keys}
+    ).deleted_count
+
+    # A room the account opened stays open for the people still in it, but the
+    # closed name comes out of its member list.
+    removed['room_memberships'] = mongo.db.custom_rooms.update_many(
+        {"members": username},
+        {"$pull": {"members": username}}
+    ).modified_count
+
+    # A support thread that only the closed account ever used goes with it:
+    # nothing was said in it, so there is nothing to keep. A thread that
+    # carries words stays where it is, with the closed name pulled out above.
+    support_room = support_room_id(username) if username else None
+    removed['support_thread'] = 0
+
+    if support_room:
+
+        said = mongo.db.community_messages.count_documents(
+            {"room": support_room}
+        )
+
+        if not said:
+
+            removed['support_thread'] = mongo.db.custom_rooms.delete_many(
+                {"room_id": support_room, "is_support": True}
+            ).deleted_count
+
+    # A poll keeps its totals. The closed account's choices come out of them
+    # and the counts come down with it, so a poll never claims a vote nobody
+    # holds.
+    if username and '.' not in username:
+
+        votes = 0
+
+        for row in mongo.db.community_messages.find(
+            {"poll_votes." + username: {"$exists": True}},
+            {"poll_votes": 1}
+        ):
+
+            chosen = (row.get('poll_votes') or {}).get(username) or []
+
+            if not isinstance(chosen, list):
+                chosen = [chosen]
+
+            for option_id in chosen:
+
+                mongo.db.community_messages.update_one(
+                    {
+                        "_id": row['_id'],
+                        "poll.options.id": option_id
+                    },
+                    {
+                        "$inc": {
+                            "poll.options.$.votes": -1,
+                            "poll.total_votes": -1
+                        }
+                    }
+                )
+
+            mongo.db.community_messages.update_one(
+                {"_id": row['_id']},
+                {"$unset": {"poll_votes." + username: ""}}
+            )
+
+            votes += 1
+
+        removed['poll_votes'] = votes
+
+    # Every file this account ever uploaded, attached or not. An upload that
+    # was never put in a message or a post is still theirs, and its URL is a
+    # capability: while the bytes are there the media route keeps serving them
+    # to anyone holding the link, after the account is gone.
+    # This runs last, so it only picks up what the deletions above left.
+    unattached_files = 0
+
+    # "fs.files" has a dot in it: pymongo wants the brackets. Through an
+    # attribute it would look for a collection called fs and then an attribute
+    # called files, which raises and takes the whole account close down.
+    for leftover in mongo.db['fs.files'].find({"metadata.username": username}):
+
+        try:
+            fs.delete(leftover['_id'])
+            unattached_files += 1
+        except Exception:
+            continue
+
+    removed['unattached_files'] = unattached_files
 
     # Rooms the account opened stay: other people are still in them, and
     # closing a room is a moderation decision, not an account one.
@@ -3532,6 +6467,3020 @@ def delete_my_account():
         )
 
         return response, 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# 16c. FORUM: posts, replies, stories and tips
+# ============================================================
+#
+# A post is one row in community_posts. Replies live in
+# community_post_comments, keyed by the post's id as a string. Stories and
+# tips are not separate tables: they are the same row with a different kind,
+# because the author, the badge, the replies and the reactions are the same.
+#
+# Two rules carry the design:
+#
+# 1. The badge is read from the account every time a post is rendered. It is
+#    never copied onto the post, so revoking verification takes the badge off
+#    every post that person ever wrote, at once.
+# 2. A tip is a claim other people are meant to rely on, so only a verified
+#    account may post one. Stories stay open to everyone.
+
+FORUM_KINDS = ('post', 'story', 'tip')
+
+# The kinds a feed post can carry. A story is deliberately not one of them: it
+# lives in the strip, once per person, and a card that repeats it only pushes
+# what people wrote down the page. A tip stays verified-only (see the create
+# path), the rest are open to anyone signed in.
+FEED_KINDS = (
+    'post',
+    'tip',
+    'experience',
+    'recommendation',
+    'question',
+    'itinerary',
+    'review',
+    'poll'
+)
+
+# Everything the create path accepts: the feed kinds plus the story.
+POST_KINDS = FORUM_KINDS + tuple(k for k in FEED_KINDS if k not in FORUM_KINDS)
+
+MAX_POST_TITLE = 140
+
+MAX_POST_BODY = 5000
+
+MAX_COMMENT_BODY = 2000
+
+MAX_REACTION = 16
+
+FORUM_POST_BUCKETS = {}
+
+FORUM_COMMENT_BUCKETS = {}
+
+
+def forum_author(username):
+    """
+    The author as the forum shows them: the badge read live, not copied.
+
+    Cached for the length of one request, because a page of posts would
+    otherwise ask the database the same question twenty times.
+    """
+
+    cache = getattr(g, 'forum_author_cache', None)
+
+    if cache is None:
+        cache = {}
+        g.forum_author_cache = cache
+
+    if username in cache:
+        return cache[username]
+
+    user = get_user_by_username(username) if username else None
+
+    if not user:
+
+        out = {
+            "username": username,
+            "profile_pic": None,
+            "verified": False,
+            "verification": None,
+            "exists": False
+        }
+
+    else:
+
+        out = {
+            "username": user.get('username'),
+            "profile_pic": user.get('profile_pic'),
+            "verified": bool(user.get('verified')),
+            "verification": verification_out(
+                user.get('verification') or {}
+            ) if user.get('verified') else None,
+            "exists": True
+        }
+
+    cache[username] = out
+
+    return out
+
+
+def forum_time(value):
+    return iso_utc(value) if isinstance(value, datetime) else value
+
+
+def forum_reaction_summary(row, viewer):
+    reactions = row.get('reactions') or {}
+
+    if not isinstance(reactions, dict):
+        reactions = {}
+
+    counts = {}
+
+    for emoji in reactions.values():
+
+        if emoji:
+            counts[emoji] = counts.get(emoji, 0) + 1
+
+    return {
+        "reaction_counts": counts,
+        "my_reaction": reactions.get(viewer) if viewer else None
+    }
+
+
+def saved_post_ids(username, posts):
+    """Which of these posts this viewer has saved, in one query."""
+
+    if not username or not posts:
+
+        return set()
+
+    ids = [str(post['_id']) for post in posts]
+
+    rows = mongo.db[SAVED_COLLECTION].find(
+        {"username": username, "post_id": {"$in": ids}},
+        {"post_id": 1}
+    )
+
+    return set(row['post_id'] for row in rows)
+
+
+def clean_poll(value):
+    """Validate the poll attached to a post. Returns (poll, problem)."""
+
+    if not isinstance(value, dict):
+
+        return None, "A poll needs a question and options."
+
+    question = str(value.get('question') or '').strip()
+
+    if not question:
+
+        return None, "A poll needs a question."
+
+    if len(question) > MAX_POLL_QUESTION:
+
+        return None, "That question is too long."
+
+    options = value.get('options')
+
+    if not isinstance(options, list):
+
+        return None, "A poll needs options."
+
+    texts = []
+
+    for item in options:
+
+        text = str(item or '').strip()
+
+        if text:
+
+            texts.append(text)
+
+    if len(texts) < MIN_POLL_OPTIONS:
+
+        return None, "A poll needs at least two options."
+
+    if len(texts) > MAX_POLL_OPTIONS:
+
+        return None, "A poll can carry %d options at most." % MAX_POLL_OPTIONS
+
+    if any(len(text) > MAX_POLL_OPTION for text in texts):
+
+        return None, "That option is too long."
+
+    closes_at = parse_iso_datetime(value.get('closes_at'))
+
+    # The app keeps naive UTC datetimes everywhere, so an offset on the way in
+    # is converted rather than compared against a naive now.
+    if closes_at is not None and closes_at.tzinfo is not None:
+
+        closes_at = (closes_at - closes_at.utcoffset()).replace(tzinfo=None)
+
+    return {
+        "question": question,
+        "options": [
+            {"key": "o%d" % (index + 1), "text": text}
+            for index, text in enumerate(texts)
+        ],
+        "closes_at": closes_at
+    }, None
+
+
+def poll_is_closed(post):
+    closes_at = post.get('closes_at')
+
+    if not closes_at:
+        return False
+
+    return closes_at <= utc_now()
+
+
+def poll_summary(post, viewer=None):
+    """The poll as the reader sees it: counts from the votes themselves."""
+
+    poll = post.get('poll') or {}
+
+    options = poll.get('options') or []
+
+    counts = {}
+
+    rows = mongo.db[POLL_VOTES_COLLECTION].aggregate([
+        {"$match": {"post_id": str(post['_id'])}},
+        {"$group": {"_id": "$option", "count": {"$sum": 1}}}
+    ])
+
+    for row in rows:
+        counts[row['_id']] = row['count']
+
+    mine = None
+
+    if viewer:
+
+        vote = mongo.db[POLL_VOTES_COLLECTION].find_one(
+            {"post_id": str(post['_id']), "username": viewer}
+        )
+
+        if vote:
+            mine = vote.get('option')
+
+    total = sum(counts.values())
+
+    return {
+        "question": poll.get('question') or '',
+        "options": [
+            {
+                "key": option.get('key'),
+                "text": option.get('text'),
+                "votes": counts.get(option.get('key'), 0),
+                "share": round(
+                    (counts.get(option.get('key'), 0) * 100.0) / total
+                ) if total else 0
+            }
+            for option in options
+        ],
+        "total_votes": total,
+        "my_vote": mine,
+        "closes_at": forum_time(poll.get('closes_at')),
+        "closed": poll_is_closed(post)
+    }
+
+
+def build_post_response(post, viewer=None, saved_ids=None):
+    out = {
+        "post_id": str(post['_id']),
+        "kind": post.get('kind') or 'post',
+        "title": post.get('title') or '',
+        "body": post.get('body') or '',
+        "author": forum_author(post.get('username')),
+        "comment_count": int(post.get('comment_count') or 0),
+        "media": post.get('media') or [],
+        "room": post.get('room'),
+        "created_at": forum_time(post.get('created_at')),
+        "edited_at": forum_time(post.get('edited_at'))
+    }
+
+    out.update(forum_reaction_summary(post, viewer))
+
+    if saved_ids is not None:
+
+        out["saved"] = str(post['_id']) in saved_ids
+
+    if (post.get('kind') or '') == 'poll':
+
+        out["poll"] = poll_summary(post, viewer)
+
+    if (post.get('kind') or '') == 'repost':
+
+        out["original"] = {
+            "post_id": post.get('original_id'),
+            "author": post.get('original_username')
+        }
+
+    out["repost_count"] = int(post.get('repost_count') or 0)
+
+    return out
+
+
+def build_comment_response(comment, viewer=None):
+    out = {
+        "comment_id": str(comment['_id']),
+        "post_id": comment.get('post_id'),
+        "body": comment.get('body') or '',
+        "author": forum_author(comment.get('username')),
+        "created_at": forum_time(comment.get('created_at')),
+        "edited_at": forum_time(comment.get('edited_at')),
+        "parent_id": comment.get('parent_id'),
+        "reply_to": comment.get('reply_to')
+    }
+
+    out.update(forum_reaction_summary(comment, viewer))
+
+    return out
+
+
+def forum_post_or_error(post_id):
+    """(post, None) or (None, response) for a post id in the URL."""
+    object_id = safe_object_id(post_id)
+
+    if not object_id:
+        return None, (jsonify({
+            "status": "error",
+            "message": "Invalid post ID"
+        }), 400)
+
+    post = mongo.db.community_posts.find_one({"_id": object_id})
+
+    if not post:
+        return None, (jsonify({
+            "status": "error",
+            "message": "Post not found"
+        }), 404)
+
+    # A hidden post answers "not found" to everyone who should not see it, so
+    # a takedown looks the same as a deletion from the outside.
+    if hidden_from_viewer(post):
+        return None, (jsonify({
+            "status": "error",
+            "message": "Post not found"
+        }), 404)
+
+    return post, None
+
+
+def visible_post_query():
+    # A hidden post is not in the forum for anyone else. Its author still sees
+    # it, and so does an admin, so a takedown stays reviewable and can be
+    # undone without a second query.
+    # Room posts live in their room, not in the public feed.
+    query = {"room": None}
+
+    viewer = getattr(g, 'current_user', None)
+
+    if not viewer:
+
+        query["hidden"] = {"$ne": True}
+
+        return query
+
+    if is_admin(viewer):
+
+        return query
+
+    query["$or"] = [
+        {"hidden": {"$ne": True}},
+        {"username": viewer.get('username')}
+    ]
+
+    return query
+
+
+def hidden_from_viewer(post):
+    """True when this post has to look missing to whoever is reading."""
+    if not post.get('hidden'):
+
+        return False
+
+    viewer = getattr(g, 'current_user', None)
+
+    if not viewer:
+
+        return True
+
+    if is_admin(viewer):
+
+        return False
+
+    return post.get('username') != viewer.get('username')
+
+
+@app.route(
+    '/api/community/posts',
+    methods=['GET', 'POST', 'OPTIONS']
+)
+def forum_posts():
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    if request.method == 'GET':
+        return forum_list_posts()
+
+    return forum_create_post()
+
+
+def forum_create_post():
+    """Write one post, story or tip."""
+    try:
+
+        if rate_limited(FORUM_POST_BUCKETS, client_ip(), 30, 3600):
+
+            return jsonify({
+                "status": "error",
+                "message": "Too many posts. Try again in a while."
+            }), 429
+
+        data = request.get_json(silent=True) or {}
+
+        kind = (data.get('kind') or 'post')
+
+        if kind not in POST_KINDS:
+
+            return jsonify({
+                "status": "error",
+                "message": "Unknown post kind.",
+                "field": "kind"
+            }), 400
+
+        title = (data.get('title') or '').strip()
+
+        body = (data.get('body') or '').strip()
+
+        # A feed post and a story do not need a title: the page posts what
+        # somebody wrote, not a headline. When there is none, the first line
+        # becomes the title so the card still has something to lead with. A
+        # caller that sends a title (the forum does) is unaffected.
+        if not title and kind in ('post', 'tip'):
+
+            title = body.split('\n')[0].strip()[:MAX_POST_TITLE]
+
+        if not title and kind in ('post', 'tip') and not body:
+
+            return jsonify({
+                "status": "error",
+                "message": "A post needs some text.",
+                "field": "body"
+            }), 400
+
+        # A poll asks its question in the poll itself, so the body is optional
+        # there and the question becomes the title.
+        poll = None
+
+        if kind == 'poll':
+
+            poll, problem = clean_poll(data.get('poll'))
+
+            if problem:
+
+                return jsonify({
+                    "status": "error",
+                    "message": problem,
+                    "field": "poll"
+                }), 400
+
+            if not body:
+                body = poll['question']
+
+            if not title:
+                title = poll['question'][:MAX_POST_TITLE]
+
+        if not body:
+
+            return jsonify({
+                "status": "error",
+                "message": "A post needs some text.",
+                "field": "body"
+            }), 400
+
+        if len(title) > MAX_POST_TITLE:
+
+            return jsonify({
+                "status": "error",
+                "message": "That title is too long.",
+                "field": "title"
+            }), 400
+
+        if len(body) > MAX_POST_BODY:
+
+            return jsonify({
+                "status": "error",
+                "message": "That post is too long.",
+                "field": "body"
+            }), 400
+
+        user = getattr(g, 'current_user', None)
+
+        if not user:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to use the community.",
+                "code": "auth_required"
+            }), 401
+
+        # A post can belong to one of his rooms. Membership is checked from
+        # the room itself, never from anything the body claims.
+        room_id = (data.get('room') or '').strip()
+
+        if room_id:
+
+            room = mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+            if not room:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That group does not exist.",
+                    "field": "room"
+                }), 404
+
+            if not group_member(room, user.get('username')):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Join this group to post in it.",
+                    "field": "room"
+                }), 403
+
+        media, problem = clean_post_media(data.get('media'))
+
+        if problem:
+
+            return jsonify({
+                "status": "error",
+                "message": problem,
+                "field": "media"
+            }), 400
+
+        # A tip is advice other people act on. The flag is read from the
+        # account at the moment of writing, so a revoked account cannot post
+        # one, and nothing on the post itself says otherwise.
+        if kind == 'tip' and not user.get('verified'):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only verified accounts can post tips.",
+                "code": "verified_only"
+            }), 403
+
+        now = utc_now()
+
+        row = {
+            "username": user.get('username'),
+            "user_id": str(user['_id']),
+            "kind": kind,
+            "room": room_id or None,
+            "title": title,
+            "body": body,
+            "created_at": now,
+            "edited_at": None,
+            "hidden": False,
+            "comment_count": 0,
+            "reactions": {},
+            "media": media
+        }
+
+        if poll:
+
+            row["poll"] = {
+                "question": poll["question"],
+                "options": poll["options"]
+            }
+            row["closes_at"] = poll["closes_at"]
+
+        result = mongo.db.community_posts.insert_one(row)
+
+        row['_id'] = result.inserted_id
+
+        flag_if_spam('post', str(result.inserted_id), user.get('username'), body)
+
+        return jsonify({
+            "status": "success",
+            "data": build_post_response(row, user.get('username'))
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+def apply_post_cursor(query, before, after, before_id):
+    """Narrow a post query to the page that comes after a cursor.
+
+    The database keeps a timestamp to the millisecond, so a burst of posts can
+    share one. A plain `created_at <` cursor then stops dead at the tie and
+    everything written in that same millisecond is unreachable for good, so the
+    reader sends the id of the last row it saw and the id breaks the tie.
+    """
+    if after:
+
+        query["created_at"] = {"$gt": after}
+
+        return query
+
+    if not before:
+
+        return query
+
+    tie_id = None
+
+    if before_id:
+
+        try:
+            tie_id = ObjectId(str(before_id))
+        except Exception:
+            tie_id = None
+
+    if tie_id is None:
+
+        query["created_at"] = {"$lt": before}
+
+        return query
+
+    clause = {
+        "$or": [
+            {"created_at": {"$lt": before}},
+            {"created_at": before, "_id": {"$lt": tie_id}}
+        ]
+    }
+
+    # A viewer who is not an admin already carries an $or from
+    # visible_post_query, and one dict cannot hold two of them.
+    if "$or" in query:
+
+        return {"$and": [query, clause]}
+
+    query.update(clause)
+
+    return query
+
+
+def forum_list_posts():
+    """Newest first, one page at a time."""
+    try:
+
+        viewer = actor_username()
+
+        limit = normalize_limit(
+            request.args.get('limit', 20),
+            default=20,
+            maximum=50
+        )
+
+        query = visible_post_query()
+
+        kind = request.args.get('kind')
+
+        if kind:
+
+            if kind not in POST_KINDS:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Unknown post kind.",
+                    "field": "kind"
+                }), 400
+
+            query["kind"] = kind
+
+        author = (request.args.get('author') or '').strip()
+
+        if author:
+            query["username"] = author
+
+        before = parse_iso_datetime(request.args.get('before'))
+
+        after = parse_iso_datetime(request.args.get('after'))
+
+        query = apply_post_cursor(
+            query,
+            before,
+            after,
+            request.args.get('before_id')
+        )
+
+        rows = list(
+            mongo.db.community_posts
+            .find(query)
+            # Two posts can land in the same millisecond, which is the
+            # precision the database stores, so the id breaks the tie and the
+            # order stays stable for the reader.
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(limit)
+        )
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "data": [build_post_response(row, viewer) for row in rows]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/posts/<post_id>',
+    methods=['GET', 'PUT', 'DELETE', 'OPTIONS']
+)
+def forum_post(post_id):
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    if request.method == 'GET':
+        return forum_read_post(post_id)
+
+    if request.method == 'PUT':
+        return forum_edit_post(post_id)
+
+    return forum_delete_post(post_id)
+
+
+def forum_read_post(post_id):
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        return jsonify({
+            "status": "success",
+            "data": build_post_response(post, actor_username())
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+def forum_edit_post(post_id):
+    """The author changes the words of their own post, and nothing else.
+
+    What the post is stays put: its kind, its pictures, its poll's options and
+    the votes already cast on them. Those are what other people acted on, and
+    an edit that could rewrite them would rewrite somebody else's answer.
+    """
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        user = getattr(g, 'current_user', None)
+
+        mine = bool(user) and post.get('username') == user.get('username')
+
+        if not mine and not is_admin(user):
+
+            return jsonify({
+                "status": "error",
+                "message": "You can only edit your own posts"
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        changes = {}
+
+        if 'body' in data:
+
+            body = (data.get('body') or '').strip()
+
+            if len(body) > MAX_POST_BODY:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That post is too long.",
+                    "field": "body"
+                }), 400
+
+            # A post with no words is still a post when it carries pictures or
+            # a poll. One with neither would be an empty card, so it is refused.
+            if not body and not (post.get('media') or post.get('poll')):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "A post needs words, a picture or a poll.",
+                    "field": "body"
+                }), 400
+
+            changes['body'] = body
+
+            # A post with no title of its own leads with the first line of its
+            # words. Editing those words has to move the title with them, or the
+            # card shows the old opening above the new text. A title somebody
+            # wrote is theirs and stays as it is.
+            mirrored = (
+                (post.get('body') or '')
+                .split('\n')[0]
+                .strip()[:MAX_POST_TITLE]
+            )
+
+            if (post.get('title') or '') == mirrored:
+
+                changes['title'] = (
+                    body
+                    .split('\n')[0]
+                    .strip()[:MAX_POST_TITLE]
+                )
+
+            # The question of a poll is the post's words. Editing one without
+            # the other would leave the card and the question disagreeing.
+            if (post.get('poll') or {}).get('question'):
+
+                poll = dict(post.get('poll') or {})
+
+                if body:
+                    poll['question'] = body
+
+                changes['poll'] = poll
+
+        if 'title' in data:
+
+            title = (data.get('title') or '').strip()
+
+            if len(title) > MAX_POST_TITLE:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That title is too long.",
+                    "field": "title"
+                }), 400
+
+            changes['title'] = title
+
+        if not changes:
+
+            return jsonify({
+                "status": "error",
+                "message": "Nothing to change."
+            }), 400
+
+        changes['edited_at'] = utc_now()
+
+        mongo.db.community_posts.update_one(
+            {"_id": post['_id']},
+            {"$set": changes}
+        )
+
+        updated = mongo.db.community_posts.find_one({"_id": post['_id']})
+
+        return jsonify({
+            "status": "success",
+            "data": build_post_response(updated, user.get('username'))
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+def forum_delete_post(post_id):
+    """The author removes their own post, replies and all."""
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        user = getattr(g, 'current_user', None)
+
+        mine = bool(user) and post.get('username') == user.get('username')
+
+        # An admin can take a post down; the author can take their own down.
+        if not mine and not is_admin(user):
+
+            return jsonify({
+                "status": "error",
+                "message": "You can only delete your own posts"
+            }), 403
+
+        comments = mongo.db.community_post_comments.delete_many(
+            {"post_id": str(post['_id'])}
+        ).deleted_count
+
+        files = 0
+
+        for item in (post.get('media') or []):
+            files += delete_community_file((item or {}).get('url'))
+
+        mongo.db[SAVED_COLLECTION].delete_many({"post_id": str(post['_id'])})
+
+        # A report about this post has nothing left to point at.
+        mongo.db[REPORTS_COLLECTION].delete_many(
+            {"target_id": str(post['_id'])}
+        )
+
+        mongo.db[POLL_VOTES_COLLECTION].delete_many(
+            {"post_id": str(post['_id'])}
+        )
+
+        mongo.db.community_posts.delete_one({"_id": post['_id']})
+
+        return jsonify({
+            "status": "success",
+            "data": {
+                "post_id": str(post['_id']),
+                "deleted": True,
+                "comments_removed": comments,
+                "media_removed": files
+            }
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/posts/<post_id>/save',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
+def forum_save_post(post_id):
+    """Keep a post for later, or let it go. Private to the caller."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to use the community.",
+                "code": "auth_required"
+            }), 401
+
+        if request.method == 'POST':
+
+            # Saving twice is the same as saving once: the unique index makes
+            # that true even if two requests land together.
+            mongo.db[SAVED_COLLECTION].update_one(
+                {"username": me, "post_id": str(post['_id'])},
+                {"$setOnInsert": {"created_at": utc_now()}},
+                upsert=True
+            )
+
+            return jsonify({
+                "status": "success",
+                "saved": True,
+                "post_id": str(post['_id'])
+            }), 200
+
+        mongo.db[SAVED_COLLECTION].delete_one(
+            {"username": me, "post_id": str(post['_id'])}
+        )
+
+        return jsonify({
+            "status": "success",
+            "saved": False,
+            "post_id": str(post['_id'])
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/polls/<post_id>',
+    methods=['GET', 'OPTIONS']
+)
+def poll_read(post_id):
+    """One poll, with its counts and what the caller voted."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        if (post.get('kind') or '') != 'poll':
+
+            return jsonify({
+                "status": "error",
+                "message": "That post is not a poll.",
+                "code": "not_a_poll"
+            }), 400
+
+        return jsonify({
+            "status": "success",
+            "data": poll_summary(post, actor_username())
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/polls/<post_id>/vote',
+    methods=['POST', 'OPTIONS']
+)
+def poll_vote(post_id):
+    """Vote, or change your vote.
+
+    The answer is the same whether the vote was new or a change, so a second
+    request from a slow network is not an error to show anyone. One row per
+    person per poll, guaranteed by the unique index, and the counts are read
+    from those rows rather than kept in a counter that can drift.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        if (post.get('kind') or '') != 'poll':
+
+            return jsonify({
+                "status": "error",
+                "message": "That post is not a poll.",
+                "code": "not_a_poll"
+            }), 400
+
+        if poll_is_closed(post):
+
+            return jsonify({
+                "status": "error",
+                "message": "This poll has closed.",
+                "code": "poll_closed"
+            }), 409
+
+        data = request.get_json(silent=True) or {}
+
+        choice = str(data.get('option') or data.get('key') or '').strip()
+
+        keys = [
+            option.get('key')
+            for option in (post.get('poll') or {}).get('options') or []
+        ]
+
+        if choice not in keys:
+
+            return jsonify({
+                "status": "error",
+                "message": "That is not one of the options.",
+                "field": "option"
+            }), 400
+
+        me = actor_username()
+
+        mongo.db[POLL_VOTES_COLLECTION].update_one(
+            {"post_id": str(post['_id']), "username": me},
+            {
+                "$set": {"option": choice},
+                "$setOnInsert": {"created_at": utc_now()}
+            },
+            upsert=True
+        )
+
+        fresh = mongo.db.community_posts.find_one({"_id": post['_id']})
+
+        return jsonify({
+            "status": "success",
+            "data": poll_summary(fresh, me)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/posts/<post_id>/comments',
+    methods=['GET', 'POST', 'OPTIONS']
+)
+def forum_comments(post_id):
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    if request.method == 'GET':
+        return forum_list_comments(post_id)
+
+    return forum_create_comment(post_id)
+
+
+@app.route(
+    '/api/community/posts/<post_id>/repost',
+    methods=['POST', 'OPTIONS']
+)
+def repost_post(post_id):
+    """Share someone else's post into your own timeline, once."""
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return make_response('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+
+            return error
+
+        if hidden_from_viewer(post):
+
+            return jsonify({
+                "status": "error",
+                "message": "That post is not here any more."
+            }), 404
+
+        if post.get('room'):
+
+            return jsonify({
+                "status": "error",
+                "message": "Posts from a private group stay in their group."
+            }), 403
+
+        if (post.get('kind') or '') == 'repost':
+
+            return jsonify({
+                "status": "error",
+                "message": "Repost the original post instead."
+            }), 400
+
+        original_id = str(post['_id'])
+
+        repost_key = '%s:%s' % (me, original_id)
+
+        if mongo.db.community_posts.find_one({"repost_key": repost_key}):
+
+            return jsonify({
+                "status": "error",
+                "message": "You already reposted this."
+            }), 409
+
+        now = utc_now()
+
+        row = {
+            "username": me,
+            "kind": "repost",
+            "repost_key": repost_key,
+            "original_id": original_id,
+            "original_username": post.get('username'),
+            "room": None,
+            "title": post.get('title') or '',
+            "body": post.get('body') or '',
+            "media": post.get('media') or [],
+            "created_at": now,
+            "edited_at": None,
+            "hidden": False,
+            "comment_count": 0,
+            "reactions": {}
+        }
+
+        try:
+
+            result = mongo.db.community_posts.insert_one(row)
+
+        except Exception as insert_error:
+
+            # The unique index is the real guard: two taps at once still end
+            # with one repost. Its reason is inspected here, never returned.
+            reason = repr(insert_error).lower()
+
+            if (
+                insert_error.__class__.__name__ == 'DuplicateKeyError'
+                or 'duplicate key' in reason
+            ):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "You already reposted this."
+                }), 409
+
+            raise
+
+        row['_id'] = result.inserted_id
+
+        mongo.db.community_posts.update_one(
+            {"_id": post['_id']},
+            {"$inc": {"repost_count": 1}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "data": build_post_response(row, me)
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+def forum_create_comment(post_id):
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        if rate_limited(FORUM_COMMENT_BUCKETS, client_ip(), 60, 3600):
+
+            return jsonify({
+                "status": "error",
+                "message": "Too many replies. Try again in a while."
+            }), 429
+
+        data = request.get_json(silent=True) or {}
+
+        body = (data.get('body') or '').strip()
+
+        if not body:
+
+            return jsonify({
+                "status": "error",
+                "message": "A reply needs some text.",
+                "field": "body"
+            }), 400
+
+        if len(body) > MAX_COMMENT_BODY:
+
+            return jsonify({
+                "status": "error",
+                "message": "That reply is too long.",
+                "field": "body"
+            }), 400
+
+        # Two levels: a post, its replies, and answers to those replies. An
+        # answer to an answer is stored under the same top-level reply and
+        # carries the name it was aimed at, so the thread never grows a third
+        # level and nobody loses track of who they were talking to.
+        parent_id = None
+        reply_to = None
+        raw_parent = (data.get('parent_id') or '').strip()
+
+        if raw_parent:
+
+            parent_object = safe_object_id(raw_parent)
+
+            if not parent_object:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Invalid reply ID",
+                    "field": "parent_id"
+                }), 400
+
+            parent = mongo.db.community_post_comments.find_one({
+                "_id": parent_object,
+                "post_id": str(post['_id'])
+            })
+
+            if not parent:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That reply is not on this post.",
+                    "field": "parent_id"
+                }), 404
+
+            reply_to = parent.get('username')
+
+            if parent.get('parent_id'):
+                parent_id = parent['parent_id']
+            else:
+                parent_id = str(parent['_id'])
+
+        user = getattr(g, 'current_user', None)
+
+        now = utc_now()
+
+        row = {
+            "post_id": str(post['_id']),
+            "username": user.get('username'),
+            "user_id": str(user['_id']),
+            "body": body,
+            "created_at": now,
+            "edited_at": None,
+            "hidden": False,
+            "reactions": {},
+            "parent_id": parent_id,
+            "reply_to": reply_to
+        }
+
+        result = mongo.db.community_post_comments.insert_one(row)
+
+        row['_id'] = result.inserted_id
+
+        mongo.db.community_posts.update_one(
+            {"_id": post['_id']},
+            {"$inc": {"comment_count": 1}}
+        )
+
+        flag_if_spam('comment', str(row['_id']), user.get('username'), body)
+
+        notify(
+            post.get('username'),
+            'comment',
+            user.get('username'),
+            post_id=str(post['_id']),
+            comment_id=str(row['_id']),
+            preview=body[:MAX_PREVIEW]
+        )
+
+        if reply_to and reply_to != post.get('username'):
+
+            notify(
+                reply_to,
+                'reply',
+                user.get('username'),
+                post_id=str(post['_id']),
+                comment_id=str(row['_id']),
+                preview=body[:MAX_PREVIEW]
+            )
+
+        return jsonify({
+            "status": "success",
+            "data": build_comment_response(row, user.get('username'))
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+def forum_list_comments(post_id):
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        limit = normalize_limit(
+            request.args.get('limit', 50),
+            default=50,
+            maximum=100
+        )
+
+        query = {
+            "post_id": str(post['_id']),
+            "hidden": {"$ne": True}
+        }
+
+        # Same meaning as on the post list: before is older than this, after
+        # is newer than this. Both are exclusive, and either can be sent on
+        # its own, so a page can walk the thread in one direction.
+        before = parse_iso_datetime(request.args.get('before'))
+
+        after = parse_iso_datetime(request.args.get('after'))
+
+        query = apply_post_cursor(
+            query,
+            before,
+            after,
+            request.args.get('before_id')
+        )
+
+        rows = list(
+            mongo.db.community_post_comments
+            .find(query)
+            .sort([("created_at", 1), ("_id", 1)])
+            .limit(limit)
+        )
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "data": [
+                build_comment_response(row, actor_username())
+                for row in rows
+            ]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/posts/<post_id>/comments/<comment_id>',
+    methods=['DELETE', 'OPTIONS']
+)
+def forum_delete_comment(post_id, comment_id):
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        object_id = safe_object_id(comment_id)
+
+        if not object_id:
+
+            return jsonify({
+                "status": "error",
+                "message": "Invalid comment ID"
+            }), 400
+
+        comment = mongo.db.community_post_comments.find_one({
+            "_id": object_id,
+            "post_id": str(post['_id'])
+        })
+
+        if not comment:
+
+            return jsonify({
+                "status": "error",
+                "message": "Reply not found"
+            }), 404
+
+        user = getattr(g, 'current_user', None)
+
+        mine = bool(user) and comment.get('username') == user.get('username')
+
+        if not mine and not is_admin(user):
+
+            return jsonify({
+                "status": "error",
+                "message": "You can only delete your own replies"
+            }), 403
+
+        # A reply cannot keep answering something that is gone, so taking a
+        # top-level reply down takes the answers under it, and the post's count
+        # drops by exactly what was removed.
+        removed = 1
+
+        if not comment.get('parent_id'):
+
+            removed += mongo.db.community_post_comments.delete_many({
+                "post_id": str(post['_id']),
+                "parent_id": str(object_id)
+            }).deleted_count
+
+        # A report about this reply has nothing left to point at.
+        mongo.db[REPORTS_COLLECTION].delete_many(
+            {"target_id": str(comment['_id'])}
+        )
+
+        mongo.db.community_post_comments.delete_one({"_id": object_id})
+
+        mongo.db.community_posts.update_one(
+            {"_id": post['_id'], "comment_count": {"$gte": removed}},
+            {"$inc": {"comment_count": -removed}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "data": {
+                "comment_id": str(object_id),
+                "post_id": str(post['_id']),
+                "deleted": True
+            }
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/posts/<post_id>/react',
+    methods=['POST', 'OPTIONS']
+)
+def forum_react(post_id):
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        data = request.get_json(silent=True) or {}
+
+        emoji = (data.get('reaction') or data.get('emoji') or '').strip()
+
+        if not emoji:
+
+            return jsonify({
+                "status": "error",
+                "message": "A reaction is required.",
+                "field": "reaction"
+            }), 400
+
+        if len(emoji) > MAX_REACTION:
+
+            return jsonify({
+                "status": "error",
+                "message": "That is not a reaction.",
+                "field": "reaction"
+            }), 400
+
+        username = actor_username()
+
+        current = post.get('reactions') or {}
+
+        if current.get(username) == emoji:
+
+            # The same reaction twice takes it back off.
+            mongo.db.community_posts.update_one(
+                {"_id": post['_id']},
+                {"$unset": {"reactions." + username: ""}}
+            )
+
+        else:
+
+            mongo.db.community_posts.update_one(
+                {"_id": post['_id']},
+                {"$set": {"reactions." + username: emoji}}
+            )
+
+        if current.get(username) != emoji:
+
+            notify(
+                post.get('username'),
+                'reaction',
+                username,
+                post_id=str(post['_id']),
+                preview=emoji
+            )
+
+        updated = mongo.db.community_posts.find_one({"_id": post['_id']})
+
+        return jsonify({
+            "status": "success",
+            "data": build_post_response(updated, username)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# 16d. SOCIAL LAYER: post media, follows, notifications, feed
+# ============================================================
+#
+# The forum gives people somewhere to write. This is what makes it a
+# community: a post can carry pictures, people can follow each other, the feed
+# can be narrowed to the people you follow, and what happens to your posts
+# reaches you as notifications.
+#
+# Everything here sits behind the same signed-in guard, and every read is
+# scoped to the caller: a notification belongs to one account, and a feed
+# scope is computed from the caller's own follow rows, never from the query
+# string. Nothing here trusts a name from the body.
+
+MAX_POST_MEDIA = 4
+
+MEDIA_URL_PATTERN = re.compile(r'^/api/community/media/([0-9a-fA-F]{24})$')
+
+FOLLOW_COLLECTION = 'community_follows'
+
+NOTIFICATION_COLLECTION = 'community_notifications'
+
+# Every kind of notification the community can send. A person can mute any of
+# them except an announcement from staff, which is the platform speaking.
+NOTIFICATION_KINDS = (
+    'follow',
+    'reaction',
+    'comment',
+    'reply',
+    'mention',
+    'message',
+    'group_added',
+    'group_joined',
+    'friend_request',
+    'friend_accepted',
+    'appeal_result',
+    'contest_result',
+    'contest_announcement',
+    'game_invite',
+    'achievement',
+    'announcement'
+)
+
+NOTIFICATION_ALWAYS = ('announcement',)
+
+# A saved post is private to the account that saved it. One row per person per
+# post, enforced by a unique index rather than by hoping the page asks once.
+SAVED_COLLECTION = 'community_saved_posts'
+
+# One vote per person per poll, held as its own row. The unique index is the
+# rule: a second request from a slow network lands on the same row instead of
+# becoming a second vote.
+POLL_VOTES_COLLECTION = 'community_poll_votes'
+
+MAX_POLL_QUESTION = 200
+
+MAX_POLL_OPTION = 80
+
+MAX_POLL_OPTIONS = 6
+
+MIN_POLL_OPTIONS = 2
+
+MAX_PREVIEW = 140
+
+FOLLOW_BUCKETS = {}
+
+
+def media_file_exists(url):
+    """Whether this app still holds the file a media entry points at."""
+    match = MEDIA_URL_PATTERN.match(str(url or ''))
+
+    if not match or fs is None:
+        return False
+
+    object_id = safe_object_id(match.group(1))
+
+    if not object_id:
+        return False
+
+    try:
+        fs.get(object_id)
+        return True
+    except Exception:
+        return False
+
+
+def clean_post_media(value):
+    """
+    Validate the media list on a post. Returns (media, problem-or-None).
+
+    The only URL accepted is one this app serves, and the file has to still be
+    in GridFS, so a post cannot point at somewhere else on the internet and
+    cannot outlive the bytes it shows.
+    """
+    if value is None:
+        return [], None
+
+    if not isinstance(value, list):
+        return None, "Media must be a list."
+
+    if len(value) > MAX_POST_MEDIA:
+
+        return None, "A post can carry %d files at most." % MAX_POST_MEDIA
+
+    cleaned = []
+
+    for item in value:
+
+        if not isinstance(item, dict):
+            return None, "Each media entry must be an object."
+
+        url = str(item.get('url') or '').strip()
+
+        if not media_file_exists(url):
+            return None, "Media must be a file uploaded to this community."
+
+        try:
+            size = int(item.get('size') or 0)
+        except Exception:
+            size = 0
+
+        cleaned.append({
+            "url": url,
+            "type": str(item.get('type') or '')[:80],
+            "name": str(item.get('name') or '')[:120],
+            "size": max(0, size)
+        })
+
+    return cleaned, None
+
+
+def follow_counts(username):
+    return {
+        "followers": mongo.db[FOLLOW_COLLECTION].count_documents(
+            {"following": username}
+        ),
+        "following": mongo.db[FOLLOW_COLLECTION].count_documents(
+            {"follower": username}
+        )
+    }
+
+
+def is_following(follower, following):
+    if not follower or not following:
+        return False
+
+    return mongo.db[FOLLOW_COLLECTION].find_one({
+        "follower": follower,
+        "following": following
+    }) is not None
+
+
+def notification_prefs(username):
+    """What this account wants to hear about. Everything is on by default."""
+
+    row = mongo.db.users.find_one(
+        {"username": username}, {"notification_prefs": 1}
+    ) or {}
+
+    stored = row.get('notification_prefs') or {}
+
+    return {
+        kind: (stored.get(kind) is not False)
+        for kind in NOTIFICATION_KINDS
+    }
+
+
+def notification_allowed(username, kind):
+    """Whether this kind may reach this account."""
+
+    if kind in NOTIFICATION_ALWAYS:
+        return True
+
+    if kind not in NOTIFICATION_KINDS:
+        return True
+
+    return notification_prefs(username).get(kind, True)
+
+
+def notify(user, kind, actor, **extra):
+    """
+    Write one notification. Never to yourself.
+
+    A notification names the account it belongs to, so the read below can
+    filter on the caller and nothing else.
+    """
+    if not user or not actor or user == actor:
+        return None
+    if not notification_allowed(user, kind):
+        return None
+
+    row = {
+        "user": user,
+        "kind": kind,
+        "actor": actor,
+        "created_at": utc_now(),
+        "read_at": None
+    }
+
+    row.update(extra)
+
+    mongo.db[NOTIFICATION_COLLECTION].insert_one(row)
+
+    return row
+
+
+def build_notification_response(row):
+    return {
+        "notification_id": str(row['_id']),
+        "kind": row.get('kind'),
+        "actor": forum_author(row.get('actor')),
+        "post_id": row.get('post_id'),
+        "comment_id": row.get('comment_id'),
+        "preview": row.get('preview') or '',
+        "text": row.get('text') or '',
+        "target": row.get('target') or '',
+        "created_at": forum_time(row.get('created_at')),
+        "read": bool(row.get('read_at'))
+    }
+
+
+def staff_usernames():
+    """Every account a staff notification belongs to.
+
+    The role on the account and the ADMIN_USERNAMES list are both read, so a
+    promotion by either route receives the same notices.
+    """
+    names = {}
+
+    for name in os.environ.get('ADMIN_USERNAMES', '').split(','):
+        if name.strip():
+            names[name.strip().lower()] = name.strip()
+
+    for row in mongo.db.users.find(
+        {"role": {"$in": list(STAFF_ROLES)}},
+        {"username": 1}
+    ):
+        handle = row.get('username')
+        if handle:
+            names[str(handle).lower()] = handle
+
+    return list(names.values())
+
+
+def notify_staff(kind, actor, **extra):
+    """One notification per staff account about something that needs them."""
+    for name in staff_usernames():
+        notify(name, kind, actor or 'guest', **extra)
+
+
+def member_or_error(username):
+    """(user, None) or (None, response) for a username in the URL."""
+    return member_by_username_or_error(username)
+
+
+# ============================================================
+# 16e. SAVED PLANS
+# ============================================================
+#
+# A plan he generated is his: the request that made it and the answer that came
+# back, kept so he can reopen it and carry on editing. Only the owner can read
+# or change one, and a stranger's id answers 404 rather than 403, so the ids
+# themselves stay private.
+
+MAX_PLAN_TITLE = 200
+
+MAX_PLAN_BODY_BYTES = 400 * 1024
+
+
+def build_plan_response(plan, full=True):
+    out = {
+        "plan_id": str(plan['_id']),
+        "title": plan.get('title') or '',
+        "created_at": forum_time(plan.get('created_at')),
+        "updated_at": forum_time(plan.get('updated_at'))
+    }
+
+    if full:
+        out["request"] = plan.get('request')
+        out["plan"] = plan.get('plan')
+
+    return out
+
+
+def plan_text_title(plan):
+    """A name for a plan that arrived without one, taken from the plan itself."""
+
+    if isinstance(plan, dict):
+        for key in ('trip_title', 'title', 'destination', 'summary'):
+            value = plan.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()[:MAX_PLAN_TITLE]
+    return 'Untitled plan'
+
+
+def read_plan_body():
+    """
+    (fields, None) or (None, response) for a create or update body.
+
+    The plan itself is stored as it came: a dict when the planner answers with
+    JSON, a string when it answers with text. Nothing here reinterprets it.
+    """
+
+    if request.content_length and request.content_length > MAX_PLAN_BODY_BYTES:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That plan is too large to save."
+        }), 413)
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "A JSON body is required.",
+            "field": "body"
+        }), 400)
+
+    plan = data.get('plan')
+
+    if plan is None:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "plan is required",
+            "field": "plan"
+        }), 400)
+
+    if not isinstance(plan, (dict, list, str)):
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "plan must be an object or text",
+            "field": "plan"
+        }), 400)
+
+    saved_request = data.get('request')
+
+    if saved_request is not None and not isinstance(saved_request, (dict, list, str)):
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "request must be an object or text",
+            "field": "request"
+        }), 400)
+
+    title = (data.get('title') or '').strip()
+
+    if len(title) > MAX_PLAN_TITLE:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That title is too long.",
+            "field": "title"
+        }), 400)
+
+    if not title:
+        title = plan_text_title(plan)
+
+    return {
+        "title": title,
+        "request": saved_request,
+        "plan": plan
+    }, None
+
+
+def owned_plan_or_error(plan_id):
+    """(plan, None) for one of my plans, or (None, response)."""
+
+    object_id = safe_object_id(plan_id)
+
+    if not object_id:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Invalid plan ID"
+        }), 400)
+
+    me = actor_username()
+
+    plan = mongo.db.community_plans.find_one({
+        "_id": object_id,
+        "owner": me
+    })
+
+    if not plan:
+
+        # Not mine and not there look the same on purpose.
+        return None, (jsonify({
+            "status": "error",
+            "message": "That plan does not exist."
+        }), 404)
+
+    return plan, None
+
+
+# ============================================================
+# 16f. GROUPS: HIS ROOMS, WITH A DOOR
+# ============================================================
+#
+# A group is one of his existing rooms (custom_rooms), not a second kind of
+# group. What a group adds is a description, a door (open or private) and posts
+# that live inside the room instead of the public feed. A room with no
+# description is private: nothing opens itself by default.
+
+GROUP_PRIVACY = ('open', 'private')
+
+MAX_GROUP_NAME = 80
+
+MAX_GROUP_DESCRIPTION = 500
+
+
+def group_privacy(room):
+    privacy = (room or {}).get('privacy')
+
+    if privacy in GROUP_PRIVACY:
+        return privacy
+
+    return 'private'
+
+
+def group_member(room, username):
+    if not username:
+        return False
+
+    return username in ((room or {}).get('members') or [])
+
+
+def group_post_count(room_id):
+    return mongo.db.community_posts.count_documents({"room": room_id})
+
+
+def build_group_response(room, viewer, full=True):
+    members = [name for name in (room.get('members') or []) if name]
+
+    out = {
+        "room_id": room.get('room_id'),
+        "name": room.get('room_name') or '',
+        "description": room.get('description') or '',
+        "privacy": group_privacy(room),
+        "creator": room.get('creator'),
+        "member_count": len(members),
+        "post_count": group_post_count(room.get('room_id')),
+        "is_member": group_member(room, viewer),
+        "is_owner": room.get('creator') == viewer,
+        "created_at": forum_time(room.get('created_at'))
+    }
+
+    if full:
+        out["members"] = members
+
+    return out
+
+
+def room_or_error(room_id, need_owner=False, need_member=False, must_read=False):
+    """(room, None) or (None, response)."""
+
+    room = mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+    me = actor_username()
+
+    if not room:
+        return None, (jsonify({
+            "status": "error",
+            "message": "That group does not exist."
+        }), 404)
+
+    if need_owner and room.get('creator') != me:
+        return None, (jsonify({
+            "status": "error",
+            "message": "Only the group's owner can do that."
+        }), 403)
+
+    if must_read and group_privacy(room) != 'open' and not group_member(room, me):
+        # A private room that is not mine looks the same as one that is not
+        # there, so a stranger cannot map his private groups by id.
+        return None, (jsonify({
+            "status": "error",
+            "message": "That group does not exist."
+        }), 404)
+
+    if need_member and not group_member(room, me):
+        return None, (jsonify({
+            "status": "error",
+            "message": "Join this group to see what is inside."
+        }), 403)
+
+    return room, None
+
+
+@app.route(
+    '/api/community/groups',
+    methods=['GET', 'POST', 'OPTIONS']
+)
+def community_groups():
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        if request.method == 'GET':
+
+            rows = list(
+                mongo.db.custom_rooms.find({
+                    "$or": [
+                        {"privacy": "open"},
+                        {"members": me}
+                    ]
+                }).sort([("created_at", -1), ("_id", -1)]).limit(100)
+            )
+
+            return jsonify({
+                "status": "success",
+                "count": len(rows),
+                "data": [build_group_response(row, me, full=False) for row in rows]
+            }), 200
+
+        data = request.get_json(silent=True) or {}
+
+        name = (data.get('room_name') or '').strip()
+
+        if not name:
+
+            return jsonify({
+                "status": "error",
+                "message": "A group needs a name.",
+                "field": "room_name"
+            }), 400
+
+        if len(name) > MAX_GROUP_NAME:
+
+            return jsonify({
+                "status": "error",
+                "message": "That name is too long.",
+                "field": "room_name"
+            }), 400
+
+        description = (data.get('description') or '').strip()
+
+        if len(description) > MAX_GROUP_DESCRIPTION:
+
+            return jsonify({
+                "status": "error",
+                "message": "That description is too long.",
+                "field": "description"
+            }), 400
+
+        privacy = (data.get('privacy') or 'private').strip()
+
+        if privacy not in GROUP_PRIVACY:
+
+            return jsonify({
+                "status": "error",
+                "message": "privacy must be open or private.",
+                "field": "privacy"
+            }), 400
+
+        if privacy == 'open' and not description:
+
+            return jsonify({
+                "status": "error",
+                "message": "An open group needs a description, so people know what they are joining.",
+                "field": "description"
+            }), 400
+
+        now = utc_now()
+
+        room_id = "room_%d_%s" % (
+            int(now.timestamp()),
+            uuid.uuid4().hex[:6]
+        )
+
+        document = {
+            "room_id": room_id,
+            "room_name": name,
+            "description": description,
+            "kind": ROOM_KIND_GROUP,
+            "privacy": privacy,
+            "creator": me,
+            "members": [me],
+            "created_at": now,
+            "created_at_text": now.strftime('%Y-%m-%d %H:%M')
+        }
+
+        mongo.db.custom_rooms.insert_one(document)
+
+        return jsonify({
+            "status": "success",
+            "data": build_group_response(document, me)
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/groups/<room_id>',
+    methods=['GET', 'PATCH', 'DELETE', 'OPTIONS']
+)
+def community_group(room_id):
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        if request.method == 'GET':
+
+            room, error = room_or_error(room_id, must_read=True)
+
+            if error:
+                return error
+
+            return jsonify({
+                "status": "success",
+                "data": build_group_response(room, me)
+            }), 200
+
+        if request.method == 'DELETE':
+
+            room, error = room_or_error(room_id, need_owner=True)
+
+            if error:
+                return error
+
+            posts = list(mongo.db.community_posts.find(
+                {"room": room_id}, {"_id": 1, "media": 1}
+            ))
+
+            files = 0
+
+            for post in posts:
+                for item in (post.get('media') or []):
+                    files += delete_community_file((item or {}).get('url'))
+                mongo.db.community_post_comments.delete_many(
+                    {"post_id": str(post['_id'])}
+                )
+
+            removed_posts = mongo.db.community_posts.delete_many(
+                {"room": room_id}
+            ).deleted_count
+
+            mongo.db.custom_rooms.delete_one({"room_id": room_id})
+
+            return jsonify({
+                "status": "success",
+                "data": {
+                    "room_id": room_id,
+                    "deleted": True,
+                    "posts_removed": removed_posts,
+                    "media_removed": files
+                }
+            }), 200
+
+        room, error = room_or_error(room_id, need_owner=True)
+
+        if error:
+            return error
+
+        data = request.get_json(silent=True) or {}
+
+        changes = {}
+
+        if 'room_name' in data:
+
+            name = (data.get('room_name') or '').strip()
+
+            if not name or len(name) > MAX_GROUP_NAME:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That name is not usable.",
+                    "field": "room_name"
+                }), 400
+
+            changes['room_name'] = name
+
+        if 'description' in data:
+
+            description = (data.get('description') or '').strip()
+
+            if len(description) > MAX_GROUP_DESCRIPTION:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That description is too long.",
+                    "field": "description"
+                }), 400
+
+            changes['description'] = description
+
+        if 'privacy' in data:
+
+            privacy = (data.get('privacy') or '').strip()
+
+            if privacy not in GROUP_PRIVACY:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "privacy must be open or private.",
+                    "field": "privacy"
+                }), 400
+
+            description = changes.get('description', room.get('description') or '')
+
+            if privacy == 'open' and not description:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "An open group needs a description, so people know what they are joining.",
+                    "field": "description"
+                }), 400
+
+            changes['privacy'] = privacy
+
+        if not changes:
+
+            return jsonify({
+                "status": "error",
+                "message": "Nothing to change.",
+                "field": "body"
+            }), 400
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": changes}
+        )
+
+        updated = mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+        return jsonify({
+            "status": "success",
+            "data": build_group_response(updated, me)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/groups/<room_id>/join',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
+def community_group_join(room_id):
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        room, error = room_or_error(room_id, must_read=True)
+
+        if error:
+            return error
+
+        if request.method == 'DELETE':
+
+            mongo.db.custom_rooms.update_one(
+                {"room_id": room_id},
+                {"$pull": {"members": me}}
+            )
+
+            updated = mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+            return jsonify({
+                "status": "success",
+                "data": build_group_response(updated, me)
+            }), 200
+
+        if room.get('closed'):
+
+            return jsonify({
+                "status": "error",
+                "message": "This group is closed by the admins.",
+                "code": "group_closed"
+            }), 403
+
+        if group_privacy(room) != 'open' and not group_member(room, me):
+
+            return jsonify({
+                "status": "error",
+                "message": "This group is private. Ask its owner to add you."
+            }), 403
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$addToSet": {"members": me}}
+        )
+
+        updated = mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+        return jsonify({
+            "status": "success",
+            "data": build_group_response(updated, me)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/groups/<room_id>/posts',
+    methods=['GET', 'OPTIONS']
+)
+def community_group_posts(room_id):
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        room, error = room_or_error(room_id, must_read=True)
+
+        if error:
+            return error
+
+        limit = normalize_limit(
+            request.args.get('limit', 20),
+            default=20,
+            maximum=50
+        )
+
+        query = visible_post_query()
+
+        query["room"] = room_id
+
+        before = parse_iso_datetime(request.args.get('before'))
+
+        if before:
+            query["created_at"] = {"$lt": before}
+
+        rows = list(
+            mongo.db.community_posts
+            .find(query)
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(limit)
+        )
+
+        return jsonify({
+            "status": "success",
+            "group": build_group_response(room, me, full=False),
+            "count": len(rows),
+            "data": [build_post_response(row, me) for row in rows]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/plans',
+    methods=['GET', 'POST', 'OPTIONS']
+)
+def saved_plans():
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        if request.method == 'GET':
+
+            limit = normalize_limit(
+                request.args.get('limit', 50),
+                default=50,
+                maximum=100
+            )
+
+            rows = list(
+                mongo.db.community_plans
+                .find({"owner": me})
+                .sort([("updated_at", -1), ("_id", -1)])
+                .limit(limit)
+            )
+
+            return jsonify({
+                "status": "success",
+                "count": len(rows),
+                "data": [build_plan_response(row, full=False) for row in rows]
+            }), 200
+
+        fields, error = read_plan_body()
+
+        if error:
+            return error
+
+        now = utc_now()
+
+        document = {
+            "owner": me,
+            "title": fields['title'],
+            "request": fields['request'],
+            "plan": fields['plan'],
+            "created_at": now,
+            "updated_at": now
+        }
+
+        result = mongo.db.community_plans.insert_one(document)
+
+        document['_id'] = result.inserted_id
+
+        return jsonify({
+            "status": "success",
+            "data": build_plan_response(document)
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/plans/<plan_id>',
+    methods=['GET', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
+)
+def saved_plan(plan_id):
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        plan, error = owned_plan_or_error(plan_id)
+
+        if error:
+            return error
+
+        if request.method == 'GET':
+
+            return jsonify({
+                "status": "success",
+                "data": build_plan_response(plan)
+            }), 200
+
+        if request.method == 'DELETE':
+
+            mongo.db.community_plans.delete_one({"_id": plan['_id']})
+
+            return jsonify({
+                "status": "success",
+                "data": {
+                    "plan_id": str(plan['_id']),
+                    "deleted": True
+                }
+            }), 200
+
+        fields, error = read_plan_body()
+
+        if error:
+            return error
+
+        mongo.db.community_plans.update_one(
+            {"_id": plan['_id']},
+            {"$set": {
+                "title": fields['title'],
+                "request": fields['request'],
+                "plan": fields['plan'],
+                "updated_at": utc_now()
+            }}
+        )
+
+        updated = mongo.db.community_plans.find_one({"_id": plan['_id']})
+
+        return jsonify({
+            "status": "success",
+            "data": build_plan_response(updated)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/stories',
+    methods=['GET', 'OPTIONS']
+)
+def community_stories():
+    """
+    Stories, newest first, grouped by the person who posted them.
+
+    A story is a post with kind "story", so it carries the same author badge,
+    the same media and the same routes for replying and reacting. This is only
+    the read the page needs: one strip per person rather than a flat list.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        limit = normalize_limit(
+            request.args.get('limit', 30),
+            default=30,
+            maximum=100
+        )
+
+        query = visible_post_query()
+
+        query["kind"] = 'story'
+
+        author = (request.args.get('author') or '').strip()
+
+        if author:
+            query["username"] = author
+
+        before = parse_iso_datetime(request.args.get('before'))
+
+        if before:
+            query["created_at"] = {"$lt": before}
+
+        rows = list(
+            mongo.db.community_posts
+            .find(query)
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(limit)
+        )
+
+        strips = {}
+        order = []
+
+        for row in rows:
+
+            name = row.get('username')
+
+            if name not in strips:
+                strips[name] = []
+                order.append(name)
+
+            strips[name].append(build_post_response(row, me))
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "authors": [
+                {
+                    "author": forum_author(name),
+                    "count": len(strips[name]),
+                    "latest_at": strips[name][0]['created_at'],
+                    "stories": strips[name]
+                }
+                for name in order
+            ]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/follow/<username>',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
+def follow_member(username):
+    """Follow or unfollow one account. Both answer with the counts."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        target, error = member_or_error(username)
+
+        if error:
+            return error
+
+        name = target.get('username')
+
+        if name == me:
+
+            return jsonify({
+                "status": "error",
+                "message": "You cannot follow yourself."
+            }), 409
+
+        if rate_limited(FOLLOW_BUCKETS, me + '|' + client_ip(), 120, 3600):
+
+            return jsonify({
+                "status": "error",
+                "message": "Too many follow changes. Try again later."
+            }), 429
+
+        if request.method == 'DELETE':
+
+            mongo.db[FOLLOW_COLLECTION].delete_one({
+                "follower": me,
+                "following": name
+            })
+
+            following_now = False
+
+        else:
+
+            if not is_following(me, name):
+
+                mongo.db[FOLLOW_COLLECTION].insert_one({
+                    "follower": me,
+                    "following": name,
+                    "created_at": utc_now()
+                })
+
+                notify(name, 'follow', me)
+
+            following_now = True
+
+        counts = follow_counts(name)
+
+        return jsonify({
+            "status": "success",
+            "username": name,
+            "following": following_now,
+            "followers": counts['followers'],
+            "following_count": counts['following']
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/follows/<username>',
+    methods=['GET', 'OPTIONS']
+)
+def member_follows(username):
+    """Who follows this account and who it follows."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        target, error = member_or_error(username)
+
+        if error:
+            return error
+
+        name = target.get('username')
+
+        followers = [
+            row['follower']
+            for row in mongo.db[FOLLOW_COLLECTION].find(
+                {"following": name}, {"follower": 1}
+            ).sort([("created_at", -1)]).limit(200)
+        ]
+
+        following = [
+            row['following']
+            for row in mongo.db[FOLLOW_COLLECTION].find(
+                {"follower": name}, {"following": 1}
+            ).sort([("created_at", -1)]).limit(200)
+        ]
+
+        return jsonify({
+            "status": "success",
+            "username": name,
+            "followers": len(followers),
+            "following_count": len(following),
+            "followers_list": followers,
+            "following_list": following,
+            "you_follow": is_following(actor_username(), name),
+            "follows_you": is_following(name, actor_username())
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/feed',
+    methods=['GET', 'OPTIONS']
+)
+def community_feed():
+    """
+    The feed, newest first.
+
+    scope=following is computed from the caller's own follow rows plus their
+    own posts; scope=everyone is the whole forum. The caller comes from the
+    token, so there is nothing in the query that can widen it.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        limit = normalize_limit(
+            request.args.get('limit', 20),
+            default=20,
+            maximum=50
+        )
+
+        scope = (request.args.get('scope') or 'everyone').strip()
+
+        if scope not in ('everyone', 'following', 'mine', 'saved'):
+
+            return jsonify({
+                "status": "error",
+                "message": "Unknown feed scope.",
+                "field": "scope"
+            }), 400
+
+        query = visible_post_query()
+
+        # A story belongs in the strip, not in the feed: the strip already
+        # shows it once per person, and a card here would repeat it and push
+        # what people actually wrote down the page.
+        query["kind"] = {"$ne": "story"}
+
+        kind = (request.args.get('kind') or '').strip()
+
+        if kind:
+
+            if kind not in FEED_KINDS:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Unknown post kind.",
+                    "field": "kind"
+                }), 400
+
+            query["kind"] = kind
+
+        # My Posts: the caller's own, resolved from the token like everything
+        # else, so there is no way to ask for someone else's by accident.
+        if scope == 'mine':
+
+            query["username"] = me
+
+        # Saved: the posts this caller saved. Their own rows only, and the
+        # posts are still filtered by what the forum shows anyone.
+        if scope == 'saved':
+
+            saved_ids = [
+                row['post_id']
+                for row in mongo.db[SAVED_COLLECTION].find(
+                    {"username": me}, {"post_id": 1}
+                )
+            ]
+
+            object_ids = [
+                safe_object_id(value) for value in saved_ids
+            ]
+
+            query["_id"] = {
+                "$in": [value for value in object_ids if value]
+            }
+
+        if scope == 'following':
+
+            authors = [
+                row['following']
+                for row in mongo.db[FOLLOW_COLLECTION].find(
+                    {"follower": me}, {"following": 1}
+                )
+            ]
+
+            authors.append(me)
+
+            query["username"] = {"$in": authors}
+
+        # One account's posts, newest first, with the same paging and the same
+        # shape as the whole feed. A hidden post still obeys the viewer rule,
+        # so it stays out of a stranger's copy of this feed.
+        author = (request.args.get('author') or '').strip()
+
+        if author:
+            query["username"] = author
+
+        before = parse_iso_datetime(request.args.get('before'))
+
+        after = parse_iso_datetime(request.args.get('after'))
+
+        query = apply_post_cursor(
+            query,
+            before,
+            after,
+            request.args.get('before_id')
+        )
+
+        rows = list(
+            mongo.db.community_posts
+            .find(query)
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(limit)
+        )
+
+        saved = saved_post_ids(me, rows)
+
+        return jsonify({
+            "status": "success",
+            "scope": scope,
+            "count": len(rows),
+            "data": [
+                build_post_response(row, me, saved) for row in rows
+            ]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/notifications',
+    methods=['GET', 'OPTIONS']
+)
+def my_notifications():
+    """What happened to my posts and to me, newest first."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        limit = normalize_limit(
+            request.args.get('limit', 30),
+            default=30,
+            maximum=100
+        )
+
+        query = {"user": me}
+
+        before = parse_iso_datetime(request.args.get('before'))
+
+        if before:
+            query["created_at"] = {"$lt": before}
+
+        if request.args.get('unread') in ('1', 'true', 'yes'):
+            query["read_at"] = None
+
+        rows = list(
+            mongo.db[NOTIFICATION_COLLECTION]
+            .find(query)
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(limit)
+        )
+
+        unread = mongo.db[NOTIFICATION_COLLECTION].count_documents({
+            "user": me,
+            "read_at": None
+        })
+
+        return jsonify({
+            "status": "success",
+            "unread": unread,
+            "count": len(rows),
+            "data": [build_notification_response(row) for row in rows]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/notifications/read',
+    methods=['POST', 'OPTIONS']
+)
+def read_notifications():
+    """
+    Mark notifications read.
+
+    {"all": true} clears the badge; {"ids": [...]} marks just those. Ids that
+    belong to somebody else are simply not matched, so a caller cannot mark
+    another account's notifications read.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        data = request.get_json(silent=True) or {}
+
+        query = {"user": me, "read_at": None}
+
+        if not data.get('all'):
+
+            ids = data.get('ids')
+
+            if not isinstance(ids, list) or not ids:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Send the ids to mark, or all.",
+                    "field": "ids"
+                }), 400
+
+            object_ids = [
+                safe_object_id(value) for value in ids
+            ]
+
+            object_ids = [value for value in object_ids if value]
+
+            if not object_ids:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "None of those ids is a notification.",
+                    "field": "ids"
+                }), 400
+
+            query["_id"] = {"$in": object_ids}
+
+        marked = mongo.db[NOTIFICATION_COLLECTION].update_many(
+            query,
+            {"$set": {"read_at": utc_now()}}
+        ).modified_count
+
+        unread = mongo.db[NOTIFICATION_COLLECTION].count_documents({
+            "user": me,
+            "read_at": None
+        })
+
+        return jsonify({
+            "status": "success",
+            "marked": marked,
+            "unread": unread
+        }), 200
 
     except Exception as e:
 
@@ -3969,6 +9918,176 @@ def get_presence():
         return jsonify(
             result
         ), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# 21b. DISCOVERY: one query, people and posts
+# ============================================================
+#
+# A person typing a word into the search box wants two things at once: the
+# people whose name matches, and what was written about it. Splitting them
+# behind two tabs makes the reader guess which one holds the answer, so one
+# request returns both, and the page shows the two lists side by side.
+#
+# The text is matched as plain text, never as a pattern: re.escape means a
+# caller cannot send a regular expression, and the length cap means a pattern
+# that would take forever to fail cannot be sent at all.
+
+MIN_DISCOVER_TEXT = 2
+
+MAX_DISCOVER_LIMIT = 20
+
+
+@app.route(
+    '/api/community/discover',
+    methods=['GET']
+)
+def community_discover():
+
+    try:
+
+        viewer = actor_username()
+
+        if not viewer:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        text = str(
+            request.args.get(
+                'q',
+                ''
+            )
+        ).strip()[:MAX_SEARCH_TEXT]
+
+        limit = normalize_limit(
+            request.args.get('limit', 10),
+            default=10,
+            maximum=MAX_DISCOVER_LIMIT
+        )
+
+        # One letter matches almost everything and tells nobody anything, so
+        # it is answered as an empty search rather than a slow one.
+        if len(text) < MIN_DISCOVER_TEXT:
+
+            return jsonify({
+                "status": "success",
+                "query": text,
+                "people": [],
+                "people_count": 0,
+                "posts": [],
+                "post_count": 0
+            }), 200
+
+        pattern = {
+            "$regex": re.escape(text),
+            "$options": "i"
+        }
+
+        people = []
+
+        for row in (
+            mongo.db.users
+            .find(
+                {
+                    "username": pattern,
+                    # The same accounts the members list hides: somebody who
+                    # left the community or was banned from it is not somebody
+                    # the search should hand you.
+                    "community_left": {"$ne": True},
+                    "banned": {"$ne": True}
+                },
+                {
+                    "username": 1,
+                    "profile_pic": 1,
+                    "verified": 1,
+                    "bio": 1,
+                    "country": 1,
+                    "_id": 0
+                }
+            )
+            .sort([("username", 1)])
+            .limit(limit)
+        ):
+
+            people.append({
+                "username": row.get("username"),
+
+                "profile_pic": (
+                    row.get("profile_pic")
+                    or DEFAULT_PROFILE_PIC
+                ),
+
+                "verified": bool(
+                    row.get("verified")
+                ),
+
+                "bio": str(
+                    row.get("bio")
+                    or ''
+                )[:160],
+
+                "country": str(
+                    row.get("country")
+                    or ''
+                )
+            })
+
+        text_clause = {
+            "$or": [
+                {"title": pattern},
+                {"body": pattern}
+            ]
+        }
+
+        post_query = visible_post_query()
+
+        if "$or" in post_query:
+
+            post_query = {
+                "$and": [post_query, text_clause]
+            }
+
+        else:
+
+            post_query.update(text_clause)
+
+        posts = []
+
+        for row in (
+            mongo.db.community_posts
+            .find(post_query)
+            .sort([("created_at", -1), ("_id", -1)])
+            # A page of matches can hold posts a viewer may not see (a hidden
+            # post of their own is theirs to see, somebody else's is not), so
+            # the page is filtered before it is trimmed to the limit.
+            .limit(limit * 3)
+        ):
+
+            if hidden_from_viewer(row):
+                continue
+
+            posts.append(
+                build_post_response(row, viewer)
+            )
+
+            if len(posts) >= limit:
+                break
+
+        return jsonify({
+            "status": "success",
+            "query": text,
+            "people": people,
+            "people_count": len(people),
+            "posts": posts,
+            "post_count": len(posts)
+        }), 200
 
     except Exception as e:
 
@@ -4434,11 +10553,17 @@ def get_community_users():
     try:
 
         users = mongo.db.users.find(
-            {},
+            {
+                # An account that was removed from the community, or banned
+                # from it, is not somebody you can start a chat with.
+                "community_left": {"$ne": True},
+                "banned": {"$ne": True}
+            },
             {
                 "username": 1,
                 "profile_pic": 1,
                 "online": 1,
+                "verified": 1,
                 "last_seen": 1,
                 "_id": 0
             }
@@ -4479,6 +10604,10 @@ def get_community_users():
                 ),
 
                 "online": is_online,
+
+                "verified": bool(
+                    user.get('verified')
+                ),
 
                 "last_seen": serialize_datetime(
                     last_seen
@@ -4526,13 +10655,22 @@ def create_custom_room():
                 "message": "Missing room info"
             }), 400
 
-        room_id = (
-            f"room_{int(
-                utc_now().timestamp()
-            )}"
+        # A room id is a name, not a clock: counting seconds must not find a
+        # room nobody invited you to.
+        room_id = "room_%d_%s" % (
+            int(utc_now().timestamp()),
+            secrets.token_hex(6)
         )
 
         now = utc_now()
+
+        members, member_error = group_member_list(
+            data.get('members'),
+            creator
+        )
+
+        if member_error:
+            return member_error
 
         mongo.db.custom_rooms.insert_one({
 
@@ -4542,9 +10680,11 @@ def create_custom_room():
 
             "creator": creator,
 
-            "members": [
-                creator
-            ],
+            "members": members,
+
+            "is_group": len(members) > 1,
+
+            "kind": ROOM_KIND_DM if len(members) <= 2 else ROOM_KIND_GROUP,
 
             "created_at": now,
 
@@ -4557,7 +10697,9 @@ def create_custom_room():
         return jsonify({
             "status": "success",
             "room_id": room_id,
-            "room_name": room_name
+            "room_name": room_name,
+            "members": members,
+            "is_group": len(members) > 1
         }), 201
 
     except Exception as e:
@@ -4596,6 +10738,16 @@ def join_custom_room():
                 "status": "error",
                 "message": "Room is required"
             }), 400
+
+        # A group is by invitation: picking the members is the point, so a
+        # room id is not a key to it.
+        if room_is_closed(room_id) and username not in room_member_names(room_id):
+            return jsonify({
+                "status": "error",
+                "message": "This group is by invitation. Ask whoever made it to add you.",
+                "code": "not_a_member",
+                "room": room_id
+            }), 403
 
         result = mongo.db.custom_rooms.update_one(
             {
@@ -4682,6 +10834,7 @@ def get_custom_rooms():
                     "members",
                     []
                 ),
+                "is_group": bool(room.get("is_group")),
                 "created_at": serialize_datetime(
                     room.get(
                         "created_at"
@@ -4764,7 +10917,7 @@ def upload_community_file():
         filename = (
             file.filename
             or 'community_file'
-        )
+        )[:120]
 
         # The uploader does not get to say what the file is. Sniff the bytes.
         head = file.stream.read(16)
@@ -4778,8 +10931,8 @@ def upload_community_file():
             return jsonify({
                 "status": "error",
                 "message": (
-                    "Only images (JPEG, PNG, GIF, WEBP) "
-                    "and PDF documents can be uploaded."
+                    "Only images (JPEG, PNG, GIF, WEBP), "
+                    "PDF documents and voice notes can be uploaded."
                 )
             }), 400
 
@@ -4787,8 +10940,35 @@ def upload_community_file():
 
             filename = 'community_file' + extension
 
+        # content_length is the caller's claim, and a chunked upload makes no
+        # claim at all, so the bytes are counted as they arrive and the cap
+        # holds either way.
+        buffer = io.BytesIO()
+
+        total = 0
+
+        while True:
+
+            chunk = file.stream.read(64 * 1024)
+
+            if not chunk:
+                break
+
+            total += len(chunk)
+
+            if total > MAX_UPLOAD_BYTES:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That file is too large."
+                }), 413
+
+            buffer.write(chunk)
+
+        buffer.seek(0)
+
         file_id = fs.put(
-            file,
+            buffer,
             filename=filename,
             content_type=content_type,
             metadata={
@@ -4881,8 +11061,12 @@ def get_community_media(
                 ),
                 "X-Content-Type-Options": "nosniff",
                 "Content-Security-Policy": "default-src 'none'",
+                # A year in a shared cache meant a closed account's
+                # pictures stayed downloadable from the CDN long after the
+                # bytes were deleted. The browser may keep it for a few
+                # minutes; the edge may not keep it at all.
                 "Cache-Control": (
-                    "public, max-age=31536000"
+                    "private, max-age=300"
                 )
             }
         )
@@ -5334,19 +11518,10 @@ def chat():
             else None
         )
 
-        headers = {
-            "Authorization": (
-                f"Bearer {GROQ_API_KEY_CHAT}"
-            ),
-            "Content-Type": (
-                "application/json"
-            )
-        }
-
         payload = {
 
             "model": (
-                "llama-3.3-70b-versatile"
+                AI_BUBBLE_MODEL
             ),
 
             "messages": [
@@ -5375,12 +11550,40 @@ def chat():
             "temperature": 0.3
         }
 
-        response = requests.post(
-            GROQ_API_URL,
-            json=payload,
-            headers=headers,
-            timeout=20
+        response, served_by_model = groq_post(
+            payload,
+            'chat',
+            20
         )
+
+        g.ai_model = served_by_model
+
+        if response.status_code == 429:
+
+            return jsonify({
+                "status": "error",
+                "message": (
+                    "The daily AI limit is reached. "
+                    "Try again later."
+                )
+            }), 429
+
+        if response.status_code != 200:
+
+            try:
+                detail = response.json()
+            except Exception:
+                detail = None
+
+            return jsonify({
+                "status": "error",
+                "message": redact_secrets(
+                    (detail or {})
+                    .get('error', {})
+                    .get('message')
+                    or f"Groq API HTTP {response.status_code}"
+                )
+            }), response.status_code
 
         ai_reply = (
             response
@@ -5437,27 +11640,62 @@ def save_feedback():
 
     try:
 
+        if rate_limited(FEEDBACK_BUCKETS, client_ip(), 10, 3600):
+
+            return jsonify({
+                "status": "error",
+                "message": "Too much feedback at once. Try again later."
+            }), 429
+
         data = request.get_json(
             force=True,
             silent=True
-        )
+        ) or {}
+
+        if not isinstance(data, dict):
+
+            return jsonify({
+                "status": "error",
+                "message": "Feedback must be an object."
+            }), 400
+
+        name = data.get('name', 'User')
+        message = data.get('message', '')
+        rating = data.get('rating', 5)
+
+        # The row is written as it arrives, so it arrives as text of a known
+        # length or it does not arrive at all.
+        if not isinstance(name, str) or not isinstance(message, str):
+
+            return jsonify({
+                "status": "error",
+                "message": "Feedback must be text."
+            }), 400
+
+        if not message.strip():
+
+            return jsonify({
+                "status": "error",
+                "message": "Write your opinion first."
+            }), 400
+
+        try:
+
+            rating = int(rating)
+
+        except (TypeError, ValueError):
+
+            rating = 5
+
+        rating = max(1, min(5, rating))
 
         mongo.db.feedbacks.insert_one({
 
-            "name": data.get(
-                'name',
-                'User'
-            ),
+            "name": name.strip()[:MAX_FEEDBACK_NAME] or 'User',
 
-            "message": data.get(
-                'message',
-                ''
-            ),
+            "message": message.strip()[:MAX_FEEDBACK_MESSAGE],
 
-            "rating": data.get(
-                'rating',
-                5
-            ),
+            "rating": rating,
 
             "timestamp": (
                 utc_now()
@@ -5467,6 +11705,15 @@ def save_feedback():
             )
 
         })
+
+        notify_staff(
+            'feedback',
+            (getattr(g, 'current_user', None) or {}).get('username')
+            or name.strip()[:MAX_DISPLAY_NAME]
+            or 'guest',
+            text=(name.strip()[:60] + ': ' + message.strip()[:120]),
+            target='feedback'
+        )
 
         return jsonify({
             "status": "success",
@@ -5479,6 +11726,103 @@ def save_feedback():
             "status": "success",
             "message": "Feedback received!"
         }), 201
+
+
+# ============================================================
+# 34b. FEEDBACK MODERATION (ADMIN)
+# ============================================================
+#
+# The feedback form is open to everyone, so the list needs a way to take a row
+# down. Reading and deleting are admin-only, on the same guard as the
+# verification routes: a moderator acts on content, and this is content.
+
+
+def build_feedback_response(row):
+    return {
+        "feedback_id": str(row['_id']),
+        "name": row.get('name') or '',
+        "message": row.get('message') or '',
+        "rating": row.get('rating'),
+        "timestamp": row.get('timestamp') or ''
+    }
+
+
+@app.route(
+    '/api/admin/feedback',
+    methods=['GET']
+)
+def admin_feedback_list():
+    """Every feedback row, newest first, so the admin page can show them."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    try:
+
+        rows = list(
+            mongo.db.feedbacks
+            .find({})
+            .sort([("_id", -1)])
+            .limit(500)
+        )
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "data": [build_feedback_response(row) for row in rows]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/admin/feedback/<feedback_id>',
+    methods=['DELETE']
+)
+def admin_delete_feedback(feedback_id):
+    """Remove one feedback row. Only that row, by id, and only an admin."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    object_id = safe_object_id(feedback_id)
+
+    if not object_id:
+
+        return jsonify({
+            "status": "error",
+            "message": "Invalid feedback ID"
+        }), 400
+
+    try:
+
+        row = mongo.db.feedbacks.find_one({"_id": object_id})
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That feedback does not exist."
+            }), 404
+
+        mongo.db.feedbacks.delete_one({"_id": object_id})
+
+        return jsonify({
+            "status": "success",
+            "data": {
+                "feedback_id": str(object_id),
+                "deleted": True,
+                "name": row.get('name') or ''
+            }
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
 
 
 # ============================================================
@@ -5515,6 +11859,23 @@ def sniff_upload(head):
     if head[:5] == b'%PDF-':
         return 'application/pdf', '.pdf'
 
+    # A voice note is the point of a chat, so the recorder's own formats are
+    # on the list: what a browser records, and what a phone records.
+    if head[:4] == b'\x1aE\xdf\xa3':
+        return 'audio/webm', '.webm'
+
+    if head[:4] == b'OggS':
+        return 'audio/ogg', '.ogg'
+
+    if head[:4] == b'RIFF' and head[8:12] == b'WAVE':
+        return 'audio/wav', '.wav'
+
+    if head[:3] == b'ID3' or head[:2] in (b'\xff\xfb', b'\xff\xf3', b'\xff\xf2'):
+        return 'audio/mpeg', '.mp3'
+
+    if head[4:8] == b'ftyp' and head[8:11] in (b'M4A', b'mp4'):
+        return 'audio/mp4', '.m4a'
+
     return None, None
 
 
@@ -5526,9 +11887,26 @@ AI_ALLOWED_MODELS = {
     'openai/gpt-oss-120b'
 }
 
+# A second model with its own daily allowance. Groq counts limits per
+# organisation and per model, so this is a second bucket on the same key, not
+# a second account. It is only asked when the first model is out of quota.
+AI_FALLBACK_MODEL = 'openai/gpt-oss-20b'
+
+# The bubble is short conversational turns, so it runs on the smaller model and
+# spends its own daily allowance, which leaves the planner's 120b bucket alone.
+AI_BUBBLE_MODEL = 'openai/gpt-oss-20b'
+
 AI_MAX_BODY_BYTES = 32 * 1024
 
 AI_UPSTREAM_TIMEOUT = 35
+
+# A full itinerary with reasoning in front of it does not fit in 1000 tokens.
+# The cap is high enough that the answer, not the thinking, is what ends.
+AI_MAX_TOKENS_DEFAULT = 8000
+
+AI_MAX_TOKENS_CAP = 16000
+
+AI_REASONING_EFFORTS = {'low', 'medium', 'high'}
 
 AI_RATE_LIMIT = 30
 
@@ -5565,6 +11943,19 @@ def rate_limited(bucket, key, limit, window):
     return False
 
 
+def redact_secrets(text):
+    """A string from upstream with anything key-shaped taken out.
+
+    An upstream error can echo the credential it refused, and that message is
+    handed straight to a browser.
+    """
+    return re.sub(
+        r'(gsk_|sk-|AIza)[A-Za-z0-9_\-]{8,}',
+        '[redacted]',
+        str(text)
+    )
+
+
 def ai_rate_limited(ip):
     """
     Count requests per IP inside a moving window.
@@ -5594,10 +11985,80 @@ def ai_rate_limited(ip):
     return False
 
 
+# The AI the admin panel controls: one switch per capability, a daily ceiling
+# and the words a person sees when it is off. Read on every request, so a
+# change in the panel lands on the next call, not after the next deploy.
+AI_SETTINGS_ID = 'ai_settings'
+AI_USAGE_COLLECTION = 'ai_usage'
+AI_DEFAULT_DAILY_LIMIT = 500
+AI_FALLBACK_DEFAULT = 'The AI assistant is paused right now. Please try again later.'
+AI_CAPABILITIES = ('chat', 'places')
+
+
+def ai_settings():
+
+    doc = mongo.db.settings.find_one({"_id": AI_SETTINGS_ID}) or {}
+
+    features = doc.get('features') or {}
+
+    limit = doc.get('daily_limit')
+
+    if isinstance(limit, bool) or not isinstance(limit, int):
+
+        limit = AI_DEFAULT_DAILY_LIMIT
+
+    limit = max(0, min(limit, 100000))
+
+    message = str(doc.get('fallback_message') or '').strip() or AI_FALLBACK_DEFAULT
+
+    return {
+        "enabled": doc.get('enabled') is not False,
+        "features": {
+            name: features.get(name) is not False for name in AI_CAPABILITIES
+        },
+        "daily_limit": limit,
+        "fallback_message": message[:300]
+    }
+
+
+def ai_usage_today():
+
+    return mongo.db[AI_USAGE_COLLECTION].find_one({"_id": quiz_day()}) or {}
+
+
+def ai_count(what):
+
+    mongo.db[AI_USAGE_COLLECTION].update_one(
+        {"_id": quiz_day()},
+        {"$inc": {what: 1}, "$set": {"updated_at": utc_now()}},
+        upsert=True
+    )
+
+
 def ai_forward(route):
     """
     One place that talks to Groq. The key never leaves the server.
     """
+
+    settings_now = ai_settings()
+
+    if not settings_now['enabled'] or not settings_now['features'].get(route, True):
+
+        return jsonify({
+            "error": {
+                "message": settings_now['fallback_message']
+            }
+        }), 503
+
+    if settings_now['daily_limit'] and ai_usage_today().get('calls', 0) >= settings_now['daily_limit']:
+
+        return jsonify({
+            "error": {
+                "message": settings_now['fallback_message']
+            }
+        }), 429
+
+    ai_count('calls')
 
     ip = (
         request.headers.get('X-Forwarded-For', '')
@@ -5638,6 +12099,25 @@ def ai_forward(route):
             }
         }), 400
 
+    # A message with no words is not something the model can answer, and the
+    # upstream sits on it until the timeout instead of saying so. Refuse it
+    # here, in the same place and the same shape as the check above, so an
+    # incomplete call fails at once.
+    for message in messages:
+
+        if (
+            not isinstance(message, dict)
+            or not isinstance(message.get('content'), str)
+            or not message['content'].strip()
+        ):
+
+            return jsonify({
+                "error": {
+                    "message": "each message needs content"
+                },
+                "field": "messages"
+            }), 400
+
     model = data.get(
         'model',
         'openai/gpt-oss-120b'
@@ -5659,11 +12139,77 @@ def ai_forward(route):
     if 'temperature' in data:
         body['temperature'] = data['temperature']
 
-    if 'max_tokens' in data:
-        body['max_tokens'] = min(
-            int(data['max_tokens']),
-            1000
-        )
+    # The caller's own ceiling, raised only as far as the cap allows. Without
+    # one, a default big enough for a whole itinerary after reasoning.
+    requested = data.get('max_tokens')
+
+    if requested is None:
+
+        body['max_tokens'] = AI_MAX_TOKENS_DEFAULT
+
+    else:
+
+        try:
+            requested = int(requested)
+        except (TypeError, ValueError):
+
+            return jsonify({
+                "error": {
+                    "message": "max_tokens must be a number"
+                },
+                "field": "max_tokens"
+            }), 400
+
+        if requested < 1:
+
+            return jsonify({
+                "error": {
+                    "message": "max_tokens must be positive"
+                },
+                "field": "max_tokens"
+            }), 400
+
+        body['max_tokens'] = min(requested, AI_MAX_TOKENS_CAP)
+
+    # JSON mode, when the page asks for it.
+    response_format = data.get('response_format')
+
+    if response_format is not None:
+
+        allowed_formats = ('json_object', 'json_schema', 'text')
+
+        if (
+            not isinstance(response_format, dict)
+            or response_format.get('type') not in allowed_formats
+        ):
+
+            return jsonify({
+                "error": {
+                    "message": "response_format.type not allowed"
+                },
+                "field": "response_format"
+            }), 400
+
+        body['response_format'] = response_format
+
+    # Reasoning tokens are spent out of the same budget as the answer, so the
+    # default is the cheapest thinking this model offers. A caller that wants
+    # more can say so.
+    effort = data.get('reasoning_effort')
+
+    if effort is None:
+        effort = 'low'
+
+    if effort not in AI_REASONING_EFFORTS:
+
+        return jsonify({
+            "error": {
+                "message": "reasoning_effort not allowed"
+            },
+            "field": "reasoning_effort"
+        }), 400
+
+    body['reasoning_effort'] = effort
 
     if route == 'places':
         body['response_format'] = {
@@ -5672,21 +12218,17 @@ def ai_forward(route):
 
     try:
 
-        upstream = requests.post(
-            GROQ_API_URL,
-            json=body,
-            headers={
-                "Authorization": (
-                    f"Bearer {ai_key_for(route)}"
-                ),
-                "Content-Type": (
-                    "application/json"
-                )
-            },
-            timeout=AI_UPSTREAM_TIMEOUT
+        upstream, served_by_model = llm_post(
+            body,
+            route,
+            AI_UPSTREAM_TIMEOUT
         )
 
+        g.ai_model = served_by_model
+
     except requests.Timeout:
+
+        ai_count('failures')
 
         return jsonify({
             "error": {
@@ -5696,6 +12238,8 @@ def ai_forward(route):
 
     except Exception:
 
+        ai_count('failures')
+
         return jsonify({
             "error": {
                 "message": "AI request failed"
@@ -5704,12 +12248,14 @@ def ai_forward(route):
 
     if upstream.status_code != 200:
 
+        ai_count('failures')
+
         try:
             detail = upstream.json()
         except Exception:
             detail = None
 
-        message = (
+        message = redact_secrets(
             (detail or {})
             .get('error', {})
             .get('message')
@@ -5722,7 +12268,71 @@ def ai_forward(route):
             }
         }), upstream.status_code
 
-    return jsonify(upstream.json()), 200
+    payload = upstream.json()
+
+    # The fallback model is the smaller one. If its answer is cut short, or is
+    # not the JSON the page asked for, say so plainly rather than hand the page
+    # half a plan or try again in a loop.
+    if served_by_model == AI_FALLBACK_MODEL:
+
+        choice = (payload.get('choices') or [{}])[0]
+
+        content = (
+            (choice.get('message') or {}).get('content') or ''
+        )
+
+        if choice.get('finish_reason') == 'length':
+
+            return jsonify({
+                "error": {
+                    "message": (
+                        "The answer was cut short. "
+                        "Try a shorter request."
+                    )
+                }
+            }), 502
+
+        if (
+            (body.get('response_format') or {}).get('type') == 'json_object'
+            and content
+        ):
+
+            try:
+
+                json.loads(content)
+
+            except Exception:
+
+                return jsonify({
+                    "error": {
+                        "message": (
+                            "The model did not return a usable "
+                            "answer. Try again."
+                        )
+                    }
+                }), 502
+
+    # Say out loud what the upstream said about how it ended, so a page can
+    # tell "the model was cut off" from "the model failed".
+    try:
+
+        choice = (payload.get('choices') or [{}])[0]
+
+        payload['finish_reason'] = choice.get('finish_reason')
+
+        payload['content_length'] = len(
+            (choice.get('message') or {}).get('content') or ''
+        )
+
+        payload['max_tokens'] = body['max_tokens']
+
+        payload['reasoning_effort'] = body['reasoning_effort']
+
+    except Exception:
+
+        pass
+
+    return jsonify(payload), 200
 
 
 @app.route(
@@ -5753,8 +12363,8731 @@ def ai_places():
     return ai_forward('places')
 
 # ============================================================
+# 38. MODERATION
+# ============================================================
+
+# A report is one person's claim that something is wrong. It is not a
+# decision, so it sits in its own row until an admin answers it. Hiding is a
+# flag on the row that already existed: nothing is deleted, so an admin can
+# put back what they took down, and the audit log is append-only so the
+# history of who did what stays answerable.
+REPORTS_COLLECTION = 'community_reports'
+
+MODERATION_LOG_COLLECTION = 'moderation_log'
+
+REPORT_TARGET_TYPES = ('post', 'comment')
+
+REPORT_STATUSES = ('open', 'resolved', 'dismissed')
+
+REPORT_ACTIONS = ('hide', 'dismiss')
+
+MAX_REPORT_REASON = 80
+
+MAX_REPORT_NOTE = 500
+
+# The excerpt is what an admin reads in the list to decide what to open.
+REPORT_EXCERPT = 140
+
+
+def report_target(target_type, target_id):
+    """(row, None) or (None, response) for the thing a report points at."""
+    object_id = safe_object_id(target_id)
+
+    if not object_id:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Invalid target ID",
+            "field": "target_id"
+        }), 400)
+
+    if target_type == 'post':
+
+        row = mongo.db.community_posts.find_one({"_id": object_id})
+
+    else:
+
+        row = mongo.db.community_post_comments.find_one({"_id": object_id})
+
+    if not row:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That target does not exist.",
+            "field": "target_id"
+        }), 404)
+
+    return row, None
+
+
+def moderation_note(value, field='note'):
+    """(text, None) or (None, response): the short note on a decision."""
+    if value is None:
+
+        return '', None
+
+    if not isinstance(value, str):
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "note must be text.",
+            "field": field
+        }), 400)
+
+    note = value.strip()
+
+    if len(note) > MAX_REPORT_NOTE:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That note is too long.",
+            "field": field
+        }), 400)
+
+    return note, None
+
+
+def write_moderation_log(action, actor, target_type, target_id, note=None,
+                         extra=None):
+    """Append one row. The log is never edited, so it stays a history."""
+    row = {
+        "action": action,
+        "target_type": target_type,
+        "target_id": str(target_id),
+        "actor_id": str(actor['_id']) if actor else None,
+        "actor_username": (actor or {}).get('username'),
+        "note": note,
+        "at": utc_now(),
+        "ip": client_ip()
+    }
+
+    if extra:
+
+        row.update(extra)
+
+    mongo.db[MODERATION_LOG_COLLECTION].insert_one(row)
+
+    return row
+
+
+def report_response(row):
+    """One report as the admin queue reads it."""
+    return {
+        "report_id": str(row['_id']),
+        "target_type": row.get('target_type'),
+        "target_id": row.get('target_id'),
+        "reason": row.get('reason'),
+        "note": row.get('note'),
+        "reporter": row.get('reporter'),
+        "status": row.get('status'),
+        "created_at": iso_utc(row.get('created_at')),
+        "resolved_at": (
+            iso_utc(row.get('resolved_at'))
+            if row.get('resolved_at')
+            else None
+        ),
+        "resolved_by": row.get('resolved_by'),
+        "action": row.get('action')
+    }
+
+
+def report_target_card(row):
+    """The little bit of the reported thing an admin needs to judge it."""
+    if not row:
+
+        return {
+            "author": None,
+            "excerpt": None,
+            "hidden": True
+        }
+
+    body = (row.get('body') or '').strip()
+
+    return {
+        "author": row.get('username'),
+        "excerpt": body[:REPORT_EXCERPT],
+        "hidden": bool(row.get('hidden'))
+    }
+
+
+@app.route(
+    '/api/community/reports',
+    methods=['POST', 'OPTIONS']
+)
+def community_report():
+    """Flag a post or a comment. One open report per person per target."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        user = getattr(g, 'current_user', None)
+
+        data = request.get_json(silent=True) or {}
+
+        target_type = (data.get('target_type') or '').strip().lower()
+
+        if target_type not in REPORT_TARGET_TYPES:
+
+            return jsonify({
+                "status": "error",
+                "message": "target_type must be post or comment.",
+                "field": "target_type"
+            }), 400
+
+        target, error = report_target(target_type, data.get('target_id'))
+
+        if error:
+            return error
+
+        reason = data.get('reason')
+
+        if not isinstance(reason, str) or not reason.strip():
+
+            return jsonify({
+                "status": "error",
+                "message": "Say why you are reporting it.",
+                "field": "reason"
+            }), 400
+
+        reason = reason.strip()
+
+        if len(reason) > MAX_REPORT_REASON:
+
+            return jsonify({
+                "status": "error",
+                "message": "That reason is too long.",
+                "field": "reason"
+            }), 400
+
+        note, error = moderation_note(data.get('note'))
+
+        if error:
+            return error
+
+        target_id = str(target['_id'])
+
+        # Reporting the same thing twice is not a second complaint: the first
+        # one is still open, so the answer is the report they already made.
+        existing = mongo.db[REPORTS_COLLECTION].find_one({
+            "target_type": target_type,
+            "target_id": target_id,
+            "reporter": user.get('username'),
+            "status": "open"
+        })
+
+        if existing:
+
+            return jsonify({
+                "status": "success",
+                "report_id": str(existing['_id']),
+                "already_reported": True
+            }), 200
+
+        row = {
+            "target_type": target_type,
+            "target_id": target_id,
+            "reason": reason,
+            "note": note,
+            "reporter": user.get('username'),
+            "reporter_id": str(user['_id']),
+            "status": "open",
+            "created_at": utc_now(),
+            "resolved_at": None,
+            "resolved_by": None,
+            "action": None
+        }
+
+        result = mongo.db[REPORTS_COLLECTION].insert_one(row)
+
+        watch_report_pressure(target_type, target_id, reason)
+
+        row['_id'] = result.inserted_id
+
+        write_moderation_log(
+            'report.create',
+            user,
+            target_type,
+            target_id,
+            note=reason,
+            extra={"report_id": str(row['_id'])}
+        )
+
+        notify_staff(
+            'report',
+            user.get('username'),
+            text=(str(reason or '')[:120] or 'Reported ' + str(target_type)),
+            target='report'
+        )
+
+        return jsonify({
+            "status": "success",
+            "report_id": str(row['_id'])
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/admin/reports',
+    methods=['GET']
+)
+def admin_report_list():
+    """The queue an admin works from, open reports by default."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    try:
+
+        status = (request.args.get('status') or 'open').strip().lower()
+
+        if status != 'all' and status not in REPORT_STATUSES:
+
+            return jsonify({
+                "status": "error",
+                "message": "status must be open, resolved, dismissed or all.",
+                "field": "status"
+            }), 400
+
+        query = {} if status == 'all' else {"status": status}
+
+        rows = list(
+            mongo.db[REPORTS_COLLECTION]
+            .find(query)
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(200)
+        )
+
+        reports = []
+
+        for row in rows:
+
+            card = report_response(row)
+
+            target = None
+
+            object_id = safe_object_id(row.get('target_id'))
+
+            if object_id:
+
+                if row.get('target_type') == 'post':
+
+                    target = mongo.db.community_posts.find_one({
+                        "_id": object_id
+                    })
+
+                else:
+
+                    target = mongo.db.community_post_comments.find_one({
+                        "_id": object_id
+                    })
+
+            # A report about a row that no longer exists is not something an
+            # admin can act on, so an open one drops out of the queue. A closed
+            # one stays, because it is the history of a decision.
+            if target is None and row.get('status') == 'open':
+                continue
+
+            card["target"] = report_target_card(target)
+
+            reports.append(card)
+
+        return jsonify({
+            "status": "success",
+            "count": len(reports),
+            "reports": reports
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/admin/reports/<report_id>/resolve',
+    methods=['POST']
+)
+def admin_resolve_report(report_id):
+    """Hide what was reported, or close the report and leave it alone."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    try:
+
+        object_id = safe_object_id(report_id)
+
+        if not object_id:
+
+            return jsonify({
+                "status": "error",
+                "message": "Invalid report ID"
+            }), 400
+
+        report = mongo.db[REPORTS_COLLECTION].find_one({"_id": object_id})
+
+        if not report:
+
+            return jsonify({
+                "status": "error",
+                "message": "Report not found"
+            }), 404
+
+        if report.get('status') != 'open':
+
+            return jsonify({
+                "status": "error",
+                "message": "That report is already closed."
+            }), 409
+
+        data = request.get_json(silent=True) or {}
+
+        action = (data.get('action') or '').strip().lower()
+
+        if action not in REPORT_ACTIONS:
+
+            return jsonify({
+                "status": "error",
+                "message": "action must be hide or dismiss.",
+                "field": "action"
+            }), 400
+
+        note, error = moderation_note(data.get('note'))
+
+        if error:
+            return error
+
+        now = utc_now()
+
+        target_type = report.get('target_type')
+
+        target = None
+
+        object_target = safe_object_id(report.get('target_id'))
+
+        if object_target:
+
+            if target_type == 'post':
+
+                target = mongo.db.community_posts.find_one({
+                    "_id": object_target
+                })
+
+            else:
+
+                target = mongo.db.community_post_comments.find_one({
+                    "_id": object_target
+                })
+
+        if action == 'hide':
+
+            if not target:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "The reported row is gone."
+                }), 404
+
+            if target_type == 'post':
+
+                mongo.db.community_posts.update_one(
+                    {"_id": target['_id']},
+                    {"$set": {
+                        "hidden": True,
+                        "hidden_at": now,
+                        "hidden_by": admin.get('username')
+                    }}
+                )
+
+            else:
+
+                mongo.db.community_post_comments.update_one(
+                    {"_id": target['_id']},
+                    {"$set": {
+                        "hidden": True,
+                        "hidden_at": now,
+                        "hidden_by": admin.get('username')
+                    }}
+                )
+
+            write_moderation_log(
+                'target.hide',
+                admin,
+                target_type,
+                report.get('target_id'),
+                note=note,
+                extra={"report_id": str(report['_id'])}
+            )
+
+        mongo.db[REPORTS_COLLECTION].update_one(
+            {"_id": report['_id']},
+            {"$set": {
+                "status": 'resolved' if action == 'hide' else 'dismissed',
+                "action": action,
+                "resolution_note": note,
+                "resolved_at": now,
+                "resolved_by": admin.get('username')
+            }}
+        )
+
+        write_moderation_log(
+            'report.resolve',
+            admin,
+            target_type,
+            report.get('target_id'),
+            note=note,
+            extra={
+                "report_id": str(report['_id']),
+                "decision": action
+            }
+        )
+
+        closed = mongo.db[REPORTS_COLLECTION].find_one({"_id": report['_id']})
+
+        return jsonify({
+            "status": "success",
+            "report": report_response(closed)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/admin/posts/<post_id>/hide',
+    methods=['POST']
+)
+def admin_hide_post(post_id):
+    """Take a post out of the forum, or put it back. The row is kept."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    try:
+
+        object_id = safe_object_id(post_id)
+
+        if not object_id:
+
+            return jsonify({
+                "status": "error",
+                "message": "Invalid post ID"
+            }), 400
+
+        post = mongo.db.community_posts.find_one({"_id": object_id})
+
+        if not post:
+
+            return jsonify({
+                "status": "error",
+                "message": "Post not found"
+            }), 404
+
+        data = request.get_json(silent=True) or {}
+
+        hidden = data.get('hidden')
+
+        if not isinstance(hidden, bool):
+
+            return jsonify({
+                "status": "error",
+                "message": "hidden must be true or false.",
+                "field": "hidden"
+            }), 400
+
+        note, error = moderation_note(data.get('note'))
+
+        if error:
+            return error
+
+        now = utc_now()
+
+        mongo.db.community_posts.update_one(
+            {"_id": post['_id']},
+            {"$set": {
+                "hidden": hidden,
+                "hidden_at": now if hidden else None,
+                "hidden_by": admin.get('username') if hidden else None
+            }}
+        )
+
+        write_moderation_log(
+            'post.hide' if hidden else 'post.unhide',
+            admin,
+            'post',
+            str(post['_id']),
+            note=note
+        )
+
+        return jsonify({
+            "status": "success",
+            "post_id": str(post['_id']),
+            "hidden": hidden,
+            "hidden_by": admin.get('username') if hidden else None,
+            "hidden_at": iso_utc(now) if hidden else None
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+# ============================================================
+# 39. MEMBER PROFILE AND HIGHLIGHTS
+# ============================================================
+
+# A highlight is a titled group of someone's own stories, kept by id. Nothing
+# is copied: the story stays the story, so editing one changes it everywhere,
+# and a deleted story simply stops being found by the read below.
+
+HIGHLIGHTS_COLLECTION = 'community_highlights'
+
+MAX_HIGHLIGHT_TITLE = 40
+
+MAX_HIGHLIGHT_STORIES = 30
+
+
+def live_stories(username, story_ids):
+    """The caller's own stories among these ids, in the order given."""
+    wanted = []
+
+    for value in story_ids or []:
+
+        text = str(value or '').strip()
+
+        if text and text not in wanted:
+
+            wanted.append(text)
+
+    objects = [
+        object_id for object_id in (safe_object_id(value) for value in wanted)
+        if object_id
+    ]
+
+    if not objects:
+
+        return []
+
+    rows = mongo.db.community_posts.find({
+        "_id": {"$in": objects},
+        "kind": "story",
+        "username": username,
+        "hidden": {"$ne": True}
+    })
+
+    found = {str(row['_id']): row for row in rows}
+
+    return [found[value] for value in wanted if value in found]
+
+
+def story_cover(stories):
+    """The first picture in the newest story, which is the strip's cover."""
+    for story in stories:
+
+        for item in (story.get('media') or []):
+
+            url = (item or {}).get('url')
+
+            if url:
+                return url
+
+    return None
+
+
+@app.route(
+    '/api/community/users/<username>',
+    methods=['GET']
+)
+def community_member_profile(username):
+    """One account's card: who they are, and how much they have written."""
+    try:
+
+        target, error = member_or_error(username)
+
+        if error:
+            return error
+
+        name = target.get('username')
+
+        me = actor_username()
+
+        joined = target.get('community_joined_at') or target.get('created_at')
+
+        counts = follow_counts(name)
+
+        counts["posts"] = mongo.db.community_posts.count_documents({
+            "username": name,
+            "room": None,
+            "hidden": {"$ne": True}
+        })
+
+        # The support account publishes the line it answers on. Any other
+        # account's number stays private: it is not in the card at all.
+        published_phone = (
+            target.get('phone')
+            if target.get('role') == 'service'
+            else None
+        )
+
+        return jsonify({
+            "status": "success",
+            "username": name,
+            "profile_pic": target.get('profile_pic') or DEFAULT_PROFILE_PIC,
+            "verified": bool(target.get('verified')),
+            "display_name": target.get('display_name') or name,
+            "bio": target.get('bio') or '',
+            "country": target.get('country') or '',
+            "phone": published_phone,
+            "joined_at": forum_time(joined),
+            "counts": {
+                "posts": counts["posts"],
+                "followers": counts["followers"],
+                "following": counts["following"]
+            },
+            "you_follow": is_following(me, name),
+            "follows_you": is_following(name, me)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/highlights/<username>',
+    methods=['GET']
+)
+def community_highlights(username):
+    """Someone's highlights, newest first, with the stories they still hold."""
+    try:
+
+        target, error = member_or_error(username)
+
+        if error:
+            return error
+
+        name = target.get('username')
+
+        me = actor_username()
+
+        rows = list(
+            mongo.db[HIGHLIGHTS_COLLECTION]
+            .find({"username": name})
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(50)
+        )
+
+        data = []
+
+        for row in rows:
+
+            stories = live_stories(name, row.get('story_ids'))
+
+            # A highlight whose stories are all gone has nothing to show, so
+            # it drops out of the strip rather than opening on an empty page.
+            if not stories:
+                continue
+
+            saved = saved_post_ids(me, stories)
+
+            data.append({
+                "highlight_id": str(row['_id']),
+                "title": row.get('title'),
+                "cover_url": story_cover(stories),
+                "count": len(stories),
+                "stories": [
+                    build_post_response(story, me, saved) for story in stories
+                ]
+            })
+
+        return jsonify(data), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/highlights',
+    methods=['POST', 'OPTIONS']
+)
+def community_create_highlight():
+    """Group some of your own stories under a title."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        user = getattr(g, 'current_user', None)
+
+        data = request.get_json(silent=True) or {}
+
+        title = data.get('title')
+
+        if not isinstance(title, str) or not title.strip():
+
+            return jsonify({
+                "status": "error",
+                "message": "Give the highlight a title.",
+                "field": "title"
+            }), 400
+
+        title = title.strip()
+
+        if len(title) > MAX_HIGHLIGHT_TITLE:
+
+            return jsonify({
+                "status": "error",
+                "message": "That title is too long.",
+                "field": "title"
+            }), 400
+
+        story_ids = data.get('story_ids')
+
+        if not isinstance(story_ids, list) or not story_ids:
+
+            return jsonify({
+                "status": "error",
+                "message": "Pick at least one story.",
+                "field": "story_ids"
+            }), 400
+
+        if len(story_ids) > MAX_HIGHLIGHT_STORIES:
+
+            return jsonify({
+                "status": "error",
+                "message": "That is too many stories for one highlight.",
+                "field": "story_ids"
+            }), 400
+
+        name = user.get('username')
+
+        stories = live_stories(name, story_ids)
+
+        asked = {str(value or '').strip() for value in story_ids}
+
+        # An id that is missing, is not a story, is hidden, or belongs to
+        # someone else is not the caller's to collect.
+        if len(stories) != len(asked):
+
+            return jsonify({
+                "status": "error",
+                "message": "story_ids must be your own stories.",
+                "field": "story_ids"
+            }), 400
+
+        row = {
+            "username": name,
+            "title": title,
+            "story_ids": [str(story['_id']) for story in stories],
+            "created_at": utc_now()
+        }
+
+        result = mongo.db[HIGHLIGHTS_COLLECTION].insert_one(row)
+
+        row['_id'] = result.inserted_id
+
+        return jsonify({
+            "status": "success",
+            "highlight_id": str(row['_id']),
+            "title": title,
+            "count": len(stories),
+            "cover_url": story_cover(stories)
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/highlights/<highlight_id>',
+    methods=['DELETE']
+)
+def community_delete_highlight(highlight_id):
+    """The owner takes their own highlight down. The stories stay."""
+    try:
+
+        user = getattr(g, 'current_user', None)
+
+        object_id = safe_object_id(highlight_id)
+
+        if not object_id:
+
+            return jsonify({
+                "status": "error",
+                "message": "Highlight not found"
+            }), 404
+
+        row = mongo.db[HIGHLIGHTS_COLLECTION].find_one({"_id": object_id})
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "Highlight not found"
+            }), 404
+
+        if row.get('username') != user.get('username'):
+
+            return jsonify({
+                "status": "error",
+                "message": "You can only delete your own highlights."
+            }), 403
+
+        mongo.db[HIGHLIGHTS_COLLECTION].delete_one({"_id": row['_id']})
+
+        return jsonify({
+            "status": "success",
+            "highlight_id": str(row['_id']),
+            "deleted": True
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+# ============================================================
 # 35. START APP
 # ============================================================
+
+
+# ---------------------------------------------------------------------------
+# The chat's own rules: what an account agreed to, who blocked whom, and the
+# two things an admin can do about an account. Everything here reads the
+# account, never the browser.
+# ---------------------------------------------------------------------------
+
+# Bump this when the rules page changes: everyone is asked again, once.
+RULES_VERSION = '2026-12-08'
+
+BLOCKS_COLLECTION = 'community_blocks'
+
+# Writing needs an account that agreed to the rules it was shown. Reading is
+# left open, so somebody can look around before agreeing to anything.
+RULES_REQUIRED_PATHS = {
+    '/api/community/send',
+    '/api/community/reply',
+    '/api/community/create-room',
+    '/api/community/join-room',
+    '/api/community/upload',
+    '/api/community/posts',
+}
+
+
+def author_verified(username):
+    """Whether the account carries the badge right now.
+
+    Cached for the length of one request, so a page of messages costs one
+    query per author, and never answered from a stale copy across requests.
+    """
+    if not username:
+        return False
+    cache = getattr(g, '_verified_cache', None)
+    if cache is None:
+        cache = {}
+        g._verified_cache = cache
+    key = str(username)
+    if key in cache:
+        return cache[key]
+    row = mongo.db.users.find_one({"username": key}, {"verified": 1})
+    value = bool((row or {}).get('verified'))
+    cache[key] = value
+    return value
+
+
+def rules_accepted(user):
+    """The account agreed to the rules that are showing today."""
+    return bool(user) and (user.get('rules_version') or '') == RULES_VERSION
+
+
+def blocked_usernames(user):
+    """Everyone this account blocked, and everyone who blocked it."""
+    name = (user or {}).get('username')
+    if not name:
+        return []
+    names = set()
+    for row in mongo.db[BLOCKS_COLLECTION].find(
+        {"$or": [{"blocker": name}, {"blocked": name}]},
+        {"blocker": 1, "blocked": 1, "_id": 0},
+    ):
+        other = (
+            row.get('blocked')
+            if row.get('blocker') == name
+            else row.get('blocker')
+        )
+        if other and other != name:
+            names.add(other)
+    return sorted(names)
+
+
+def blocks_between(one, other):
+    """True when either of the two blocked the other."""
+    if not one or not other or one == other:
+        return False
+    row = mongo.db[BLOCKS_COLLECTION].find_one({
+        "$or": [
+            {"blocker": one, "blocked": other},
+            {"blocker": other, "blocked": one},
+        ]
+    })
+    return row is not None
+
+
+def private_room_partner(room, me):
+    """The other person in a two-person room, or None for any other room."""
+    if not room or room == GLOBAL_ROOM:
+        return None
+    row = mongo.db.custom_rooms.find_one({"room_id": room})
+    if not row:
+        return None
+    members = [m for m in (row.get('members') or []) if m]
+    others = [m for m in members if m != me]
+    if len(members) == 2 and len(others) == 1:
+        return others[0]
+    return None
+
+
+@app.route(
+    '/api/community/rules-state',
+    methods=['GET']
+)
+def community_rules_state():
+    """What this account agreed to, and what it is being asked to agree to."""
+    user = getattr(g, 'current_user', None)
+    accepted_at = user.get('rules_accepted_at') if user else None
+    return jsonify({
+        "status": "success",
+        "version": RULES_VERSION,
+        "accepted": rules_accepted(user),
+        "accepted_at": (
+            iso_utc(accepted_at) if accepted_at else None
+        )
+    }), 200
+
+
+@app.route(
+    '/api/community/accept-rules',
+    methods=['POST']
+)
+def community_accept_rules():
+    """Record the agreement on the account, once per version of the rules."""
+    user = getattr(g, 'current_user', None)
+    if not user:
+        return jsonify({
+            "status": "error",
+            "message": "Not signed in.",
+            "code": "auth_required"
+        }), 401
+    if user.get('banned'):
+        return jsonify({
+            "status": "error",
+            "message": "This account is banned from the community.",
+            "code": "banned"
+        }), 403
+    now = utc_now()
+    mongo.db.users.update_one(
+        {"_id": user['_id']},
+        {"$set": {
+            "rules_accepted_at": now,
+            "rules_version": RULES_VERSION
+        }}
+    )
+    return jsonify({
+        "status": "success",
+        "accepted": True,
+        "version": RULES_VERSION,
+        "accepted_at": iso_utc(now)
+    }), 200
+
+
+@app.route(
+    '/api/community/blocks',
+    methods=['GET']
+)
+def community_blocks():
+    """The people this account blocked."""
+    user = getattr(g, 'current_user', None)
+    name = (user or {}).get('username')
+    rows = mongo.db[BLOCKS_COLLECTION].find(
+        {"blocker": name}
+    ).sort([("created_at", -1), ("_id", -1)]).limit(200)
+    blocked = []
+    for row in rows:
+        created = row.get('created_at')
+        blocked.append({
+            "username": row.get('blocked'),
+            "reason": row.get('reason') or '',
+            "created_at": iso_utc(created) if created else None
+        })
+    return jsonify({
+        "status": "success",
+        "count": len(blocked),
+        "blocked": blocked
+    }), 200
+
+
+@app.route(
+    '/api/community/block/<username>',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
+def community_block(username):
+    """Block or unblock one account. One row per pair, so it is idempotent."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+    try:
+        user = getattr(g, 'current_user', None)
+        me = (user or {}).get('username')
+        if not me:
+            return jsonify({
+                "status": "error",
+                "message": "Not signed in.",
+                "code": "auth_required"
+            }), 401
+        target, error = member_or_error(username)
+        if error:
+            return error
+        other = target.get('username')
+        if other == me:
+            return jsonify({
+                "status": "error",
+                "message": "You cannot block yourself.",
+                "field": "username"
+            }), 400
+        if request.method == 'DELETE':
+            mongo.db[BLOCKS_COLLECTION].delete_many({
+                "blocker": me,
+                "blocked": other
+            })
+            return jsonify({
+                "status": "success",
+                "blocked": False,
+                "username": other
+            }), 200
+        data = request.get_json(silent=True) or {}
+        reason = (data.get('reason') or '').strip()[:300]
+        now = utc_now()
+        change = {"$set": {"updated_at": now},
+                  "$setOnInsert": {"blocker": me, "blocked": other,
+                                   "created_at": now}}
+        # The first reason a person gave stays; a later block only refreshes
+        # the row, and a reason typed this time replaces it.
+        if reason:
+            change["$set"]["reason"] = reason
+        else:
+            change["$setOnInsert"]["reason"] = ''
+        mongo.db[BLOCKS_COLLECTION].update_one(
+            {"blocker": me, "blocked": other},
+            change,
+            upsert=True
+        )
+        return jsonify({
+            "status": "success",
+            "blocked": True,
+            "username": other
+        }), 201
+    except Exception as e:
+        return server_error(e)
+
+
+@app.route(
+    '/api/admin/users/<username>/ban',
+    methods=['POST']
+)
+def admin_ban_user(username):
+    """Stop an account using the community, with a reason on the record."""
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    reason = (data.get('reason') or '').strip()
+    if not reason:
+        return jsonify({
+            "status": "error",
+            "message": "Say why this account is being banned.",
+            "field": "reason"
+        }), 400
+    target, error = member_or_error(username)
+    if error:
+        return error
+    now = utc_now()
+    # token_version moves, so a session that is already open stops working.
+    mongo.db.users.update_one(
+        {"_id": target['_id']},
+        {
+            "$set": {
+                "banned": True,
+                "banned_at": now,
+                "banned_reason": reason,
+                "banned_by": (admin or {}).get('username')
+            },
+            "$inc": {"token_version": 1}
+        }
+    )
+    audit(admin, "user.ban", target, {"reason": reason})
+
+    return jsonify({
+        "status": "success",
+        "username": target.get('username'),
+        "banned": True,
+        "reason": reason
+    }), 200
+
+
+@app.route(
+    '/api/admin/users/<username>/unban',
+    methods=['POST']
+)
+def admin_unban_user(username):
+    """Let a banned account back in."""
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+    target, error = member_or_error(username)
+    if error:
+        return error
+    mongo.db.users.update_one(
+        {"_id": target['_id']},
+        {
+            "$set": {"banned": False},
+            "$unset": {"banned_reason": "", "banned_at": ""}
+        }
+    )
+    audit(admin, "user.unban", target, {})
+
+    return jsonify({
+        "status": "success",
+        "username": target.get('username'),
+        "banned": False
+    }), 200
+
+
+@app.route(
+    '/api/admin/users/<username>/remove-from-community',
+    methods=['POST']
+)
+def admin_remove_from_community(username):
+    """Take an account out of the community and leave the account itself.
+
+    Everything it wrote goes, the same way a closed account's content goes,
+    and the account row is put back with the same id so a sign-in still
+    finds it. Coming back means accepting the rules again.
+    """
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+    target, error = member_or_error(username)
+    if error:
+        return error
+    doc = mongo.db.users.find_one({"_id": target['_id']})
+    if not doc:
+        return jsonify({
+            "status": "error",
+            "message": "That account was not found."
+        }), 404
+    keep_id = doc.get('_id')
+    removed = purge_account(doc)
+    survivor = {k: v for k, v in doc.items() if k != '_id'}
+    survivor['community_left'] = True
+    survivor['community_left_at'] = utc_now()
+    survivor['community_left_by'] = (admin or {}).get('username')
+    survivor['online'] = False
+    survivor.pop('community_joined_at', None)
+    survivor.pop('rules_version', None)
+    survivor.pop('rules_accepted_at', None)
+    survivor['_id'] = keep_id
+    mongo.db.users.insert_one(survivor)
+    return jsonify({
+        "status": "success",
+        "username": target.get('username'),
+        "removed": removed
+    }), 200
+
+
+def admin_accounts_left(excluding_id=None):
+    """How many accounts could still run the panel, not counting one."""
+    names = [
+        name.strip().lower()
+        for name in os.environ.get('ADMIN_USERNAMES', '').split(',')
+        if name.strip()
+    ]
+
+    left = 0
+
+    for row in mongo.db.users.find({}):
+
+        if excluding_id is not None and str(row.get('_id')) == str(excluding_id):
+            continue
+
+        if (row.get('role') == 'admin'
+                or str(row.get('username', '')).lower() in names):
+            left += 1
+
+    return left
+
+
+@app.route(
+    '/api/admin/users/<username>/delete',
+    methods=['POST']
+)
+def admin_delete_account(username):
+    """Close an account for good: the row and everything it owns.
+
+    Two refusals, both about not locking the panel: an admin cannot delete
+    the account they are signed in with, and the last admin cannot be
+    deleted at all. Everything else goes through purge_account, the same
+    sweep a closed account goes through, and the row itself last.
+    """
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    reason = (data.get('reason') or '').strip()
+    if not reason:
+        return jsonify({
+            "status": "error",
+            "message": "Say why this account is being closed.",
+            "field": "reason"
+        }), 400
+    target, error = member_or_error(username)
+    if error:
+        return error
+    if target.get('username') == (admin or {}).get('username'):
+        return jsonify({
+            "status": "error",
+            "message": "You cannot close the account you are signed in with.",
+            "code": "not_allowed"
+        }), 400
+    if is_admin(target) and admin_accounts_left(target.get('_id')) == 0:
+        return jsonify({
+            "status": "error",
+            "message": "This is the last admin. Promote another one first.",
+            "code": "not_allowed"
+        }), 400
+    # purge_account already takes the account row last; it reports how many
+    # rows it reached, so the panel can say what was removed.
+    removed = purge_account(target)
+    audit(admin, "user.delete", target, {"reason": reason, "removed": removed})
+
+    return jsonify({
+        "status": "success",
+        "username": target.get('username'),
+        "removed": removed
+    }), 200
+
+@app.before_request
+def enforce_bans_and_rules():
+    """One place that decides whether this account may write at all.
+
+    Runs after the sign-in guard, so the caller is already resolved. Reading
+    stays open; writing in the community needs an account in good standing
+    that agreed to the rules on show.
+    """
+    if request.method == 'OPTIONS':
+        return None
+    path = request.path
+    if path == '/login' and request.method == 'POST':
+        data = request.get_json(silent=True) or {}
+        email = (data.get('email') or '').strip().lower()
+        if email:
+            row = mongo.db.users.find_one(
+                {"email": email},
+                {"banned": 1, "banned_reason": 1}
+            )
+            if row and row.get('banned'):
+                return jsonify({
+                    "status": "error",
+                    "message": "This account is banned from the community.",
+                    "code": "banned",
+                    "reason": row.get('banned_reason') or ''
+                }), 403
+        return None
+    if not (path.startswith('/api/community/') or path.startswith('/api/admin/')):
+        return None
+    user = getattr(g, 'current_user', None)
+    if not user:
+        return None
+    if user.get('banned'):
+        return jsonify({
+            "status": "error",
+            "message": "This account is banned from the community.",
+            "code": "banned",
+            "reason": user.get('banned_reason') or ''
+        }), 403
+    me = user.get('username')
+    room = clean_optional_room(
+        request.args.get('room')
+        or (request.get_json(silent=True) or {}).get('room')
+    )
+    partner = private_room_partner(room, me)
+    if partner and blocks_between(me, partner):
+        return jsonify({
+            "status": "error",
+            "message": "This conversation is closed because one of you blocked the other.",
+            "code": "blocked"
+        }), 403
+    if path in RULES_REQUIRED_PATHS and not rules_accepted(user):
+        return jsonify({
+            "status": "error",
+            "message": "Accept the community rules to take part.",
+            "code": "rules_required"
+        }), 403
+    return None
+
+
+# ============================================================
+# 41. GROUPS, SUPPORT AND REPORTS FROM THE CHAT
+#
+# A group is a room the person who made it fills with people they chose, so
+# the room id is not a key: membership is. Support is one account people can
+# always write to, answered from the admin side. A report made inside the chat
+# is its own queue, because a chat message is not a post and an admin reading
+# it needs the room it came from.
+# ============================================================
+
+GROUP_MAX_MEMBERS = 50
+
+# The name of the support account lives here and nowhere else.
+SUPPORT_USERNAME = os.environ.get('SUPPORT_USERNAME', 'support')
+SUPPORT_NAME = os.environ.get('SUPPORT_NAME', 'Smart Traveller Support')
+SUPPORT_PHONE = os.environ.get('SUPPORT_PHONE', '+201551352658')
+SUPPORT_EMAIL_DEFAULT = os.environ.get(
+    'SUPPORT_EMAIL',
+    'Yasineabosalam2@gmail.com'
+)
+
+SITE_SETTINGS_ID = 'site'
+
+
+def site_settings():
+    """
+    The settings an admin can change from the panel, with the environment as
+    the starting point.
+
+    Read on every request instead of cached at import: a number changed in the
+    panel has to show up in the chat straight away, not after the next deploy.
+    """
+    doc = mongo.db.settings.find_one({"_id": SITE_SETTINGS_ID}) or {}
+
+    return {
+        "support_phone": doc.get('support_phone') or SUPPORT_PHONE,
+        "support_email": doc.get('support_email') or SUPPORT_EMAIL_DEFAULT,
+    }
+
+
+def support_phone():
+    return site_settings()['support_phone']
+
+
+SUPPORT_EMAIL = os.environ.get('SUPPORT_EMAIL', 'Yasineabosalam2@gmail.com')
+# Set on the server, never in the code: with it the support account can sign
+# in; without it the account stays a mailbox nobody can log into.
+SUPPORT_PASSWORD = os.environ.get('SUPPORT_PASSWORD', '')
+
+CHAT_REPORTS_COLLECTION = 'community_chat_reports'
+CHAT_REPORT_TYPES = ('message', 'user')
+CHAT_REPORT_KINDS = ('problem', 'security')
+CHAT_REPORT_REASON_MAX = 300
+CHAT_REPORT_EXCERPT = 280
+
+VERIFICATION_REQUESTS_COLLECTION = 'verification_requests'
+
+
+def room_is_closed(room):
+    """A room only its members may use: a group, or a private support thread."""
+    if not room:
+        return False
+
+    row = mongo.db.custom_rooms.find_one(
+        {"room_id": room},
+        {"is_group": 1, "is_private": 1}
+    )
+
+    if not row:
+        return False
+
+    return bool(row.get('is_group') or row.get('is_private'))
+
+
+def group_member_list(raw, creator):
+    """(members, None) or (None, response) for the people a group was given.
+
+    Nobody can be added twice, the maker is always in it, and every name has
+    to be an account that can still use the community.
+    """
+    if raw is None:
+        return [creator], None
+
+    if not isinstance(raw, list):
+        return None, (jsonify({
+            "status": "error",
+            "message": "members must be a list of usernames.",
+            "field": "members"
+        }), 400)
+
+    names = []
+
+    for value in raw:
+        if not isinstance(value, str):
+            continue
+
+        name = value.strip()[:64]
+
+        if not name or name == creator or name in names:
+            continue
+
+        names.append(name)
+
+    if len(names) > GROUP_MAX_MEMBERS:
+        return None, (jsonify({
+            "status": "error",
+            "message": "A group holds at most %d people." % GROUP_MAX_MEMBERS,
+            "field": "members"
+        }), 400)
+
+    for name in names:
+        row = mongo.db.users.find_one({
+            "username": name,
+            "community_left": {"$ne": True},
+            "banned": {"$ne": True}
+        }, {"username": 1})
+
+        if not row:
+            return None, (jsonify({
+                "status": "error",
+                "message": "%s is not in the community." % name,
+                "field": "members"
+            }), 400)
+
+    return [creator] + names, None
+
+
+def support_account_upsert(now=None):
+    """The write that keeps the support account in step.
+
+    One field in one place: Mongo refuses a document that names the same
+    path in both $set and $setOnInsert ("would create a conflict at
+    'email'"), so every shared field lives in $set only. The in-memory
+    database the tests use does not police this, the live one does.
+    """
+    now = now or utc_now()
+
+    return {
+        "$set": {
+            "display_name": SUPPORT_NAME,
+            "role": "service",
+            "phone": support_phone(),
+            "email": SUPPORT_EMAIL
+        },
+        "$setOnInsert": {
+            "username": SUPPORT_USERNAME,
+            "profile_pic": DEFAULT_PROFILE_PIC,
+            "community_joined_at": now,
+            "created_at": now,
+            "verified": False,
+            "password": ""
+        }
+    }
+
+
+def ensure_support_account():
+    """The one account people write to when something is wrong.
+
+    Made on first use so a fresh database has it too. It has no password on
+    purpose: replies are written from the admin side, never by signing in.
+    """
+    now = utc_now()
+
+    mongo.db.users.update_one(
+        {"username": SUPPORT_USERNAME},
+        support_account_upsert(now),
+        upsert=True
+    )
+
+    account = mongo.db.users.find_one({"username": SUPPORT_USERNAME})
+
+    # The person who answers the line signs in like anybody else, so the
+    # account needs a real password. It comes from the server's environment,
+    # and it is only written once: changing it later is an account change.
+    if account and SUPPORT_PASSWORD and not account.get('password'):
+        mongo.db.users.update_one(
+            {"username": SUPPORT_USERNAME},
+            {"$set": {
+                "password": bcrypt.generate_password_hash(
+                    SUPPORT_PASSWORD
+                ).decode('utf-8')
+            }}
+        )
+        account = mongo.db.users.find_one({"username": SUPPORT_USERNAME})
+
+    return account
+
+
+def support_room_id(username):
+    """One thread per person, and the same one every time."""
+    digest = hashlib.sha256(
+        ("support:" + username).encode('utf-8')
+    ).hexdigest()[:12]
+
+    return "support_" + digest
+
+
+def support_room_for(username):
+    ensure_support_account()
+
+    room = support_room_id(username)
+    now = utc_now()
+
+    mongo.db.custom_rooms.update_one(
+        {"room_id": room},
+        {"$setOnInsert": {
+            "room_id": room,
+            "room_name": SUPPORT_NAME,
+            "creator": SUPPORT_USERNAME,
+            "members": [SUPPORT_USERNAME, username],
+            "is_private": True,
+            "is_support": True,
+            "kind": ROOM_KIND_SUPPORT,
+            "created_at": now,
+            "created_at_text": now.strftime('%Y-%m-%d %H:%M')
+        }},
+        upsert=True
+    )
+
+    return room
+
+
+@app.route('/api/community/support-open', methods=['POST', 'OPTIONS'])
+def support_open():
+    """The support thread for whoever is signed in."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+    username = (user or {}).get('username')
+
+    if not username:
+        return jsonify({
+            "status": "error",
+            "message": "Sign in first.",
+            "code": "auth_required"
+        }), 401
+
+    if username == SUPPORT_USERNAME:
+        return jsonify({
+            "status": "error",
+            "message": "Support does not write to itself.",
+            "code": "not_allowed"
+        }), 400
+
+    return jsonify({
+        "status": "success",
+        "room_id": support_room_for(username),
+        "support": {
+            "username": SUPPORT_USERNAME,
+            "name": SUPPORT_NAME,
+            "phone": support_phone()
+        }
+    }), 200
+
+
+@app.route('/api/admin/support/threads', methods=['GET'])
+def admin_support_threads():
+    """Every support thread, the newest first, with the last thing said."""
+    staff, error = support_staff_or_forbidden()
+
+    if error:
+        return error
+
+    ensure_support_account()
+
+    threads = []
+
+    rows = mongo.db.custom_rooms.find(
+        {"is_support": True}
+    ).sort([("created_at", -1), ("_id", -1)]).limit(100)
+
+    for row in rows:
+        room = row.get('room_id')
+        person = None
+
+        for name in (row.get('members') or []):
+            if name != SUPPORT_USERNAME:
+                person = name
+                break
+
+        last = mongo.db.community_messages.find_one(
+            {"room": room},
+            sort=[("created_at", -1), ("_id", -1)]
+        )
+
+        threads.append({
+            "room": room,
+            "username": person,
+            "last_message": (last or {}).get('message') or '',
+            "last_author": (last or {}).get('username'),
+            "last_at": iso_utc(last['created_at']) if last and last.get('created_at') else None,
+            # Waiting means the last word in the thread is the person's.
+            "waiting": bool(last) and last.get('username') == person
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(threads),
+        "support": {
+            "username": SUPPORT_USERNAME,
+            "name": SUPPORT_NAME,
+            "phone": support_phone()
+        },
+        "threads": threads
+    }), 200
+
+
+@app.route('/api/admin/support/threads/cleanup', methods=['POST', 'OPTIONS'])
+def admin_support_threads_cleanup():
+    """Remove support threads nobody is left in and nothing was said in.
+
+    A thread whose member account is gone and which holds no message is
+    left over from a closed account: it shows in Support as a blank row
+    with no name. A thread that carries words is never touched here, and
+    neither is one whose person still has an account.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    body = request.get_json(silent=True) or {}
+    dry_run = bool(body.get('dry_run'))
+
+    removed = []
+    kept = []
+
+    rows = list(mongo.db.custom_rooms.find({"is_support": True}))
+
+    for row in rows:
+        room = row.get('room_id')
+        person = None
+
+        for name in (row.get('members') or []):
+            if name and name != SUPPORT_USERNAME:
+                person = name
+                break
+
+        said = mongo.db.community_messages.count_documents({"room": room})
+        account = None
+
+        if person:
+            account = mongo.db.users.find_one(
+                {"username": person}, {"username": 1}
+            )
+
+        if person and account:
+            continue
+
+        if said:
+            kept.append({"room_id": room, "messages": said})
+            continue
+
+        removed.append(room)
+
+        if not dry_run:
+            mongo.db.custom_rooms.delete_many({"room_id": room})
+
+    return jsonify({
+        "status": "success",
+        "dry_run": dry_run,
+        "removed": len(removed),
+        "rooms": removed,
+        "kept": kept
+    }), 200
+
+
+@app.route('/api/admin/support/reply', methods=['POST'])
+def admin_support_reply():
+    """Answer a person in their support thread, as support."""
+    staff, error = support_staff_or_forbidden()
+
+    if error:
+        return error
+
+    data = request.get_json(silent=True) or {}
+    room = data.get('room')
+    message = data.get('message')
+
+    if not isinstance(room, str) or not room.strip():
+        return jsonify({
+            "status": "error",
+            "message": "Say which thread.",
+            "field": "room"
+        }), 400
+
+    room = room.strip()[:64]
+
+    if not isinstance(message, str) or not message.strip():
+        return jsonify({
+            "status": "error",
+            "message": "Write an answer first.",
+            "field": "message"
+        }), 400
+
+    row = mongo.db.custom_rooms.find_one({"room_id": room, "is_support": True})
+
+    if not row:
+        return jsonify({
+            "status": "error",
+            "message": "No such support thread.",
+            "code": "no_such_room"
+        }), 404
+
+    now = utc_now()
+
+    doc = {
+        "msg_id": "msg_" + secrets.token_hex(8),
+        "room": room,
+        "username": SUPPORT_USERNAME,
+        "profile_pic": DEFAULT_PROFILE_PIC,
+        "message": message.strip()[:4000],
+        "message_type": "text",
+        "reactions": {},
+        "read_by": [SUPPORT_USERNAME],
+        "edited": False,
+        "created_at": now
+    }
+
+    result = mongo.db.community_messages.insert_one(doc)
+    doc['_id'] = result.inserted_id
+
+    audit(staff, "support.reply", None, {"room": room})
+
+    return jsonify({
+        "status": "success",
+        "message_row": build_message_response(doc)
+    }), 201
+
+
+@app.route('/api/community/report-chat', methods=['POST', 'OPTIONS'])
+def report_chat():
+    """Report a message or an account from inside the chat.
+
+    kind says what it is: a problem with the app, or something that needs to
+    be looked at as a security matter. Both land in the same queue for an
+    admin, told apart by kind.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+    me = (user or {}).get('username')
+
+    if not me:
+        return jsonify({
+            "status": "error",
+            "message": "Sign in first.",
+            "code": "auth_required"
+        }), 401
+
+    data = request.get_json(silent=True) or {}
+
+    target_type = (data.get('target_type') or '').strip().lower()
+
+    if target_type not in CHAT_REPORT_TYPES:
+        return jsonify({
+            "status": "error",
+            "message": "target_type must be message or user.",
+            "field": "target_type"
+        }), 400
+
+    kind = (data.get('kind') or 'problem').strip().lower()
+
+    if kind not in CHAT_REPORT_KINDS:
+        return jsonify({
+            "status": "error",
+            "message": "kind must be problem or security.",
+            "field": "kind"
+        }), 400
+
+    reason = data.get('reason')
+
+    if not isinstance(reason, str) or not reason.strip():
+        return jsonify({
+            "status": "error",
+            "message": "Say what happened.",
+            "field": "reason"
+        }), 400
+
+    reason = reason.strip()[:CHAT_REPORT_REASON_MAX]
+
+    target_id = data.get('target_id')
+
+    if not isinstance(target_id, str) or not target_id.strip():
+        return jsonify({
+            "status": "error",
+            "message": "Say what you are reporting.",
+            "field": "target_id"
+        }), 400
+
+    target_id = target_id.strip()[:120]
+
+    room = None
+    excerpt = None
+
+    if target_type == 'message':
+        row = mongo.db.community_messages.find_one({"msg_id": target_id})
+
+        if not row:
+            # Older rows carry no msg_id of their own, so the stored id is
+            # the other name the page may know a message by.
+            object_id = safe_object_id(target_id)
+
+            if object_id:
+                row = mongo.db.community_messages.find_one({"_id": object_id})
+
+        if not row:
+            return jsonify({
+                "status": "error",
+                "message": "That message is not there.",
+                "code": "no_such_message"
+            }), 404
+
+        # One name for this message from here on, so a second report of the
+        # same message is recognised as the same complaint.
+        target_id = row.get('msg_id') or str(row['_id'])
+        target_user = row.get('username')
+        room = row.get('room')
+        excerpt = (row.get('message') or '')[:CHAT_REPORT_EXCERPT]
+    else:
+        row = mongo.db.users.find_one({"username": target_id}, {"username": 1})
+
+        if not row:
+            return jsonify({
+                "status": "error",
+                "message": "No such account.",
+                "code": "no_such_user"
+            }), 404
+
+        target_user = row.get('username')
+
+    if target_user == me:
+        return jsonify({
+            "status": "error",
+            "message": "You cannot report yourself.",
+            "field": "target_id"
+        }), 400
+
+    existing = mongo.db[CHAT_REPORTS_COLLECTION].find_one({
+        "target_type": target_type,
+        "target_id": target_id,
+        "reporter": me,
+        "kind": kind,
+        "status": "open"
+    })
+
+    if existing:
+        return jsonify({
+            "status": "success",
+            "report_id": str(existing['_id']),
+            "already_reported": True
+        }), 200
+
+    now = utc_now()
+
+    doc = {
+        "target_type": target_type,
+        "target_id": target_id,
+        "target_user": target_user,
+        "room": room,
+        "excerpt": excerpt,
+        "kind": kind,
+        "reason": reason,
+        "reporter": me,
+        "reporter_id": str(user['_id']),
+        "status": "open",
+        "created_at": now,
+        "resolved_at": None,
+        "resolved_by": None,
+        "action": None
+    }
+
+    result = mongo.db[CHAT_REPORTS_COLLECTION].insert_one(doc)
+
+    return jsonify({
+        "status": "success",
+        "report_id": str(result.inserted_id),
+        "kind": kind
+    }), 201
+
+
+def chat_report_out(row):
+    created = row.get('created_at')
+
+    return {
+        "report_id": str(row.get('_id')),
+        "target_type": row.get('target_type'),
+        "target_id": row.get('target_id'),
+        "target_user": row.get('target_user'),
+        "room": row.get('room'),
+        "excerpt": row.get('excerpt'),
+        "kind": row.get('kind'),
+        "reason": row.get('reason'),
+        "reporter": row.get('reporter'),
+        "status": row.get('status'),
+        "action": row.get('action'),
+        "created_at": iso_utc(created) if created else None
+    }
+
+
+@app.route('/api/admin/chat-reports', methods=['GET'])
+def admin_chat_reports():
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    status = (request.args.get('status') or 'open').strip().lower()
+
+    if status not in ('open', 'closed', 'all'):
+        status = 'open'
+
+    query = {} if status == 'all' else {"status": status}
+
+    rows = mongo.db[CHAT_REPORTS_COLLECTION].find(query).sort(
+        [("created_at", -1), ("_id", -1)]
+    ).limit(100)
+
+    reports = [chat_report_out(row) for row in rows]
+
+    return jsonify({
+        "status": "success",
+        "count": len(reports),
+        "reports": reports
+    }), 200
+
+
+@app.route('/api/admin/chat-reports/<report_id>/resolve', methods=['POST'])
+def admin_resolve_chat_report(report_id):
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    object_id = safe_object_id(report_id)
+
+    if not object_id:
+        return jsonify({
+            "status": "error",
+            "message": "Invalid report ID",
+            "field": "report_id"
+        }), 400
+
+    data = request.get_json(silent=True) or {}
+    action = (data.get('action') or 'dismissed').strip().lower()
+
+    if action not in ('dismissed', 'actioned'):
+        return jsonify({
+            "status": "error",
+            "message": "action must be dismissed or actioned.",
+            "field": "action"
+        }), 400
+
+    row = mongo.db[CHAT_REPORTS_COLLECTION].find_one({"_id": object_id})
+
+    if not row:
+        return jsonify({
+            "status": "error",
+            "message": "No such report.",
+            "code": "no_such_report"
+        }), 404
+
+    mongo.db[CHAT_REPORTS_COLLECTION].update_one(
+        {"_id": object_id},
+        {"$set": {
+            "status": "closed",
+            "action": action,
+            "resolved_at": utc_now(),
+            "resolved_by": admin.get('username')
+        }}
+    )
+
+    return jsonify({"status": "success", "action": action}), 200
+
+
+@app.route('/api/community/request-verification', methods=['POST', 'OPTIONS'])
+def request_verification():
+    """Ask for the badge, with a reason an admin can judge."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+    username = (user or {}).get('username')
+
+    if not username:
+        return jsonify({
+            "status": "error",
+            "message": "Sign in first.",
+            "code": "auth_required"
+        }), 401
+
+    if author_verified(username):
+        return jsonify({
+            "status": "success",
+            "already_verified": True
+        }), 200
+
+    data = request.get_json(silent=True) or {}
+    reason = data.get('reason')
+
+    if not isinstance(reason, str) or not reason.strip():
+        return jsonify({
+            "status": "error",
+            "message": "Say why you should be verified.",
+            "field": "reason"
+        }), 400
+
+    existing = mongo.db[VERIFICATION_REQUESTS_COLLECTION].find_one({
+        "username": username,
+        "status": "open"
+    })
+
+    if existing:
+        return jsonify({
+            "status": "success",
+            "request_id": str(existing['_id']),
+            "already_requested": True
+        }), 200
+
+    result = mongo.db[VERIFICATION_REQUESTS_COLLECTION].insert_one({
+        "username": username,
+        "reason": reason.strip()[:CHAT_REPORT_REASON_MAX],
+        "status": "open",
+        "created_at": utc_now()
+    })
+
+    notify_staff(
+        'verification',
+        username,
+        text=(reason or '').strip()[:120],
+        target='verification'
+    )
+
+    return jsonify({
+        "status": "success",
+        "request_id": str(result.inserted_id)
+    }), 201
+
+
+@app.route('/api/admin/verification-requests', methods=['GET'])
+def admin_verification_requests():
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    rows = mongo.db[VERIFICATION_REQUESTS_COLLECTION].find(
+        {"status": "open"}
+    ).sort([("created_at", -1), ("_id", -1)]).limit(100)
+
+    requests_out = []
+
+    for row in rows:
+        created = row.get('created_at')
+        requests_out.append({
+            "request_id": str(row.get('_id')),
+            "username": row.get('username'),
+            "reason": row.get('reason'),
+            "created_at": iso_utc(created) if created else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(requests_out),
+        "requests": requests_out
+    }), 200
+
+@app.route(
+    '/api/admin/verification/<request_id>/reject',
+    methods=['POST']
+)
+def admin_reject_verification_request(request_id):
+    """Turn a badge request down, and keep the reason with it.
+
+    The queue only ever showed open requests, so before this a request could
+    be answered by granting the badge and by nothing else.
+    """
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    reason, error = verification_reason_or_error(request.get_json(silent=True))
+
+    if error:
+        return error
+
+    row = None
+
+    try:
+        row = mongo.db[VERIFICATION_REQUESTS_COLLECTION].find_one(
+            {"_id": ObjectId(request_id)}
+        )
+    except Exception:
+        row = None
+
+    if not row:
+        return jsonify({
+            "status": "error",
+            "message": "That request was not found."
+        }), 404
+
+    if row.get('status') != 'open':
+        return jsonify({
+            "status": "success",
+            "request_id": request_id,
+            "username": row.get('username'),
+            "already": True,
+            "state": row.get('status')
+        }), 200
+
+    now = utc_now()
+
+    mongo.db[VERIFICATION_REQUESTS_COLLECTION].update_one(
+        {"_id": row['_id']},
+        {"$set": {
+            "status": "rejected",
+            "rejected_at": now,
+            "rejected_by": (admin or {}).get('username'),
+            "rejection_reason": reason
+        }}
+    )
+
+    audit(
+        admin,
+        "verification.reject",
+        {"username": row.get('username'), "_id": row.get('user_id') or ''},
+        {"reason": reason, "request_id": request_id}
+    )
+
+    return jsonify({
+        "status": "success",
+        "request_id": request_id,
+        "username": row.get('username'),
+        "rejected": True,
+        "reason": reason
+    }), 200
+
+
+# ---------------------------------------------------------------------------
+# Staff: who may hold a role, and the record of what they did with it.
+# ---------------------------------------------------------------------------
+
+STAFF_ROLE_NAMES = ('admin', 'moderator', 'service')
+
+
+def admin_usernames_from_env():
+    return [
+        name.strip()
+        for name in os.environ.get('ADMIN_USERNAMES', '').split(',')
+        if name.strip()
+    ]
+
+
+def admin_others(exclude_id):
+    """
+    How many other accounts can still act as admin.
+
+    The last one is protected: an admin may not demote or ban the only account
+    that can undo it, which is how a site locks itself out.
+    """
+    names = admin_usernames_from_env()
+    query = {
+        "$or": [
+            {"role": "admin"},
+            {"username": {"$in": names}}
+        ]
+    }
+
+    total = 0
+
+    for doc in mongo.db.users.find(query, {"_id": 1}):
+        if str(doc['_id']) == str(exclude_id):
+            continue
+        total += 1
+
+    return total
+
+
+def staff_out(user):
+    return {
+        "username": user.get('username'),
+        "display_name": user.get('display_name') or user.get('username'),
+        "role": user.get('role') or 'user',
+        "banned": bool(user.get('banned')),
+        "verified": bool(user.get('verified')),
+        "is_env_admin": user.get('username') in admin_usernames_from_env(),
+    }
+
+
+@app.route('/api/admin/staff', methods=['GET'])
+def admin_staff_list():
+    """Every account that holds a role, plus anyone promoted by env."""
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    names = admin_usernames_from_env()
+    query = {
+        "$or": [
+            {"role": {"$in": list(STAFF_ROLE_NAMES)}},
+            {"username": {"$in": names}}
+        ]
+    }
+
+    rows = [
+        staff_out(doc)
+        for doc in mongo.db.users.find(query).sort('username', 1)
+    ]
+
+    return jsonify({
+        "status": "success",
+        "staff": rows,
+        "roles": list(STAFF_ROLE_NAMES),
+        "admin_count": admin_others(None)
+    }), 200
+
+
+@app.route('/api/admin/staff/<username>/role', methods=['POST'])
+def admin_staff_set_role(username):
+    """Give an account a role, or take it away, with the change on the record."""
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    data = request.get_json(silent=True) or {}
+    role = (data.get('role') or '').strip().lower()
+
+    if role not in STAFF_ROLE_NAMES and role != 'user':
+        return jsonify({
+            "status": "error",
+            "message": "Unknown role.",
+            "field": "role"
+        }), 400
+
+    target, error = member_by_username_or_error(username)
+    if error:
+        return error
+
+    was_admin = (target.get('role') == 'admin'
+                 or target.get('username') in admin_usernames_from_env())
+
+    if was_admin and role != 'admin' and admin_others(target['_id']) == 0:
+        return jsonify({
+            "status": "error",
+            "message": "This is the last admin. Give someone else the role first.",
+            "code": "last_admin"
+        }), 409
+
+    # A role change retires every session that account already holds, so a
+    # demoted admin loses their powers on the next request, not at logout.
+    mongo.db.users.update_one(
+        {"_id": target['_id']},
+        {
+            "$set": {"role": role},
+            "$inc": {"token_version": 1}
+        }
+    )
+
+    audit(admin, "staff.role", target, {
+        "from": target.get('role') or 'user',
+        "to": role
+    })
+
+    target = mongo.db.users.find_one({"_id": target['_id']})
+
+    return jsonify({
+        "status": "success",
+        "staff": staff_out(target)
+    }), 200
+
+
+@app.route('/api/admin/audit', methods=['GET'])
+def admin_audit_list():
+    """The newest sensitive actions, for the audit tab."""
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    try:
+        limit = int(request.args.get('limit', 50))
+    except (TypeError, ValueError):
+        limit = 50
+
+    limit = max(1, min(limit, 200))
+
+    rows = []
+
+    for doc in mongo.db[AUDIT_COLLECTION].find().sort('at', -1).limit(limit):
+        rows.append({
+            "action": doc.get('action'),
+            "actor": doc.get('actor_username'),
+            "target": doc.get('target_username'),
+            "detail": doc.get('detail') or {},
+            "at": iso_utc(doc.get('at')) if doc.get('at') else None,
+            "ip": doc.get('ip')
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "entries": rows
+    }), 200
+
+
+@app.route('/api/admin/settings', methods=['GET', 'POST', 'OPTIONS'])
+def admin_site_settings():
+    """Read or change the site settings, with the change on the record."""
+    if request.method == 'OPTIONS':
+        return ('', 204)
+
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    if request.method == 'GET':
+        current = site_settings()
+        current['status'] = 'success'
+        return jsonify(current), 200
+
+    data = request.get_json(silent=True) or {}
+    update = {}
+
+    if 'support_phone' in data:
+        phone = str(data.get('support_phone') or '').strip()
+        digits = phone.replace('+', '').replace(' ', '').replace('-', '')
+
+        if phone and (not digits.isdigit() or len(digits) < 8 or len(digits) > 15):
+            return jsonify({
+                "status": "error",
+                "message": "That does not look like a phone number.",
+                "field": "support_phone"
+            }), 400
+
+        update['support_phone'] = phone or SUPPORT_PHONE
+
+    if 'support_email' in data:
+        email = str(data.get('support_email') or '').strip()
+
+        if email and not re.match(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$', email):
+            return jsonify({
+                "status": "error",
+                "message": "That does not look like an email address.",
+                "field": "support_email"
+            }), 400
+
+        update['support_email'] = email or SUPPORT_EMAIL_DEFAULT
+
+    if not update:
+        return jsonify({
+            "status": "error",
+            "message": "Nothing to change."
+        }), 400
+
+    update['updated_at'] = utc_now()
+    update['updated_by'] = admin.get('username')
+
+    mongo.db.settings.update_one(
+        {"_id": SITE_SETTINGS_ID},
+        {"$set": update},
+        upsert=True
+    )
+
+    audit(admin, "settings.update", None, {
+        key: value for key, value in update.items()
+        if key not in ('updated_at', 'updated_by')
+    })
+
+    current = site_settings()
+    current['status'] = 'success'
+    return jsonify(current), 200
+
+
+@app.route('/api/admin/accounts', methods=['GET'])
+def admin_accounts():
+    """
+    Every account, newest first, with the facts an admin needs to decide.
+
+    Searching is a plain case-insensitive match on the username and the email,
+    which is what someone types when a person writes in about their account.
+    """
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    query_text = (request.args.get('q') or '').strip()
+    try:
+        limit = int(request.args.get('limit', 50))
+    except (TypeError, ValueError):
+        limit = 50
+
+    limit = max(1, min(limit, 200))
+
+    query = {}
+
+    if query_text:
+        pattern = re.compile(re.escape(query_text), re.IGNORECASE)
+        query = {
+            "$or": [
+                {"username": pattern},
+                {"email": pattern},
+                {"display_name": pattern}
+            ]
+        }
+
+    names = admin_usernames_from_env()
+    rows = []
+
+    for doc in mongo.db.users.find(query).sort('created_at', -1).limit(limit):
+        rows.append({
+            "username": doc.get('username'),
+            "display_name": doc.get('display_name') or doc.get('username'),
+            "email": doc.get('email'),
+            "role": doc.get('role') or 'user',
+            "is_env_admin": doc.get('username') in names,
+            "verified": bool(doc.get('verified')),
+            "banned": bool(doc.get('banned')),
+            "banned_reason": doc.get('banned_reason'),
+            "created_at": iso_utc(doc['created_at'])
+            if doc.get('created_at') else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "accounts": rows
+    }), 200
+
+
+@app.route('/api/admin/posts/<post_id>/delete', methods=['POST'])
+def admin_delete_post(post_id):
+    """
+    Take down any post, with the reason on the record.
+
+    The row and its comments go, and the files behind them, so nothing is left
+    to show up again in a feed that forgot to filter it.
+    """
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    data = request.get_json(silent=True) or {}
+    reason = (data.get('reason') or '').strip()
+
+    if not reason:
+        return jsonify({
+            "status": "error",
+            "message": "Say why this post is being taken down.",
+            "field": "reason"
+        }), 400
+
+    try:
+        oid = ObjectId(post_id)
+    except Exception:
+        return jsonify({
+            "status": "error",
+            "message": "No such post."
+        }), 404
+
+    post = mongo.db.community_posts.find_one({"_id": oid})
+
+    if not post:
+        return jsonify({
+            "status": "error",
+            "message": "No such post."
+        }), 404
+
+    files = 0
+
+    for item in (post.get('media') or []):
+        files += delete_community_file((item or {}).get('url'))
+
+    comments = mongo.db.community_post_comments.delete_many(
+        {"post_id": str(post['_id'])}
+    ).deleted_count
+
+    mongo.db.community_posts.delete_one({"_id": oid})
+
+    audit(admin, "post.delete", None, {
+        "post_id": str(oid),
+        "author": post.get('username'),
+        "reason": reason
+    })
+
+    mongo.db[MODERATION_LOG_COLLECTION].insert_one({
+        "action": "post.delete",
+        "post_id": str(oid),
+        "author": post.get('username'),
+        "reason": reason,
+        "actor_id": str(admin['_id']),
+        "actor_username": admin.get('username'),
+        "at": utc_now(),
+        "ip": client_ip()
+    })
+
+    return jsonify({
+        "status": "success",
+        "deleted": True,
+        "post_id": str(oid),
+        "comments_removed": comments,
+        "media_removed": files
+    }), 200
+
+
+# ---------------------------------------------------------------------------
+# Contests: an admin opens one with a prize and a closing time, members enter
+# once, and the admin closes it with a winner on the record.
+# ---------------------------------------------------------------------------
+
+CONTESTS_COLLECTION = 'community_contests'
+CONTEST_ENTRIES_COLLECTION = 'community_contest_entries'
+
+
+def contest_state(doc, username=None):
+    now = utc_now()
+    ends_at = doc.get('ends_at')
+    is_open = (
+        doc.get('status') == 'open'
+        and (ends_at is None or ends_at > now)
+    )
+
+    return {
+        "id": str(doc['_id']),
+        "title": doc.get('title'),
+        "body": doc.get('body') or '',
+        "prize": doc.get('prize') or '',
+        "status": "open" if is_open else (doc.get('status') or 'closed'),
+        "ends_at": iso_utc(ends_at) if ends_at else None,
+        "created_at": iso_utc(doc['created_at']) if doc.get('created_at') else None,
+        "entries": mongo.db[CONTEST_ENTRIES_COLLECTION].count_documents(
+            {"contest_id": str(doc['_id'])}
+        ),
+        "winner": doc.get('winner_username'),
+        "entered": bool(username) and mongo.db[CONTEST_ENTRIES_COLLECTION].find_one(
+            {"contest_id": str(doc['_id']), "username": username}
+        ) is not None
+    }
+
+
+@app.route('/api/community/contests', methods=['GET'])
+def community_contests():
+    """Open contests first, then the ones that just closed."""
+    user = getattr(g, 'current_user', None)
+    username = (user or {}).get('username')
+
+    rows = [
+        contest_state(doc, username)
+        for doc in mongo.db[CONTESTS_COLLECTION].find().sort('created_at', -1).limit(50)
+    ]
+
+    rows.sort(key=lambda row: (row['status'] != 'open', row['ends_at'] or ''))
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "contests": rows
+    }), 200
+
+
+@app.route('/api/community/contests/<contest_id>/enter', methods=['POST'])
+def community_enter_contest(contest_id):
+    """Enter once, while it is open."""
+    user = getattr(g, 'current_user', None)
+    if not user:
+        return jsonify({
+            "status": "error",
+            "message": "Not signed in.",
+            "code": "auth_required"
+        }), 401
+
+    if user.get('banned'):
+        return jsonify({
+            "status": "error",
+            "message": "This account is banned from the community.",
+            "code": "banned"
+        }), 403
+
+    try:
+        oid = ObjectId(contest_id)
+    except Exception:
+        oid = None
+
+    doc = mongo.db[CONTESTS_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not doc:
+        return jsonify({
+            "status": "error",
+            "message": "No such contest."
+        }), 404
+
+    state = contest_state(doc, user.get('username'))
+
+    if state['status'] != 'open':
+        return jsonify({
+            "status": "error",
+            "message": "This contest is closed.",
+            "code": "contest_closed"
+        }), 409
+
+    if state['entered']:
+        return jsonify({
+            "status": "error",
+            "message": "You are already in.",
+            "code": "already_entered"
+        }), 409
+
+    try:
+        mongo.db[CONTEST_ENTRIES_COLLECTION].insert_one({
+            "contest_id": str(doc['_id']),
+            "username": user.get('username'),
+            "at": utc_now()
+        })
+    except Exception:
+        # The unique index is the real guard: two taps cannot enter twice.
+        return jsonify({
+            "status": "error",
+            "message": "You are already in.",
+            "code": "already_entered"
+        }), 409
+
+    notify_staff(
+        'contest_entry',
+        user.get('username'),
+        text=str(doc.get('title') or 'Contest')[:120],
+        target='contest'
+    )
+
+    return jsonify({
+        "status": "success",
+        "contest": contest_state(doc, user.get('username'))
+    }), 201
+
+
+@app.route('/api/admin/contests', methods=['GET', 'POST', 'OPTIONS'])
+def admin_contests():
+    """List every contest, or open a new one."""
+    if request.method == 'OPTIONS':
+        return ('', 204)
+
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    if request.method == 'GET':
+        rows = [
+            contest_state(doc)
+            for doc in mongo.db[CONTESTS_COLLECTION].find().sort('created_at', -1).limit(100)
+        ]
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "contests": rows
+        }), 200
+
+    data = request.get_json(silent=True) or {}
+    title = (data.get('title') or '').strip()
+    body = (data.get('body') or '').strip()
+    prize = (data.get('prize') or '').strip()
+    ends_at = (data.get('ends_at') or '').strip()
+
+    if not title or len(title) > 120:
+        return jsonify({
+            "status": "error",
+            "message": "A contest needs a title of 120 characters or fewer.",
+            "field": "title"
+        }), 400
+
+    if not prize:
+        return jsonify({
+            "status": "error",
+            "message": "Say what the prize is.",
+            "field": "prize"
+        }), 400
+
+    parsed_end = None
+
+    if ends_at:
+        try:
+            parsed_end = datetime.fromisoformat(
+                ends_at.replace('Z', '+00:00')
+            )
+
+            if parsed_end.tzinfo is not None:
+                parsed_end = parsed_end.astimezone(
+                    timezone.utc
+                ).replace(tzinfo=None)
+
+            if parsed_end <= utc_now():
+                return jsonify({
+                    "status": "error",
+                    "message": "The closing time has to be in the future.",
+                    "field": "ends_at"
+                }), 400
+        except ValueError:
+            return jsonify({
+                "status": "error",
+                "message": "That closing time is not a date I can read.",
+                "field": "ends_at"
+            }), 400
+
+    doc = {
+        "title": title,
+        "body": body,
+        "prize": prize,
+        "ends_at": parsed_end,
+        "status": "open",
+        "created_at": utc_now(),
+        "created_by": admin.get('username')
+    }
+
+    mongo.db[CONTESTS_COLLECTION].insert_one(doc)
+
+    audit(admin, "contest.create", None, {
+        "title": title,
+        "prize": prize
+    })
+
+    # A new contest is worth telling people about: one row each, and the
+    # person who opened it does not notify themselves.
+    announced = 0
+
+    for row in mongo.db.users.find({}, {"username": 1}):
+
+        name = row.get('username')
+
+        if not name or name == admin.get('username'):
+
+            continue
+
+        if notify(
+            name,
+            'contest_announcement',
+            admin.get('username'),
+            text='New contest: ' + title + ' - prize: ' + prize + '.',
+            contest_id=str(doc.get('_id') or '')
+        ):
+
+            announced += 1
+
+    return jsonify({
+        "status": "success",
+        "contest": contest_state(doc)
+    }), 201
+
+
+@app.route('/api/admin/contests/<contest_id>/close', methods=['POST'])
+def admin_close_contest(contest_id):
+    """Close a contest and name the winner, on the record."""
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    try:
+        oid = ObjectId(contest_id)
+    except Exception:
+        oid = None
+
+    doc = mongo.db[CONTESTS_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not doc:
+        return jsonify({
+            "status": "error",
+            "message": "No such contest."
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+    winner = (data.get('winner') or '').strip()
+
+    if winner:
+        entered = mongo.db[CONTEST_ENTRIES_COLLECTION].find_one({
+            "contest_id": str(doc['_id']),
+            "username": winner
+        })
+
+        if not entered:
+            return jsonify({
+                "status": "error",
+                "message": "That account did not enter this contest.",
+                "field": "winner"
+            }), 400
+
+    mongo.db[CONTESTS_COLLECTION].update_one(
+        {"_id": doc['_id']},
+        {"$set": {
+            "status": "closed",
+            "winner_username": winner or None,
+            "closed_at": utc_now(),
+            "closed_by": admin.get('username')
+        }}
+    )
+
+    audit(admin, "contest.close", None, {
+        "contest_id": str(doc['_id']),
+        "title": doc.get('title'),
+        "winner": winner or None
+    })
+
+    # Everyone who entered hears how it ended: the winner by name, and the
+    # rest with the result.
+    for entry in mongo.db[CONTEST_ENTRIES_COLLECTION].find(
+        {"contest_id": str(doc['_id'])}, {"username": 1}
+    ):
+
+        entrant = entry.get('username')
+
+        if not entrant:
+
+            continue
+
+        won = bool(winner) and entrant == winner
+
+        notify(
+            entrant,
+            'contest_result',
+            admin.get('username'),
+            text=(
+                'You won "' + str(doc.get('title') or 'the contest') + '".'
+                if won
+                else '"' + str(doc.get('title') or 'A contest') + '" closed'
+                     + (' - the winner is ' + winner if winner else '')
+                     + '.'
+            ),
+            contest_id=str(doc['_id'])
+        )
+    doc = mongo.db[CONTESTS_COLLECTION].find_one({"_id": doc['_id']})
+
+    return jsonify({
+        "status": "success",
+        "contest": contest_state(doc)
+    }), 200
+
+
+@app.route('/api/admin/posts', methods=['GET'])
+def admin_posts():
+    """
+    The newest posts, with what a moderator needs to decide on one.
+
+    Hidden posts stay in the list, marked, so a takedown can be reviewed
+    instead of disappearing from view.
+    """
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    try:
+        limit = int(request.args.get('limit', 50))
+    except (TypeError, ValueError):
+        limit = 50
+
+    limit = max(1, min(limit, 200))
+
+    rows = []
+
+    for doc in mongo.db.community_posts.find().sort('created_at', -1).limit(limit):
+        author = doc.get('author') or {}
+        username = author.get('username') if isinstance(author, dict) else author
+
+        rows.append({
+            "post_id": str(doc['_id']),
+            "author": username or doc.get('username'),
+            "title": doc.get('title') or '',
+            "excerpt": (doc.get('body') or '')[:220],
+            "kind": doc.get('kind') or 'post',
+            "hidden": bool(doc.get('hidden')),
+            "created_at": iso_utc(doc['created_at'])
+            if doc.get('created_at') else None,
+            "reports": mongo.db[REPORTS_COLLECTION].count_documents(
+                {"target_id": str(doc['_id'])}
+            ),
+            "comments": mongo.db.community_post_comments.count_documents(
+                {"post_id": str(doc['_id'])}
+            )
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "posts": rows
+    }), 200
+
+
+# ============================================================
+# WHATSAPP MESSAGE ACTIONS: forward, star, pin
+# ============================================================
+
+STARRED_COLLECTION = 'community_starred_messages'
+
+MENTION_PATTERN = re.compile(r'@([A-Za-z0-9_-]{3,30})')
+
+MAX_FORWARD_TARGETS = 10
+
+MAX_PINS = 3
+
+
+def message_by_id(msg_id):
+    """The message a request names, or None when the id is not one."""
+    object_id = safe_object_id(msg_id)
+
+    if not object_id:
+        return None
+
+    return mongo.db.community_messages.find_one({"_id": object_id})
+
+
+def may_use_room(room, username):
+    """Whether this account may read a room's messages at all."""
+    if room == GLOBAL_ROOM:
+        return True
+
+    if is_admin():
+        return True
+
+    return username in room_member_names(room)
+
+
+@app.route(
+    '/api/community/forward',
+    methods=['POST', 'OPTIONS']
+)
+def forward_message():
+    """Copy a message the caller can see into chats the caller may post in."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to forward a message.",
+                "code": "auth_required"
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        row = message_by_id(data.get('msg_id'))
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That message is gone.",
+                "code": "no_such_message"
+            }), 404
+
+        if row.get('deleted'):
+
+            return jsonify({
+                "status": "error",
+                "message": "That message was deleted.",
+                "code": "message_deleted"
+            }), 410
+
+        if not may_use_room(row.get('room'), username):
+
+            return jsonify({
+                "status": "error",
+                "message": "That message is not yours to forward.",
+                "code": "not_a_member"
+            }), 403
+
+        targets = data.get('rooms') or []
+
+        if isinstance(targets, str):
+            targets = [targets]
+
+        if not isinstance(targets, list) or not targets:
+
+            return jsonify({
+                "status": "error",
+                "message": "Pick at least one chat to forward to.",
+                "code": "no_target"
+            }), 400
+
+        me = get_user_by_username(username) or {}
+
+        now = utc_now()
+
+        sent = []
+
+        refused = []
+
+        for raw in targets[:MAX_FORWARD_TARGETS]:
+
+            room = clean_room(raw)
+
+            blocked = room_access_error(room)
+
+            if blocked:
+
+                body = blocked[0].get_json() or {}
+
+                refused.append({
+                    "room": room,
+                    "code": body.get('code') or 'refused'
+                })
+
+                continue
+
+            copy = {
+                "room": room,
+                "username": username,
+                "profile_pic": me.get('profile_pic', DEFAULT_PROFILE_PIC),
+                "message": row.get('message', ''),
+                "file_url": row.get('file_url', ''),
+                "file_type": row.get('file_type', ''),
+                "file_name": row.get('file_name', ''),
+                "file_size": row.get('file_size', 0),
+                "message_type": row.get('message_type', 'text'),
+                "voice_duration": row.get('voice_duration', 0),
+                "location": row.get('location'),
+                "destination": row.get('destination'),
+                "trip_plan": row.get('trip_plan'),
+                "poll": row.get('poll'),
+                "reactions": {},
+                "read_by": [username],
+                "edited": False,
+                "deleted": False,
+                "forwarded": True,
+                "forwarded_from": row.get('username'),
+                "timestamp": now.strftime('%H:%M'),
+                "created_at": now
+            }
+
+            mongo.db.community_messages.insert_one(copy)
+
+            sent.append(room)
+
+        if not sent:
+
+            return jsonify({
+                "status": "error",
+                "message": "You are not in any of those chats.",
+                "code": "no_target",
+                "refused": refused
+            }), 403
+
+        return jsonify({
+            "status": "success",
+            "forwarded_to": sent,
+            "refused": refused
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/star',
+    methods=['POST', 'OPTIONS']
+)
+def star_message():
+    """Keep a copy of a message for this account only."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to keep a message.",
+                "code": "auth_required"
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        row = message_by_id(data.get('msg_id'))
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That message is gone.",
+                "code": "no_such_message"
+            }), 404
+
+        if row.get('deleted'):
+
+            return jsonify({
+                "status": "error",
+                "message": "That message was deleted.",
+                "code": "message_deleted"
+            }), 410
+
+        if not may_use_room(row.get('room'), username):
+
+            return jsonify({
+                "status": "error",
+                "message": "That message is not in a chat of yours.",
+                "code": "not_a_member"
+            }), 403
+
+        key = {"username": username, "msg_id": str(row['_id'])}
+
+        starred = data.get('starred')
+
+        if starred is None:
+            starred = mongo.db[STARRED_COLLECTION].find_one(key) is None
+
+        if starred:
+
+            mongo.db[STARRED_COLLECTION].update_one(
+                key,
+                {"$setOnInsert": {"starred_at": utc_now()}},
+                upsert=True
+            )
+
+        else:
+
+            mongo.db[STARRED_COLLECTION].delete_one(key)
+
+        return jsonify({
+            "status": "success",
+            "starred": bool(starred)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/starred',
+    methods=['GET']
+)
+def starred_messages():
+    """Everything this account kept, newest first."""
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to read your kept messages.",
+                "code": "auth_required"
+            }), 401
+
+        rows = list(
+            mongo.db[STARRED_COLLECTION]
+            .find({"username": username})
+            .sort("starred_at", -1)
+            .limit(200)
+        )
+
+        out = []
+
+        for star in rows:
+
+            msg = message_by_id(star.get('msg_id'))
+
+            if not msg or msg.get('deleted'):
+                continue
+
+            if not may_use_room(msg.get('room'), username):
+                continue
+
+            item = build_message_response(msg)
+
+            item['room'] = msg.get('room')
+
+            item['starred'] = True
+
+            out.append(item)
+
+        return jsonify(out), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/pin',
+    methods=['POST', 'OPTIONS']
+)
+def pin_message():
+    """Pin one message in a room so it stays at the top.
+
+    Pinning speaks for everybody in the room, so it belongs to whoever runs
+    the room: an admin anywhere, and the creator of a group.
+    """
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to pin a message.",
+                "code": "auth_required"
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        row = message_by_id(data.get('msg_id'))
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That message is gone.",
+                "code": "no_such_message"
+            }), 404
+
+        room = row.get('room')
+
+        room_row = mongo.db.custom_rooms.find_one({"room_id": room})
+
+        allowed = is_admin() or bool(
+            room_row
+            and room_row.get('creator') == username
+        )
+
+        if not allowed:
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the admin or the group's creator can pin.",
+                "code": "not_allowed"
+            }), 403
+
+        pinned = data.get('pinned')
+
+        if pinned is None:
+            pinned = not bool(row.get('pinned'))
+
+        if pinned:
+
+            live = mongo.db.community_messages.count_documents({
+                "room": room,
+                "pinned": True,
+                "deleted": False
+            })
+
+            if live >= MAX_PINS:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Three pinned messages is the most a chat keeps.",
+                    "code": "too_many_pins"
+                }), 409
+
+        mongo.db.community_messages.update_one(
+            {"_id": row['_id']},
+            {"$set": {
+                "pinned": bool(pinned),
+                "pinned_by": username if pinned else None,
+                "pinned_at": utc_now() if pinned else None
+            }}
+        )
+
+        return jsonify({
+            "status": "success",
+            "pinned": bool(pinned),
+            "msg_id": str(row['_id']),
+            "room": room
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/pinned',
+    methods=['GET']
+)
+def pinned_messages():
+    """The pinned messages of one room, newest pin first."""
+
+    try:
+
+        room = clean_room(request.args.get('room'))
+
+        username = actor_username()
+
+        if not may_use_room(room, username):
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat is not one of yours.",
+                "code": "not_a_member"
+            }), 403
+
+        rows = (
+            mongo.db.community_messages
+            .find({"room": room, "pinned": True, "deleted": False})
+            .sort("pinned_at", -1)
+            .limit(MAX_PINS)
+        )
+
+        return jsonify([
+            build_message_response(row)
+            for row in rows
+        ]), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/message/<msg_id>/reads',
+    methods=['GET']
+)
+def message_reads(msg_id):
+    """Who has read one message. The sender and the admin may look."""
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to see who read this.",
+                "code": "auth_required"
+            }), 401
+
+        row = message_by_id(msg_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That message is gone.",
+                "code": "no_such_message"
+            }), 404
+
+        if row.get('username') != username and not is_admin():
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the sender can see who read a message.",
+                "code": "not_allowed"
+            }), 403
+
+        readers = [
+            name for name in (row.get('read_by') or [])
+            if name and name != row.get('username')
+        ]
+
+        everyone = room_member_names(row.get('room'))
+
+        return jsonify({
+            "status": "success",
+            "read_by": readers,
+            "read_count": len(readers),
+            "members": len(everyone),
+            "pending": sorted(
+                name for name in everyone
+                if name != row.get('username') and name not in readers
+            )
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# WHATSAPP GROUP MANAGEMENT: who is in a chat, and who runs it
+# ============================================================
+
+MAX_ROOM_DESCRIPTION = 300
+
+
+def room_row_or_none(room_id):
+    return mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+
+def room_runs(username, row):
+    """Whether this account may change a chat's members or description."""
+    if is_admin():
+        return True
+
+    return bool(row and row.get('creator') == username)
+
+
+@app.route(
+    '/api/community/room/<room_id>',
+    methods=['GET']
+)
+def room_info(room_id):
+    """One chat's own page: name, description, members, and who runs it."""
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to open a chat.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not may_use_room(room_id, username):
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat is not one of yours.",
+                "code": "not_a_member"
+            }), 403
+
+        members = row.get('members') or []
+
+        return jsonify({
+            "status": "success",
+            "room_id": room_id,
+            "room_name": row.get('room_name'),
+            "description": row.get('description') or '',
+            "creator": row.get('creator'),
+            "is_group": bool(row.get('is_group')),
+            "you_run_it": room_runs(username, row),
+            "disappear_seconds": int(row.get('disappear_seconds') or 0),
+            "public": bool(row.get('is_public')),
+            "members": [
+                {
+                    "username": name,
+                    "verified": author_verified(name),
+                    "is_creator": name == row.get('creator')
+                }
+                for name in members
+            ]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/room/<room_id>/members',
+    methods=['POST', 'OPTIONS']
+)
+def room_members(room_id):
+    """Add somebody to a chat, or take them out of it."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not room_runs(username, row):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the admin or the group's creator can change who is in it.",
+                "code": "not_allowed"
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        action = str(data.get('action') or 'add').strip().lower()
+
+        target = str(data.get('username') or '').strip()
+
+        if not target:
+
+            return jsonify({
+                "status": "error",
+                "message": "Name the account.",
+                "code": "no_user"
+            }), 400
+
+        members = list(row.get('members') or [])
+
+        if action == 'add':
+
+            if get_user_by_username(target) is None:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "There is no account by that name.",
+                    "code": "no_such_user"
+                }), 404
+
+            if target in members:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Already in this chat.",
+                    "code": "already_member"
+                }), 409
+
+            members.append(target)
+
+            mongo.db.custom_rooms.update_one(
+                {"room_id": room_id},
+                {"$set": {"members": members, "is_group": True}}
+            )
+
+            notify(
+                target,
+                'group_added',
+                username,
+                room=room_id,
+                room_name=row.get('room_name')
+            )
+
+            return jsonify({
+                "status": "success",
+                "members": members
+            }), 200
+
+        if action == 'remove':
+
+            if target == row.get('creator'):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "The group's creator cannot be removed.",
+                    "code": "is_creator"
+                }), 409
+
+            if target not in members:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That account is not in this chat.",
+                    "code": "not_a_member"
+                }), 404
+
+            members.remove(target)
+
+            mongo.db.custom_rooms.update_one(
+                {"room_id": room_id},
+                {"$set": {"members": members}}
+            )
+
+            return jsonify({
+                "status": "success",
+                "members": members
+            }), 200
+
+        return jsonify({
+            "status": "error",
+            "message": "Action must be add or remove.",
+            "code": "bad_action"
+        }), 400
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/room/<room_id>/leave',
+    methods=['POST', 'OPTIONS']
+)
+def leave_room(room_id):
+    """Walk out of a chat. The creator has to hand it over, not vanish."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        members = list(row.get('members') or [])
+
+        if username not in members and not is_admin():
+
+            return jsonify({
+                "status": "error",
+                "message": "You are not in this chat.",
+                "code": "not_a_member"
+            }), 403
+
+        if username == row.get('creator'):
+
+            return jsonify({
+                "status": "error",
+                "message": "You created this group, so it stays yours until it is deleted.",
+                "code": "is_creator"
+            }), 409
+
+        if username in members:
+            members.remove(username)
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": {"members": members}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "left": True
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/room/<room_id>/info',
+    methods=['POST', 'OPTIONS']
+)
+def set_room_info(room_id):
+    """The line under the group's name."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not room_runs(username, row):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the admin or the group's creator can describe it.",
+                "code": "not_allowed"
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        description = str(data.get('description') or '').strip()
+
+        if len(description) > MAX_ROOM_DESCRIPTION:
+
+            return jsonify({
+                "status": "error",
+                "message": "Keep the description under %d characters." % MAX_ROOM_DESCRIPTION,
+                "code": "too_long"
+            }), 400
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": {"description": description}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "description": description
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# ARCHIVE AND MUTE: a chat this account keeps out of the way
+# ============================================================
+
+CHAT_FLAGS_COLLECTION = 'community_chat_flags'
+
+
+def chat_flag(username, room, field):
+    """Whether this account archived or muted one chat."""
+    row = mongo.db[CHAT_FLAGS_COLLECTION].find_one({
+        "username": username,
+        "room": room
+    })
+
+    return bool(row and row.get(field))
+
+
+@app.route(
+    '/api/community/chat-flags',
+    methods=['GET']
+)
+def get_chat_flags():
+    """Every chat this account has put away or quietened."""
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        rows = list(
+            mongo.db[CHAT_FLAGS_COLLECTION].find({"username": username})
+        )
+
+        return jsonify({
+            "status": "success",
+            "archived": [row['room'] for row in rows if row.get('archived')],
+            "muted": [row['room'] for row in rows if row.get('muted')]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/chat-flags',
+    methods=['POST', 'OPTIONS']
+)
+def set_chat_flag():
+    """Archive or mute one chat for this account only."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        room = clean_room(data.get('room'))
+
+        if not room:
+
+            return jsonify({
+                "status": "error",
+                "message": "Name the chat.",
+                "code": "no_room"
+            }), 400
+
+        fields = {}
+
+        for field in ('archived', 'muted'):
+
+            if field in data:
+                fields[field] = bool(data.get(field))
+
+        if not fields:
+
+            return jsonify({
+                "status": "error",
+                "message": "Say whether to archive or mute.",
+                "code": "nothing_to_set"
+            }), 400
+
+        mongo.db[CHAT_FLAGS_COLLECTION].update_one(
+            {"username": username, "room": room},
+            {"$set": fields},
+            upsert=True
+        )
+
+        return jsonify({
+            "status": "success",
+            "room": room,
+            "archived": chat_flag(username, room, 'archived'),
+            "muted": chat_flag(username, room, 'muted')
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# DISAPPEARING MESSAGES: a room where words do not stay
+# ============================================================
+
+DISAPPEAR_CHOICES = (0, 86400, 604800, 7776000)
+
+
+@app.route(
+    '/api/community/room/<room_id>/disappearing',
+    methods=['POST', 'OPTIONS']
+)
+def set_disappearing(room_id):
+    """Off, 24 hours, 7 days or 90 days for this chat."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not room_runs(username, row):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the admin or the group's creator can change this.",
+                "code": "not_allowed"
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        try:
+            seconds = int(data.get('seconds') or 0)
+        except Exception:
+            seconds = -1
+
+        if seconds not in DISAPPEAR_CHOICES:
+
+            return jsonify({
+                "status": "error",
+                "message": "Pick off, a day, a week or 90 days.",
+                "code": "bad_choice"
+            }), 400
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": {"disappear_seconds": seconds}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "room_id": room_id,
+            "disappear_seconds": seconds
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# PUBLIC GROUPS: the ones anybody may walk into
+# ============================================================
+
+
+@app.route(
+    '/api/community/public-groups',
+    methods=['GET']
+)
+def public_groups():
+    """Every group that opens its door, with the count inside."""
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to see the groups.",
+                "code": "auth_required"
+            }), 401
+
+        rows = list(
+            mongo.db.custom_rooms.find({
+                "is_public": True,
+                "closed": {"$ne": True}
+            }).limit(100)
+        )
+
+        out = []
+
+        for row in rows:
+
+            members = row.get('members') or []
+
+            out.append({
+                "room_id": row.get('room_id'),
+                "room_name": row.get('room_name'),
+                "description": row.get('description') or '',
+                "creator": row.get('creator'),
+                "member_count": len(members),
+                "joined": username in members,
+                "disappear_seconds": int(row.get('disappear_seconds') or 0)
+            })
+
+        out.sort(key=lambda item: (-item['member_count'], item['room_name'] or ''))
+
+        return jsonify(out), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/room/<room_id>/public',
+    methods=['POST', 'OPTIONS']
+)
+def set_room_public(room_id):
+    """Open a group to the list, or close it again."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not room_runs(username, row):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the admin or the group's creator can open it.",
+                "code": "not_allowed"
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        is_public = bool(data.get('public'))
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": {"is_public": is_public}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "room_id": room_id,
+            "public": is_public
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/room/<room_id>/join',
+    methods=['POST', 'OPTIONS']
+)
+def join_public_group(room_id):
+    """Walk into a public group. A private one stays shut."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not row.get('is_public'):
+
+            return jsonify({
+                "status": "error",
+                "message": "This group is by invitation.",
+                "code": "not_public"
+            }), 403
+
+        members = list(row.get('members') or [])
+
+        if username in members:
+
+            return jsonify({
+                "status": "success",
+                "joined": True,
+                "already": True,
+                "room_name": row.get('room_name'),
+                "member_count": len(members)
+            }), 200
+
+        members.append(username)
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": {"members": members, "is_group": True}}
+        )
+
+        notify(
+            row.get('creator'),
+            'group_joined',
+            username,
+            room=room_id,
+            room_name=row.get('room_name')
+        )
+
+        return jsonify({
+            "status": "success",
+            "joined": True,
+            "already": False,
+            "room_name": row.get('room_name'),
+            "member_count": len(members)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# LEADERBOARD - points read from what people actually did
+# ============================================================
+
+POINTS_PER_POST = 5
+POINTS_PER_COMMENT = 2
+POINTS_PER_CONTEST_ENTRY = 3
+
+
+def _grouped_counts(collection, match=None, points=False):
+    """How many rows each person owns, grouped by the database.
+
+    Counting in Python meant loading every row of five collections over the
+    wire to add up a handful of numbers, which is why the leaderboard took
+    about a second on an empty community and would only get worse. The
+    database now returns one row per person instead.
+    """
+    pipeline = []
+
+    if match:
+
+        pipeline.append({"$match": match})
+
+    group = {"_id": "$username", "n": {"$sum": 1}}
+
+    if points:
+
+        group["points"] = {"$sum": {"$ifNull": ["$points", 0]}}
+
+    pipeline.append({"$group": group})
+
+    return list(mongo.db[collection].aggregate(pipeline))
+
+
+def _leaderboard_scores():
+    """One row per person, counted from the rows they own.
+
+    Nothing is stored: a deleted or hidden post simply stops counting, and no
+    counter can drift away from the record it is supposed to summarise.
+    """
+
+    rules = xp_rules()
+
+    scores = {}
+
+    def bump(name, field, count, points):
+
+        if not name:
+
+            return
+
+        row = scores.setdefault(name, {
+            "username": name,
+            "posts": 0,
+            "comments": 0,
+            "contests": 0,
+            "quizzes": 0,
+            "games": 0,
+            "points": 0
+        })
+
+        row[field] += count
+        row["points"] += points
+
+    for row in _grouped_counts('community_posts', {"hidden": {"$ne": True}, "kind": {"$ne": "repost"}}):
+
+        bump(row.get("_id"), "posts", row.get("n") or 0, rules['post'] * (row.get("n") or 0))
+
+    for row in _grouped_counts('community_post_comments', {"hidden": {"$ne": True}}):
+
+        bump(row.get("_id"), "comments", row.get("n") or 0, rules['comment'] * (row.get("n") or 0))
+
+    for row in _grouped_counts('community_contest_entries'):
+
+        bump(row.get("_id"), "contests", row.get("n") or 0, rules['contest_entry'] * (row.get("n") or 0))
+
+    for row in _grouped_counts(QUIZ_ANSWERS_COLLECTION, {"correct": True}):
+
+        bump(row.get("_id"), "quizzes", row.get("n") or 0, rules['quiz'] * (row.get("n") or 0))
+
+    for row in _grouped_counts(GAMES_COLLECTION, None, points=True):
+
+        bump(row.get("_id"), "games", row.get("n") or 0, int(row.get("points") or 0))
+
+    rows = sorted(
+        scores.values(),
+        key=lambda row: (-row["points"], row["username"])
+    )
+
+    for index, row in enumerate(rows, start=1):
+
+        row["rank"] = index
+
+    return rows
+
+
+@app.route(
+    '/api/community/leaderboard',
+    methods=['GET', 'OPTIONS']
+)
+def community_leaderboard():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        try:
+
+            limit = int(request.args.get('limit') or 20)
+
+        except (TypeError, ValueError):
+
+            limit = 20
+
+        limit = max(1, min(limit, 100))
+
+        rows = _leaderboard_scores()
+
+        rules = xp_rules()
+
+        me = actor_username()
+
+        mine = next(
+            (row for row in rows if row["username"] == me),
+            {
+                "username": me,
+                "posts": 0,
+                "comments": 0,
+                "contests": 0,
+                "quizzes": 0,
+                "games": 0,
+                "points": 0,
+                "rank": None
+            }
+        )
+
+        return jsonify({
+            "status": "success",
+            "data": rows[:limit],
+            "me": mine,
+            "count": min(len(rows), limit),
+            "rules": rules
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# FRIENDS - one row per pair, whichever way round they asked
+# ============================================================
+
+FRIENDS_COLLECTION = 'community_friends'
+
+
+def _friend_pair(one, other):
+
+    return tuple(sorted([one, other]))
+
+
+@app.route(
+    '/api/community/friends',
+    methods=['GET', 'OPTIONS']
+)
+def list_friends():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        friends = []
+        incoming = []
+        outgoing = []
+
+        for row in mongo.db[FRIENDS_COLLECTION].find(
+            {"$or": [{"a": me}, {"b": me}]}
+        ):
+
+            other = row['b'] if row['a'] == me else row['a']
+
+            if row.get('status') == 'accepted':
+
+                friends.append(other)
+
+            elif row.get('requested_by') == me:
+
+                outgoing.append(other)
+
+            else:
+
+                incoming.append(other)
+
+        return jsonify({
+            "status": "success",
+            "friends": sorted(friends),
+            "incoming": sorted(incoming),
+            "outgoing": sorted(outgoing)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/friends/request',
+    methods=['POST', 'OPTIONS']
+)
+def ask_to_be_friends():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        other = (data.get('username') or '').strip()
+
+        if not other:
+
+            return jsonify({
+                "status": "error",
+                "message": "Say who you want to add."
+            }), 400
+
+        if other == me:
+
+            return jsonify({
+                "status": "error",
+                "message": "You are already yourself."
+            }), 400
+
+        if not mongo.db.users.find_one({"username": other}):
+
+            return jsonify({
+                "status": "error",
+                "message": "There is no such account."
+            }), 404
+
+        if mongo.db.community_blocks.find_one({
+            "$or": [
+                {"blocker": other, "blocked": me},
+                {"blocker": me, "blocked": other}
+            ]
+        }):
+
+            return jsonify({
+                "status": "error",
+                "message": "That account cannot be added."
+            }), 403
+
+        a, b = _friend_pair(me, other)
+
+        existing = mongo.db[FRIENDS_COLLECTION].find_one({"a": a, "b": b})
+
+        if existing:
+
+            return jsonify({
+                "status": "success",
+                "already": True,
+                "state": existing.get('status')
+            }), 200
+
+        mongo.db[FRIENDS_COLLECTION].insert_one({
+            "a": a,
+            "b": b,
+            "status": "pending",
+            "requested_by": me,
+            "created_at": utc_now(),
+            "decided_at": None
+        })
+
+        notify(
+            other,
+            'friend_request',
+            me,
+            text='%s asked to be friends.' % me,
+            target=me
+        )
+
+        return jsonify({
+            "status": "success",
+            "already": False,
+            "state": "pending"
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/friends/respond',
+    methods=['POST', 'OPTIONS']
+)
+def answer_a_friend_request():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        other = (data.get('username') or '').strip()
+
+        accept = bool(data.get('accept'))
+
+        a, b = _friend_pair(me, other)
+
+        row = mongo.db[FRIENDS_COLLECTION].find_one({"a": a, "b": b})
+
+        if not row or row.get('status') != 'pending':
+
+            return jsonify({
+                "status": "error",
+                "message": "There is no request to answer."
+            }), 404
+
+        # The person who was asked decides, never the one who asked.
+        if row.get('requested_by') == me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the person you asked can answer."
+            }), 403
+
+        if accept:
+
+            mongo.db[FRIENDS_COLLECTION].update_one(
+                {"_id": row['_id']},
+                {"$set": {"status": "accepted", "decided_at": utc_now()}}
+            )
+
+            notify(
+                row.get('requested_by'),
+                'friend_accepted',
+                me,
+                text='%s accepted your friend request.' % me,
+                target=me
+            )
+
+            return jsonify({
+                "status": "success",
+                "state": "accepted"
+            }), 200
+
+        mongo.db[FRIENDS_COLLECTION].delete_one({"_id": row['_id']})
+
+        return jsonify({
+            "status": "success",
+            "state": "declined"
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# TRAVEL GAME - one question a day, answered once
+# ============================================================
+
+QUIZ_ANSWERS_COLLECTION = 'community_quiz_answers'
+QUIZ_POINTS = 4
+
+# Plain, checkable facts about places. The answer is an index into options.
+QUIZ_QUESTIONS = [
+    {
+        "question": "Which sea does Alexandria sit on?",
+        "options": ["The Red Sea", "The Mediterranean", "The Dead Sea", "The Black Sea"],
+        "answer": 1,
+        "place": "Alexandria"
+    },
+    {
+        "question": "Which Egyptian city holds the temples of Karnak?",
+        "options": ["Aswan", "Luxor", "Cairo", "Hurghada"],
+        "answer": 1,
+        "place": "Luxor"
+    },
+    {
+        "question": "Which is the highest mountain in Africa?",
+        "options": ["Kilimanjaro", "Mount Kenya", "Toubkal", "Ras Dashen"],
+        "answer": 0,
+        "place": "Tanzania"
+    },
+    {
+        "question": "Marrakesh is in which country?",
+        "options": ["Morocco", "Tunisia", "Algeria", "Egypt"],
+        "answer": 0,
+        "place": "Morocco"
+    },
+    {
+        "question": "What is the currency of Turkey?",
+        "options": ["The lira", "The dirham", "The dinar", "The shekel"],
+        "answer": 0,
+        "place": "Turkey"
+    },
+    {
+        "question": "Which Egyptian oasis lies in the Western Desert?",
+        "options": ["Siwa", "Dahab", "Hurghada", "Rosetta"],
+        "answer": 0,
+        "place": "Siwa"
+    },
+    {
+        "question": "What is the capital of Jordan?",
+        "options": ["Amman", "Aqaba", "Irbid", "Madaba"],
+        "answer": 0,
+        "place": "Jordan"
+    }
+]
+
+
+def quiz_day():
+    """The day the game is on, so one question lasts one day everywhere."""
+
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def quiz_question_for(day):
+    """Today's question, the same for everybody and stable within the day."""
+
+    index = datetime.fromisoformat(day).toordinal() % len(QUIZ_QUESTIONS)
+
+    return QUIZ_QUESTIONS[index]
+
+
+@app.route(
+    '/api/community/quiz',
+    methods=['GET', 'OPTIONS']
+)
+def today_quiz():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        day = quiz_day()
+        question = quiz_question_for(day)
+
+        answered = None
+
+        if me:
+
+            answered = mongo.db[QUIZ_ANSWERS_COLLECTION].find_one({
+                "username": me,
+                "day": day
+            })
+
+        return jsonify({
+            "status": "success",
+            "day": day,
+            "question": question["question"],
+            "options": question["options"],
+            "place": question["place"],
+            "points": QUIZ_POINTS,
+            # The answer stays on the server until this person has answered.
+            "answered": bool(answered),
+            "choice": answered.get("choice") if answered else None,
+            "correct": bool(answered.get("correct")) if answered else None,
+            "answer": question["answer"] if answered else None
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/quiz/answer',
+    methods=['POST', 'OPTIONS']
+)
+def answer_today_quiz():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        try:
+
+            choice = int(data.get('choice'))
+
+        except (TypeError, ValueError):
+
+            return jsonify({
+                "status": "error",
+                "message": "Pick one of the answers."
+            }), 400
+
+        day = quiz_day()
+        question = quiz_question_for(day)
+
+        if choice < 0 or choice >= len(question["options"]):
+
+            return jsonify({
+                "status": "error",
+                "message": "Pick one of the answers."
+            }), 400
+
+        if mongo.db[QUIZ_ANSWERS_COLLECTION].find_one({
+            "username": me,
+            "day": day
+        }):
+
+            return jsonify({
+                "status": "error",
+                "message": "You already played today."
+            }), 409
+
+        correct = choice == question["answer"]
+
+        mongo.db[QUIZ_ANSWERS_COLLECTION].insert_one({
+            "username": me,
+            "day": day,
+            "choice": choice,
+            "correct": correct,
+            "points": QUIZ_POINTS if correct else 0,
+            "created_at": utc_now()
+        })
+
+        return jsonify({
+            "status": "success",
+            "correct": correct,
+            "answer": question["answer"],
+            "points": QUIZ_POINTS if correct else 0
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# TRAVEL GAMES - five games, one round a day, the same for everybody
+# ============================================================
+
+GAMES_COLLECTION = 'community_game_rounds'
+GAME_POINTS_PER_CORRECT = 10
+GAME_QUESTIONS_PER_ROUND = 5
+
+GAME_BANK = {
+    'guess_the_place': {
+        'title': 'Guess the Place',
+        'blurb': 'A clue about an Egyptian place. Pick which one it is.',
+        'questions': [
+            {'question': 'Four colossal statues of Ramses II guard my entrance, carved into a Nubian hillside.',
+             'options': ['Abu Simbel', 'Karnak', 'Dendera', 'Edfu'], 'answer': 0},
+            {'question': 'I am a temple complex on an island at Aswan, moved stone by stone to save me from the rising Nile.',
+             'options': ['Kom Ombo', 'Philae', 'Esna', 'Abydos'], 'answer': 1},
+            {'question': 'I am the largest of the three pyramids on the Giza plateau.',
+             'options': ['Khafre', 'Menkaure', 'The Great Pyramid of Khufu', 'Saqqara'], 'answer': 2},
+            {'question': 'I am a mortuary temple cut into the cliffs at Deir el-Bahari, built for a woman who ruled as pharaoh.',
+             'options': ['Hatshepsut Temple', 'Luxor Temple', 'Ramesseum', 'Medinet Habu'], 'answer': 0},
+            {'question': 'I am a chalk desert near Farafra, famous for mushroom-shaped rock formations.',
+             'options': ['Black Desert', 'White Desert', 'Sinai Desert', 'Eastern Desert'], 'answer': 1},
+            {'question': 'I am the mountain in Sinai where Moses is said to have received the tablets.',
+             'options': ['Mount Catherine', 'Mount Sinai', 'Mount Serbal', 'Mount Tiran'], 'answer': 1},
+            {'question': 'I am the lake held back by the Aswan High Dam.',
+             'options': ['Lake Qarun', 'Lake Nasser', 'Lake Maryut', 'Lake Bardawil'], 'answer': 1},
+            {'question': 'I am the city Egyptians call the bride of the Mediterranean.',
+             'options': ['Port Said', 'Damietta', 'Alexandria', 'Marsa Matrouh'], 'answer': 2},
+            {'question': 'I am the valley in Luxor where pharaohs of the New Kingdom were buried in secret tombs.',
+             'options': ['Valley of the Kings', 'Valley of the Queens', 'Wadi Hammamat', 'Wadi El Natrun'], 'answer': 0},
+            {'question': 'I am the temple in Luxor whose hypostyle hall holds 134 columns, dedicated to Amun-Re.',
+             'options': ['Karnak', 'Luxor Temple', 'Dendera', 'Philae'], 'answer': 0}
+        ]
+    },
+    'egypt_history': {
+        'title': 'Egyptian History Trivia',
+        'blurb': 'Questions about the people and moments that shaped Egypt.',
+        'questions': [
+            {'question': 'Which pharaoh built the Great Pyramid at Giza?',
+             'options': ['Khufu', 'Khafre', 'Tutankhamun', 'Ramses II'], 'answer': 0},
+            {'question': 'Which woman ruled Egypt as pharaoh and built a temple at Deir el-Bahari?',
+             'options': ['Nefertiti', 'Hatshepsut', 'Cleopatra VII', 'Nefertari'], 'answer': 1},
+            {'question': 'Which pharaoh moved the capital to Amarna and promoted the worship of the Aten?',
+             'options': ['Akhenaten', 'Tutankhamun', 'Thutmose III', 'Seti I'], 'answer': 0},
+            {'question': 'Who was the last ruler of the Ptolemaic Kingdom of Egypt?',
+             'options': ['Cleopatra VII', 'Ptolemy XII', 'Arsinoe IV', 'Berenice IV'], 'answer': 0},
+            {'question': 'Which Egyptian president nationalised the Suez Canal in 1956?',
+             'options': ['Anwar Sadat', 'Gamal Abdel Nasser', 'Hosni Mubarak', 'Mohamed Naguib'], 'answer': 1},
+            {'question': 'The Rosetta Stone was the key to reading which script?',
+             'options': ['Cuneiform', 'Egyptian hieroglyphs', 'Linear B', 'Demotic Greek'], 'answer': 1},
+            {'question': 'Who found the tomb of Tutankhamun in 1922?',
+             'options': ['Howard Carter', 'Flinders Petrie', 'Giovanni Belzoni', 'Gaston Maspero'], 'answer': 0},
+            {'question': 'Which battle did Napoleon fight near the pyramids in 1798?',
+             'options': ['Battle of the Nile', 'Battle of the Pyramids', 'Battle of Abukir', 'Battle of Alexandria'], 'answer': 1},
+            {'question': 'The Aswan High Dam was completed in which decade?',
+             'options': ['1950s', '1960s', '1970s', '1980s'], 'answer': 2},
+            {'question': 'Which ancient Egyptian god was associated with the afterlife and shown with a jackal head?',
+             'options': ['Osiris', 'Anubis', 'Horus', 'Thoth'], 'answer': 1}
+        ]
+    },
+    'tourism_knowledge': {
+        'title': 'Tourism Knowledge Challenge',
+        'blurb': 'Practical things a traveller in Egypt should know.',
+        'questions': [
+            {'question': 'What is the currency of Egypt?',
+             'options': ['Egyptian pound', 'Egyptian dinar', 'Egyptian lira', 'Egyptian riyal'], 'answer': 0},
+            {'question': 'Which sea lies to the north of Egypt?',
+             'options': ['Red Sea', 'Mediterranean Sea', 'Black Sea', 'Arabian Sea'], 'answer': 1},
+            {'question': 'What is the traditional Egyptian sailing boat called?',
+             'options': ['Dhow', 'Felucca', 'Caique', 'Sambuk'], 'answer': 1},
+            {'question': 'Which governorate is the Siwa Oasis in?',
+             'options': ['Matrouh', 'Giza', 'New Valley', 'Beheira'], 'answer': 0},
+            {'question': 'Which canal connects the Mediterranean Sea with the Red Sea?',
+             'options': ['Suez Canal', 'Corinth Canal', 'Panama Canal', 'Kiel Canal'], 'answer': 0},
+            {'question': 'Which Egyptian dish is made of rice, lentils and pasta with tomato sauce?',
+             'options': ['Fattah', 'Koshari', 'Molokhia', 'Hawawshi'], 'answer': 1},
+            {'question': 'Which Red Sea resort town is known for its diving and coral reefs?',
+             'options': ['Hurghada', 'Marsa Matrouh', 'Ras El Bar', 'Ain Sokhna'], 'answer': 0},
+            {'question': 'Which city do most travellers fly into to reach the Giza pyramids?',
+             'options': ['Luxor', 'Aswan', 'Cairo', 'Alexandria'], 'answer': 2},
+            {'question': 'What is the main language spoken in Egypt?',
+             'options': ['Arabic', 'Turkish', 'Amazigh', 'Coptic'], 'answer': 0},
+            {'question': 'Which desert covers most of the land west of the Nile in Egypt?',
+             'options': ['Eastern Desert', 'Western Desert', 'Sinai Desert', 'Nubian Desert'], 'answer': 1}
+        ]
+    },
+    'daily_puzzle': {
+        'title': 'Daily Tourism Puzzle',
+        'blurb': 'A short riddle about Egypt. One answer fits.',
+        'questions': [
+            {'question': 'I flow from south to north, and an entire civilisation grew on my banks. What am I?',
+             'options': ['The Nile', 'The Suez Canal', 'Lake Nasser', 'The Red Sea'], 'answer': 0},
+            {'question': 'I have the body of a lion and the head of a man, and I have guarded a plateau for thousands of years. What am I?',
+             'options': ['The Sphinx', 'An obelisk', 'A colossus', 'A mastaba'], 'answer': 0},
+            {'question': 'I am a stone tower that narrows to a point, and kings built me as a tomb. What am I?',
+             'options': ['A minaret', 'A pyramid', 'A citadel', 'A lighthouse'], 'answer': 1},
+            {'question': 'I am a boat with a tall triangular sail, and I have carried people on the Nile for centuries. What am I?',
+             'options': ['A felucca', 'A ferry', 'A dahabiya', 'A tugboat'], 'answer': 0},
+            {'question': 'I am a sea that Egypt borders to the east, and divers come from everywhere for my reefs. What am I?',
+             'options': ['The Mediterranean', 'The Red Sea', 'The Arabian Gulf', 'The Aegean'], 'answer': 1},
+            {'question': 'I am a lake held back by a great dam at Aswan. What am I?',
+             'options': ['Lake Qarun', 'Lake Nasser', 'Lake Maryut', 'Lake Burullus'], 'answer': 1},
+            {'question': 'I am a temple whose façade was carved out of a cliff, and four giant kings sit at my door. What am I?',
+             'options': ['Abu Simbel', 'Karnak', 'Edfu', 'Kom Ombo'], 'answer': 0},
+            {'question': 'I am a white chalk desert with mushroom-shaped rocks, near Farafra. What am I?',
+             'options': ['The White Desert', 'The Black Desert', 'The Sinai', 'The Fayoum'], 'answer': 0}
+        ]
+    }
+}
+
+
+GAME_QUESTIONS_COLLECTION = 'community_game_questions'
+GAME_RULES_ID = 'game_rules'
+GAME_RULE_LIMITS = {'points_per_correct': (1, 100), 'questions_per_round': (1, 10)}
+
+
+def game_rules():
+    """
+    Points per right answer and how many questions a round deals.
+
+    The panel writes them; the game reads them on every request, so a change
+    lands on the next round rather than on the next deploy. A missing or
+    nonsense value falls back to the numbers the app ships with.
+    """
+    doc = mongo.db.settings.find_one({"_id": GAME_RULES_ID}) or {}
+
+    points = doc.get('points_per_correct')
+    per_round = doc.get('questions_per_round')
+
+    if isinstance(points, bool) or not isinstance(points, int):
+
+        points = xp_rules()['game_correct']
+
+    if isinstance(per_round, bool) or not isinstance(per_round, int):
+
+        per_round = GAME_QUESTIONS_PER_ROUND
+
+    low, high = GAME_RULE_LIMITS['points_per_correct']
+    points = max(low, min(points, high))
+
+    low, high = GAME_RULE_LIMITS['questions_per_round']
+    per_round = max(low, min(per_round, high))
+
+    return {
+        "points_per_correct": points,
+        "questions_per_round": per_round
+    }
+
+
+def game_questions(game):
+    """The questions an admin saved for a game, or the bank it ships with."""
+    rows = list(
+        mongo.db[GAME_QUESTIONS_COLLECTION]
+        .find({"game": game})
+        .sort([("position", 1), ("_id", 1)])
+    )
+
+    out = []
+
+    for row in rows:
+
+        options = [str(o).strip() for o in (row.get('options') or []) if str(o).strip()]
+
+        answer = row.get('answer')
+
+        if len(options) < 2 or isinstance(answer, bool) or not isinstance(answer, int):
+
+            continue
+
+        if answer < 0 or answer >= len(options):
+
+            continue
+
+        text = str(row.get('question') or '').strip()
+
+        if not text:
+
+            continue
+
+        out.append({
+            "question": text,
+            "options": options,
+            "answer": answer
+        })
+
+    return out or GAME_BANK[game]['questions']
+
+
+def game_round_questions(game, day):
+    """
+    The round for this game today: the same questions for everybody, and the
+    same ones all day, taken from a bank that never runs dry because the
+    window wraps around it.
+    """
+    bank = game_questions(game)
+    start = datetime.fromisoformat(day).toordinal() % len(bank)
+    picked = []
+
+    for step in range(game_rules()['questions_per_round']):
+        picked.append(bank[(start + step) % len(bank)])
+
+    return picked
+
+
+def game_attempt(username, game, day):
+    """This person's finished round for today, if they played it."""
+    if not username:
+        return None
+
+    return mongo.db[GAMES_COLLECTION].find_one({
+        "username": username,
+        "game": game,
+        "day": day
+    })
+
+
+@app.route(
+    '/api/community/games',
+    methods=['GET', 'OPTIONS']
+)
+def list_games():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+        day = quiz_day()
+
+        games = []
+
+        for key in GAME_BANK:
+
+            played = game_attempt(me, key, day)
+
+            games.append({
+                "key": key,
+                "title": GAME_BANK[key]['title'],
+                "blurb": GAME_BANK[key]['blurb'],
+                "questions": game_rules()['questions_per_round'],
+                "points_per_correct": game_rules()['points_per_correct'],
+                "played": bool(played),
+                "score": played.get('score') if played else None,
+                "points": played.get('points') if played else None
+            })
+
+        return jsonify({
+            "status": "success",
+            "day": day,
+            "games": games,
+            "daily_quiz": {
+                "key": "egypt_quiz",
+                "title": "Egypt Quiz",
+                "blurb": "One question a day about Egypt.",
+                "questions": 1,
+                "points_per_correct": QUIZ_POINTS,
+                "played": bool(game_attempt(me, 'egypt_quiz', day) or
+                               (me and mongo.db[QUIZ_ANSWERS_COLLECTION].find_one(
+                                   {"username": me, "day": day})))
+            }
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/games/<game>',
+    methods=['GET', 'OPTIONS']
+)
+def get_game_round(game):
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        if game not in GAME_BANK:
+
+            return jsonify({
+                "status": "error",
+                "message": "That game does not exist."
+            }), 404
+
+        me = actor_username()
+        day = quiz_day()
+        questions = game_round_questions(game, day)
+        played = game_attempt(me, game, day)
+
+        # The answers stay on the server until this person has played.
+        shown = [
+            {"question": question["question"], "options": list(question["options"])}
+            for question in questions
+        ]
+
+        if played:
+            for index, question in enumerate(questions):
+                shown[index]["answer"] = question["answer"]
+
+        return jsonify({
+            "status": "success",
+            "game": game,
+            "title": GAME_BANK[game]['title'],
+            "day": day,
+            "points_per_correct": game_rules()['points_per_correct'],
+            "questions": shown,
+            "played": bool(played),
+            "score": played.get('score') if played else None,
+            "points": played.get('points') if played else None
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/games/<game>/answer',
+    methods=['POST', 'OPTIONS']
+)
+def answer_game_round(game):
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        if game not in GAME_BANK:
+
+            return jsonify({
+                "status": "error",
+                "message": "That game does not exist."
+            }), 404
+
+        data = request.get_json(silent=True) or {}
+        answers = data.get('answers')
+
+        if not isinstance(answers, list) or len(answers) != game_rules()['questions_per_round']:
+
+            return jsonify({
+                "status": "error",
+                "message": "Send one answer for each question."
+            }), 400
+
+        day = quiz_day()
+        questions = game_round_questions(game, day)
+
+        picked = []
+
+        for position, raw in enumerate(answers):
+
+            if isinstance(raw, bool) or not isinstance(raw, int):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Each answer is the number of an option."
+                }), 400
+
+            if raw < 0 or raw >= len(questions[position]["options"]):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Each answer is the number of an option."
+                }), 400
+
+            picked.append(raw)
+
+        if game_attempt(me, game, day):
+
+            return jsonify({
+                "status": "error",
+                "message": "You already played this game today."
+            }), 409
+
+        score = sum(
+            1 for position, choice in enumerate(picked)
+            if choice == questions[position]["answer"]
+        )
+
+        points = score * game_rules()['points_per_correct']
+
+        try:
+
+            mongo.db[GAMES_COLLECTION].insert_one({
+                "username": me,
+                "game": game,
+                "day": day,
+                "answers": picked,
+                "score": score,
+                "total": game_rules()['questions_per_round'],
+                "points": points,
+                "created_at": utc_now()
+            })
+
+        except Exception:
+
+            # A second write for the same person, game and day is the same
+            # round: the unique index is the rule, not a check that can race.
+            return jsonify({
+                "status": "error",
+                "message": "You already played this game today."
+            }), 409
+
+        return jsonify({
+            "status": "success",
+            "game": game,
+            "score": score,
+            "total": game_rules()['questions_per_round'],
+            "points": points,
+            "answers": [question["answer"] for question in questions],
+            "choices": picked
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# CUPS - what a member has earned, read from the rows they own
+# ============================================================
+
+CUP_RULES = (
+    ('first_points', 'First Steps', 'Earned your first community points.', 1),
+    ('quiz_master', 'Quiz Master', 'Ten Egypt Quiz answers right.', 10),
+    ('game_player', 'Game Player', 'Ten game rounds finished.', 10),
+    ('storyteller', 'Storyteller', 'Ten posts published.', 10),
+    ('good_neighbour', 'Good Neighbour', 'Ten comments written.', 10),
+    ('competitor', 'Competitor', 'Five contest entries.', 5)
+)
+
+
+def _cups_for(row):
+    """
+    Cups come from the same counts the leaderboard already reads, so a cup
+    can never say something the record does not.
+    """
+    counts = {
+        'first_points': row.get('points', 0),
+        'quiz_master': row.get('quizzes', 0),
+        'game_player': row.get('games', 0),
+        'storyteller': row.get('posts', 0),
+        'good_neighbour': row.get('comments', 0),
+        'competitor': row.get('contests', 0)
+    }
+
+    cups = []
+
+    for key, title, blurb, threshold in CUP_RULES:
+
+        count = counts.get(key, 0)
+
+        cups.append({
+            "key": key,
+            "title": title,
+            "blurb": blurb,
+            "earned": count >= threshold,
+            "progress": min(count, threshold),
+            "target": threshold
+        })
+
+    return cups
+
+
+def _my_counts(username):
+    """Only this member's own rows, counted by the database.
+
+    The cups panel needs one person's counts, not the whole board, so this
+    runs indexed counts for one member instead of building every row.
+    """
+
+    posts = mongo.db.community_posts.count_documents({"username": username, "hidden": {"$ne": True}})
+    comments = mongo.db.community_post_comments.count_documents({"username": username, "hidden": {"$ne": True}})
+    contests = mongo.db.community_contest_entries.count_documents({"username": username})
+    quizzes = mongo.db[QUIZ_ANSWERS_COLLECTION].count_documents({"username": username, "correct": True})
+    games = mongo.db[GAMES_COLLECTION].count_documents({"username": username})
+
+    game_points = 0
+
+    for row in mongo.db[GAMES_COLLECTION].aggregate([
+        {"$match": {"username": username}},
+        {"$group": {"_id": None, "points": {"$sum": {"$ifNull": ["$points", 0]}}}}
+    ]):
+
+        game_points = int(row.get("points") or 0)
+
+    rules = xp_rules()
+
+    return {
+        "username": username,
+        "posts": posts,
+        "comments": comments,
+        "contests": contests,
+        "quizzes": quizzes,
+        "games": games,
+        "points": (
+            rules['post'] * posts
+            + rules['comment'] * comments
+            + rules['contest_entry'] * contests
+            + rules['quiz'] * quizzes
+            + game_points
+        ),
+        "rank": None
+    }
+
+
+def _row_for(username):
+    """One member's leaderboard row, even when they have not scored yet."""
+    for row in _leaderboard_scores():
+
+        if row['username'] == username:
+            return row
+
+    return {
+        "username": username,
+        "posts": 0,
+        "comments": 0,
+        "contests": 0,
+        "quizzes": 0,
+        "games": 0,
+        "points": 0,
+        "rank": None
+    }
+
+
+@app.route(
+    '/api/community/cups',
+    methods=['GET', 'OPTIONS']
+)
+def my_cups():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        row = _my_counts(me)
+
+        return jsonify({
+            "status": "success",
+            "username": me,
+            "points": row['points'],
+            "rank": row['rank'],
+            "cups": _cups_for(row)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/cups/<username>',
+    methods=['GET', 'OPTIONS']
+)
+def member_cups(username):
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        row = _my_counts(username)
+
+        return jsonify({
+            "status": "success",
+            "username": username,
+            "points": row['points'],
+            "rank": row['rank'],
+            "cups": _cups_for(row)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# 46. ADMIN DASHBOARD - ANALYTICS, GAMES, GROUPS, STORIES, AI
+# ============================================================
+#
+# Every route here sits behind admin_or_forbidden(), and every one that changes
+# something writes an audit row. The panel is a view, not a permission: what it
+# may do is decided here, so a tab that is hidden is never the protection.
+
+
+def admin_day_start():
+
+    now = utc_now()
+
+    return now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def admin_count(collection, query=None):
+
+    return mongo.db[collection].count_documents(query or {})
+
+
+def admin_distinct_users(collection, since):
+
+    return {
+        name for name in
+        mongo.db[collection].distinct('username', {"created_at": {"$gte": since}})
+        if name
+    }
+
+
+def game_points_today(today):
+
+    total = 0
+
+    for row in mongo.db[GAMES_COLLECTION].aggregate([
+        {"$match": {"created_at": {"$gte": today}}},
+        {"$group": {"_id": None, "points": {"$sum": "$points"}}}
+    ]):
+
+        total = int(row.get('points') or 0)
+
+    return total
+
+
+def seed_game_questions(game):
+    """Copy the shipped bank into the table so the panel can edit it."""
+    if mongo.db[GAME_QUESTIONS_COLLECTION].count_documents({"game": game}):
+
+        return
+
+    rows = []
+
+    for position, item in enumerate(GAME_BANK[game]['questions']):
+
+        rows.append({
+            "game": game,
+            "position": position,
+            "question": item['question'],
+            "options": list(item['options']),
+            "answer": item['answer'],
+            "created_at": utc_now()
+        })
+
+    if rows:
+
+        mongo.db[GAME_QUESTIONS_COLLECTION].insert_many(rows)
+
+
+def reindex_game_questions(game):
+
+    rows = list(
+        mongo.db[GAME_QUESTIONS_COLLECTION]
+        .find({"game": game})
+        .sort([("position", 1), ("_id", 1)])
+    )
+
+    for position, row in enumerate(rows):
+
+        if row.get('position') != position:
+
+            mongo.db[GAME_QUESTIONS_COLLECTION].update_one(
+                {"_id": row['_id']},
+                {"$set": {"position": position}}
+            )
+
+
+def game_question_rows(game):
+
+    return [
+        {
+            "position": position,
+            "question": item['question'],
+            "options": item['options'],
+            "answer": item['answer']
+        }
+        for position, item in enumerate(game_questions(game))
+    ]
+
+
+@app.route('/api/admin/analytics', methods=['GET'])
+def admin_analytics():
+    """The numbers the panel opens on, counted from the rows themselves."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    today = admin_day_start()
+    month = today - timedelta(days=30)
+
+    active_today = set()
+    active_month = set()
+
+    for collection in (
+        'community_messages',
+        'community_posts',
+        'community_post_comments'
+    ):
+
+        active_today |= admin_distinct_users(collection, today)
+        active_month |= admin_distinct_users(collection, month)
+
+    return jsonify({
+        "status": "success",
+        "generated_at": iso_utc(today),
+        "users": {
+            "total": admin_count('users'),
+            "new_today": admin_count('users', {"created_at": {"$gte": today}}),
+            "new_30d": admin_count('users', {"created_at": {"$gte": month}}),
+            "active_today": len(active_today),
+            "active_30d": len(active_month),
+            "verified": admin_count('users', {"verified": True}),
+            "banned": admin_count('users', {"banned": True}),
+            "admins": admin_count('users', {"role": 'admin'})
+        },
+        "content": {
+            "posts": admin_count('community_posts', {"kind": {"$ne": 'story'}}),
+            "stories": admin_count('community_posts', {"kind": 'story'}),
+            "comments": admin_count('community_post_comments'),
+            "messages": admin_count('community_messages'),
+            "groups": admin_count('custom_rooms'),
+            "public_groups": admin_count('custom_rooms', {"is_public": True}),
+            "follows": admin_count('community_follows')
+        },
+        "games": {
+            "rounds_today": admin_count(GAMES_COLLECTION, {"created_at": {"$gte": today}}),
+            "rounds_30d": admin_count(GAMES_COLLECTION, {"created_at": {"$gte": month}}),
+            "players_today": len(admin_distinct_users(GAMES_COLLECTION, today)),
+            "points_today": game_points_today(today)
+        },
+        "contests": {
+            "total": admin_count(CONTESTS_COLLECTION),
+            "open": admin_count(CONTESTS_COLLECTION, {"status": 'open'}),
+            "entries": admin_count(CONTEST_ENTRIES_COLLECTION)
+        },
+        "moderation": {
+            "reports_open": admin_count(REPORTS_COLLECTION, {"status": 'open'}),
+            "reports_total": admin_count(REPORTS_COLLECTION),
+            "chat_reports_open": admin_count(CHAT_REPORTS_COLLECTION, {"status": 'open'}),
+            "verification_requests_open": admin_count(
+                VERIFICATION_REQUESTS_COLLECTION,
+                {"status": 'open'}
+            )
+        }
+    }), 200
+
+
+@app.route('/api/admin/games', methods=['GET'])
+def admin_games():
+    """The question bank, the scoring rules and how often each game is played."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    today = admin_day_start()
+    games = []
+
+    for name in GAME_BANK:
+
+        games.append({
+            "game": name,
+            "title": GAME_BANK[name]['title'],
+            "blurb": GAME_BANK[name]['blurb'],
+            "custom": mongo.db[GAME_QUESTIONS_COLLECTION].count_documents(
+                {"game": name}
+            ) > 0,
+            "plays_today": admin_count(
+                GAMES_COLLECTION,
+                {"game": name, "created_at": {"$gte": today}}
+            ),
+            "plays_total": admin_count(GAMES_COLLECTION, {"game": name}),
+            "questions": game_question_rows(name)
+        })
+
+    return jsonify({
+        "status": "success",
+        "rules": game_rules(),
+        "limits": {
+            "points_per_correct": list(GAME_RULE_LIMITS['points_per_correct']),
+            "questions_per_round": list(GAME_RULE_LIMITS['questions_per_round'])
+        },
+        "games": games
+    }), 200
+
+
+@app.route('/api/admin/games/rules', methods=['POST', 'OPTIONS'])
+def admin_game_rules():
+    """Change what a right answer is worth and how long a round is."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    data = request.get_json(silent=True) or {}
+    update = {}
+
+    for field, limits in GAME_RULE_LIMITS.items():
+
+        if field not in data:
+
+            continue
+
+        value = data.get(field)
+
+        if isinstance(value, bool) or not isinstance(value, int):
+
+            return jsonify({
+                "status": "error",
+                "message": "That is not a whole number.",
+                "field": field
+            }), 400
+
+        low, high = limits
+
+        if value < low or value > high:
+
+            return jsonify({
+                "status": "error",
+                "message": "Between %d and %d." % (low, high),
+                "field": field
+            }), 400
+
+        update[field] = value
+
+    if not update:
+
+        return jsonify({
+            "status": "error",
+            "message": "Nothing to change."
+        }), 400
+
+    update['updated_at'] = utc_now()
+    update['updated_by'] = admin.get('username')
+
+    mongo.db.settings.update_one(
+        {"_id": GAME_RULES_ID},
+        {"$set": update},
+        upsert=True
+    )
+
+    audit(admin, "games.rules", None, {
+        key: value for key, value in update.items()
+        if key not in ('updated_at', 'updated_by')
+    })
+
+    return jsonify({
+        "status": "success",
+        "rules": game_rules()
+    }), 200
+
+
+def clean_game_question(data):
+
+    question = str(data.get('question') or '').strip()
+    options = data.get('options')
+    answer = data.get('answer')
+
+    if len(question) < 5 or len(question) > 300:
+
+        return None, {
+            "message": "A question is between 5 and 300 characters.",
+            "field": "question"
+        }
+
+    if not isinstance(options, list) or len(options) < 2 or len(options) > 6:
+
+        return None, {
+            "message": "Give between 2 and 6 options.",
+            "field": "options"
+        }
+
+    cleaned = []
+
+    for option in options:
+
+        text = str(option or '').strip()
+
+        if not text or len(text) > 120:
+
+            return None, {
+                "message": "Each option is between 1 and 120 characters.",
+                "field": "options"
+            }
+
+        cleaned.append(text)
+
+    if len(set(cleaned)) != len(cleaned):
+
+        return None, {
+            "message": "Two options are the same.",
+            "field": "options"
+        }
+
+    if isinstance(answer, bool) or not isinstance(answer, int):
+
+        return None, {
+            "message": "The answer is the number of the right option.",
+            "field": "answer"
+        }
+
+    if answer < 0 or answer >= len(cleaned):
+
+        return None, {
+            "message": "The answer is the number of the right option.",
+            "field": "answer"
+        }
+
+    return {
+        "question": question,
+        "options": cleaned,
+        "answer": answer
+    }, None
+
+
+@app.route(
+    '/api/admin/games/<game>/questions',
+    methods=['POST', 'OPTIONS']
+)
+def admin_game_add_question(game):
+    """Add a question to a game's bank. It joins the rotation from now on."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    if game not in GAME_BANK:
+
+        return jsonify({
+            "status": "error",
+            "message": "That game does not exist."
+        }), 404
+
+    row, problem = clean_game_question(request.get_json(silent=True) or {})
+
+    if problem:
+
+        return jsonify({
+            "status": "error",
+            "message": problem['message'],
+            "field": problem['field']
+        }), 400
+
+    seed_game_questions(game)
+
+    position = mongo.db[GAME_QUESTIONS_COLLECTION].count_documents({"game": game})
+
+    mongo.db[GAME_QUESTIONS_COLLECTION].insert_one({
+        "game": game,
+        "position": position,
+        "question": row['question'],
+        "options": row['options'],
+        "answer": row['answer'],
+        "created_at": utc_now(),
+        "created_by": admin.get('username')
+    })
+
+    audit(admin, "games.question.add", game, {
+        "position": position,
+        "question": row['question'][:120]
+    })
+
+    return jsonify({
+        "status": "success",
+        "game": game,
+        "count": position + 1,
+        "questions": game_question_rows(game)
+    }), 200
+
+
+@app.route(
+    '/api/admin/games/<game>/questions/<int:position>/remove',
+    methods=['POST', 'OPTIONS']
+)
+def admin_game_remove_question(game, position):
+    """Take one question out of a game's bank."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    if game not in GAME_BANK:
+
+        return jsonify({
+            "status": "error",
+            "message": "That game does not exist."
+        }), 404
+
+    seed_game_questions(game)
+
+    row = mongo.db[GAME_QUESTIONS_COLLECTION].find_one({
+        "game": game,
+        "position": position
+    })
+
+    if not row:
+
+        return jsonify({
+            "status": "error",
+            "message": "There is no question in that place."
+        }), 404
+
+    remaining = mongo.db[GAME_QUESTIONS_COLLECTION].count_documents({"game": game})
+
+    if remaining <= 2:
+
+        return jsonify({
+            "status": "error",
+            "message": "A game keeps at least two questions."
+        }), 400
+
+    mongo.db[GAME_QUESTIONS_COLLECTION].delete_one({"_id": row['_id']})
+    reindex_game_questions(game)
+
+    audit(admin, "games.question.remove", game, {
+        "position": position,
+        "question": str(row.get('question') or '')[:120]
+    })
+
+    return jsonify({
+        "status": "success",
+        "game": game,
+        "questions": game_question_rows(game)
+    }), 200
+
+
+@app.route(
+    '/api/admin/games/<game>/reset',
+    methods=['POST', 'OPTIONS']
+)
+def admin_game_reset(game):
+    """Put a game back on the questions it shipped with."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    if game not in GAME_BANK:
+
+        return jsonify({
+            "status": "error",
+            "message": "That game does not exist."
+        }), 404
+
+    mongo.db[GAME_QUESTIONS_COLLECTION].delete_many({"game": game})
+
+    audit(admin, "games.question.reset", game, {})
+
+    return jsonify({
+        "status": "success",
+        "game": game,
+        "questions": game_question_rows(game)
+    }), 200
+
+
+@app.route('/api/admin/stories', methods=['GET'])
+def admin_stories():
+    """Every story, newest first, so the panel can take one down."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    limit = normalize_limit(
+        request.args.get('limit', 50),
+        default=50,
+        maximum=100
+    )
+
+    rows = list(
+        mongo.db.community_posts
+        .find({"kind": 'story'})
+        .sort([("created_at", -1), ("_id", -1)])
+        .limit(limit)
+    )
+
+    stories = []
+
+    for row in rows:
+
+        stories.append({
+            "post_id": str(row['_id']),
+            "author": row.get('username'),
+            "body": (row.get('body') or '')[:240],
+            "media": list(row.get('media') or []),
+            "hidden": bool(row.get('hidden')),
+            "created_at": iso_utc(row['created_at'])
+            if row.get('created_at') else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(stories),
+        "stories": stories
+    }), 200
+
+
+@app.route('/api/admin/groups', methods=['GET'])
+def admin_groups():
+    """Every group with what a moderator needs: who runs it and who is in it."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    # Only rooms that are actually groups. A private room and a support
+    # thread are one-to-one conversations: they belong in Support, and a
+    # moderator reading this list must not see them as groups they can shut.
+    rows = list(
+        mongo.db.custom_rooms
+        .find({"kind": ROOM_KIND_GROUP})
+        .sort([("created_at", -1)])
+        .limit(200)
+    )
+
+    # Three counts per row would be three queries per group. One pass each,
+    # grouped by the key the list already holds, answers all of them.
+    rooms = [row.get('room_id') for row in rows if row.get('room_id')]
+    room_keys = [str(room) for room in rooms]
+
+    message_counts = {}
+    post_counts = {}
+    report_counts = {}
+
+    if rooms:
+
+        for row in mongo.db.community_messages.aggregate([
+            {"$match": {"room": {"$in": rooms}}},
+            {"$group": {"_id": "$room", "n": {"$sum": 1}}}
+        ]):
+            message_counts[row['_id']] = row['n']
+
+        for row in mongo.db.community_posts.aggregate([
+            {"$match": {"room": {"$in": rooms}}},
+            {"$group": {"_id": "$room", "n": {"$sum": 1}}}
+        ]):
+            post_counts[row['_id']] = row['n']
+
+        for row in mongo.db[REPORTS_COLLECTION].aggregate([
+            {"$match": {"target_id": {"$in": room_keys}}},
+            {"$group": {"_id": "$target_id", "n": {"$sum": 1}}}
+        ]):
+            report_counts[row['_id']] = row['n']
+
+    groups = []
+
+    for row in rows:
+
+        members = [name for name in (row.get('members') or []) if name]
+        moderators = [name for name in (row.get('moderators') or []) if name]
+
+        groups.append({
+            "room_id": row.get('room_id'),
+            "name": row.get('room_name') or '',
+            "description": row.get('description') or '',
+            "privacy": group_privacy(row),
+            "creator": row.get('creator'),
+            "member_count": len(members),
+            "post_count": post_counts.get(row.get('room_id'), 0),
+            "message_count": message_counts.get(row.get('room_id'), 0),
+            "closed": bool(row.get('closed')),
+            "hidden": bool(row.get('hidden')),
+            "reports": report_counts.get(str(row.get('room_id') or ''), 0),
+            "moderators": moderators,
+            "created_at": iso_utc(row['created_at'])
+            if row.get('created_at') else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(groups),
+        "groups": groups
+    }), 200
+
+
+@app.route(
+    '/api/admin/groups/<room_id>/closed',
+    methods=['POST', 'OPTIONS']
+)
+def admin_group_closed(room_id):
+    """Close a group to new members, or open it again."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    row = room_row_or_none(room_id)
+
+    if not row:
+
+        return jsonify({
+            "status": "error",
+            "message": "That group does not exist."
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+    closed = data.get('closed')
+
+    if not isinstance(closed, bool):
+
+        return jsonify({
+            "status": "error",
+            "message": "closed is true or false.",
+            "field": "closed"
+        }), 400
+
+    changes = {"closed": closed}
+
+    if closed:
+
+        changes['is_public'] = False
+
+    mongo.db.custom_rooms.update_one({"room_id": room_id}, {"$set": changes})
+
+    audit(
+        admin,
+        "groups.close" if closed else "groups.open",
+        {"_id": room_id},
+        {"closed": bool(closed)}
+    )
+
+    return jsonify({
+        "status": "success",
+        "room_id": room_id,
+        "closed": closed
+    }), 200
+
+
+@app.route(
+    '/api/admin/groups/<room_id>/moderator',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
+def admin_group_moderator(room_id):
+    """Make someone a moderator of one group, or take that away."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    row = room_row_or_none(room_id)
+
+    if not row:
+
+        return jsonify({
+            "status": "error",
+            "message": "That group does not exist."
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+    username = str(data.get('username') or '').strip()
+
+    if not username:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say who the moderator is.",
+            "field": "username"
+        }), 400
+
+    target = mongo.db.users.find_one({"username": username})
+
+    if not target:
+
+        return jsonify({
+            "status": "error",
+            "message": "No such account.",
+            "field": "username"
+        }), 404
+
+    if request.method == 'DELETE':
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$pull": {"moderators": username}}
+        )
+
+        audit(admin, "groups.moderator.remove", room_id, {"username": username})
+
+    else:
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$addToSet": {"moderators": username}}
+        )
+
+        audit(admin, "groups.moderator.add", room_id, {"username": username})
+
+    updated = mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+    return jsonify({
+        "status": "success",
+        "room_id": room_id,
+        "moderators": [name for name in (updated.get('moderators') or []) if name]
+    }), 200
+
+
+@app.route('/api/admin/ai', methods=['GET', 'POST', 'OPTIONS'])
+def admin_ai():
+    """Read or change the AI switches, with the day's usage beside them."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    if request.method == 'GET':
+
+        usage = ai_usage_today()
+
+        current = ai_settings()
+        current['status'] = 'success'
+        current['usage'] = {
+            "day": quiz_day(),
+            "calls": int(usage.get('calls') or 0),
+            "failures": int(usage.get('failures') or 0)
+        }
+
+        return jsonify(current), 200
+
+    data = request.get_json(silent=True) or {}
+    update = {}
+
+    if 'enabled' in data:
+
+        if not isinstance(data.get('enabled'), bool):
+
+            return jsonify({
+                "status": "error",
+                "message": "enabled is true or false.",
+                "field": "enabled"
+            }), 400
+
+        update['enabled'] = data['enabled']
+
+    if 'features' in data:
+
+        features = data.get('features')
+
+        if not isinstance(features, dict):
+
+            return jsonify({
+                "status": "error",
+                "message": "features is an object of on and off.",
+                "field": "features"
+            }), 400
+
+        cleaned = {}
+
+        for name, value in features.items():
+
+            if name not in AI_CAPABILITIES:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "There is no AI feature called %s." % name,
+                    "field": "features"
+                }), 400
+
+            if not isinstance(value, bool):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Each feature is true or false.",
+                    "field": "features"
+                }), 400
+
+            cleaned[name] = value
+
+        if cleaned:
+
+            update['features'] = cleaned
+
+    if 'daily_limit' in data:
+
+        limit = data.get('daily_limit')
+
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0 or limit > 100000:
+
+            return jsonify({
+                "status": "error",
+                "message": "The daily limit is a whole number between 0 and 100000.",
+                "field": "daily_limit"
+            }), 400
+
+        update['daily_limit'] = limit
+
+    if 'fallback_message' in data:
+
+        message = str(data.get('fallback_message') or '').strip()
+
+        if not message or len(message) > 300:
+
+            return jsonify({
+                "status": "error",
+                "message": "Write what people see, up to 300 characters.",
+                "field": "fallback_message"
+            }), 400
+
+        update['fallback_message'] = message
+
+    if not update:
+
+        return jsonify({
+            "status": "error",
+            "message": "Nothing to change."
+        }), 400
+
+    update['updated_at'] = utc_now()
+    update['updated_by'] = admin.get('username')
+
+    mongo.db.settings.update_one(
+        {"_id": AI_SETTINGS_ID},
+        {"$set": update},
+        upsert=True
+    )
+
+    audit(admin, "ai.update", None, {
+        key: value for key, value in update.items()
+        if key not in ('updated_at', 'updated_by')
+    })
+
+    current = ai_settings()
+    current['status'] = 'success'
+
+    return jsonify(current), 200
+
+
+# ============================================================
+# 39. COMMUNITY AI
+# ============================================================
+
+# The community asks the same model chain the planner uses. The keys live in
+# the deployment environment and are never copied into code, a bundle or a
+# log, and every model in that chain is on a free tier: nothing here is bought.
+# When no model can answer, the community carries on and only the AI is quiet.
+
+COMMUNITY_AI_USAGE_COLLECTION = 'community_ai_usage'
+
+COMMUNITY_BOTS_COLLECTION = 'community_bots'
+
+COMMUNITY_BOT_THREADS_COLLECTION = 'community_bot_threads'
+
+# A person gets a fixed number of AI helps a day, and the site has its own
+# ceiling under the admin's daily limit. Both live in the database, so a
+# restart or a second worker does not hand out more than the limit.
+COMMUNITY_AI_USER_DAILY = 20
+
+COMMUNITY_AI_SITE_DAILY = 300
+
+COMMUNITY_AI_TOPIC_MAX = 300
+
+COMMUNITY_BOT_MESSAGES_DAILY = 30
+
+COMMUNITY_BOTS_PER_USER = 3
+
+COMMUNITY_BOT_THREAD_MAX = 40
+
+COMMUNITY_BOT_REPLIES_DAILY = 50
+
+COMMUNITY_BOT_NAME_MAX = 40
+
+COMMUNITY_BOT_DESCRIPTION_MAX = 200
+
+COMMUNITY_BOT_INSTRUCTIONS_MAX = 600
+
+COMMUNITY_BOT_INTERESTS_MAX = 8
+
+BOT_VISIBILITIES = ('public', 'unlisted', 'private')
+
+BOT_CAPABILITIES = ('answer', 'destinations', 'history', 'draft_post')
+
+COMMUNITY_AI_ACTIONS = {
+    'draft_post': (
+        'You help a traveller write a post for an Egyptian tourism community. '
+        'Give a short title line and a warm, specific body they can publish as '
+        'it is. No hashtags, no invented facts, no promises. '
+        'Answer in the language of the request.'
+    ),
+    'destinations': (
+        'You suggest Egyptian destinations to a traveller in a tourism '
+        'community. Give up to five real places in Egypt, each with one line '
+        'saying why it fits. Answer in the language of the request.'
+    ),
+    'history': (
+        'You explain Egyptian history to a traveller in a tourism community. '
+        'Be accurate and brief, and say plainly when something is uncertain. '
+        'Answer in the language of the request.'
+    ),
+    'event_idea': (
+        'You help a community member plan a small tourism meetup in Egypt: a '
+        'place, a time of day, what people would do, and what to bring. Keep it '
+        'modest and safe. Answer in the language of the request.'
+    ),
+    'challenge': (
+        'You help a community moderator write a safe tourism challenge for an '
+        'Egyptian travel community: one clear task, a fair rule, and nothing '
+        'that asks people to take a risk. Answer in the language of the request.'
+    ),
+}
+
+
+def community_ai_day():
+    """The day the counters are on, in UTC, the way the providers reset them."""
+
+    return quiz_day()
+
+
+def community_ai_usage(kind, name):
+    """Today's counter for one person or one bot."""
+
+    key = kind + ':' + str(name) + ':' + community_ai_day()
+
+    return mongo.db[COMMUNITY_AI_USAGE_COLLECTION].find_one({"_id": key}) or {}
+
+
+def community_ai_bump(kind, name, field='count'):
+    """Count one use. It is a row, so every worker reads the same number."""
+
+    key = kind + ':' + str(name) + ':' + community_ai_day()
+
+    mongo.db[COMMUNITY_AI_USAGE_COLLECTION].update_one(
+        {"_id": key},
+        {"$inc": {field: 1}, "$set": {"updated_at": utc_now()}},
+        upsert=True
+    )
+
+
+def community_ai_message(code, message, status=503):
+    """The community keeps working; only this answer is missing."""
+
+    return jsonify({
+        "status": "error",
+        "code": code,
+        "ai": False,
+        "message": message
+    }), status
+
+
+def community_ai_busy():
+    """The provider could not answer: say so in words, not in a trace."""
+
+    return community_ai_message('ai_busy', ai_settings()['fallback_message'])
+
+
+def community_ai_off():
+    """An admin turned the AI off."""
+
+    return community_ai_message('ai_off', ai_settings()['fallback_message'])
+
+
+def community_ai_stop():
+    """Why the AI cannot answer right now, or None when it can."""
+
+    settings_now = ai_settings()
+
+    if (
+        not settings_now['enabled']
+        or not settings_now['features'].get('chat', True)
+    ):
+
+        return community_ai_off()
+
+    cap = settings_now['daily_limit'] or COMMUNITY_AI_SITE_DAILY
+
+    cap = min(cap, COMMUNITY_AI_SITE_DAILY)
+
+    if ai_usage_today().get('calls', 0) >= cap:
+
+        return community_ai_busy()
+
+    return None
+
+
+def community_ai_wait(message):
+
+    return community_ai_message('ai_limit', message, 429)
+
+
+def community_ai_text(system_prompt, question, max_tokens=600):
+    """(answer, model) from the shared chain, or (None, 'busy')."""
+
+    body = {
+        "model": "openai/gpt-oss-120b",
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": question}
+        ],
+        "max_tokens": max_tokens,
+        "temperature": 0.6
+    }
+
+    try:
+
+        response, served = llm_post(body, 'chat', 30)
+
+    except Exception as exc:
+
+        app.logger.warning(
+            'community ai call failed: %s', type(exc).__name__
+        )
+
+        return None, 'busy'
+
+    if response is None or response.status_code != 200:
+
+        return None, 'busy'
+
+    payload = response.json() or {}
+
+    choices = payload.get('choices') or []
+
+    if not choices:
+
+        return None, 'busy'
+
+    text = ((choices[0] or {}).get('message') or {}).get('content') or ''
+
+    text = text.strip()
+
+    if not text:
+
+        return None, 'busy'
+
+    return text, served
+
+
+@app.route('/api/community/ai/assist', methods=['POST', 'OPTIONS'])
+def community_ai_assist():
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    data = request.get_json(silent=True) or {}
+
+    action = str(data.get('action') or '').strip()
+
+    if action not in COMMUNITY_AI_ACTIONS:
+
+        return jsonify({
+            "status": "error",
+            "message": "Pick what you want help with.",
+            "field": "action"
+        }), 400
+
+    topic = str(data.get('topic') or '').strip()
+
+    if not topic:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say what you want help with.",
+            "field": "topic"
+        }), 400
+
+    if len(topic) > COMMUNITY_AI_TOPIC_MAX:
+
+        return jsonify({
+            "status": "error",
+            "message": "That is too long to ask in one go.",
+            "field": "topic"
+        }), 400
+
+    stop = community_ai_stop()
+
+    if stop:
+
+        return stop
+
+    usage = community_ai_usage('user', user['username'])
+
+    used = int(usage.get('count') or 0)
+
+    if used >= COMMUNITY_AI_USER_DAILY:
+
+        return community_ai_wait(
+            "You have used today's AI help. It comes back after midnight."
+        )
+
+    community_ai_bump('user', user['username'])
+
+    ai_count('calls')
+
+    text, served = community_ai_text(COMMUNITY_AI_ACTIONS[action], topic)
+
+    if not text:
+
+        return community_ai_busy()
+
+    return jsonify({
+        "status": "success",
+        "data": {
+            "action": action,
+            "answer": text,
+            "model": served,
+            "used_today": used + 1,
+            "daily_limit": COMMUNITY_AI_USER_DAILY
+        }
+    }), 200
+
+
+@app.route('/api/community/ai/summarize', methods=['POST', 'OPTIONS'])
+def community_ai_summarize():
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    if not (is_admin(user) or (user.get('role') or '') == 'moderator'):
+
+        return jsonify({
+            "status": "error",
+            "message": "Only a moderator can summarise a discussion."
+        }), 403
+
+    data = request.get_json(silent=True) or {}
+
+    post = mongo.db.community_posts.find_one({
+        "_id": safe_object_id(data.get('post_id'))
+    })
+
+    if not post:
+
+        return jsonify({
+            "status": "error",
+            "message": "No such post."
+        }), 404
+
+    rows = list(
+        mongo.db.community_post_comments
+        .find({"post_id": str(post['_id'])})
+        .sort("created_at", 1)
+        .limit(80)
+    )
+
+    if not rows:
+
+        return jsonify({
+            "status": "error",
+            "message": "There is nothing to summarise yet."
+        }), 400
+
+    transcript = []
+
+    for row in rows:
+
+        transcript.append(
+            str(row.get('username') or 'someone')
+            + ': '
+            + str(row.get('body') or '')[:400]
+        )
+
+    stop = community_ai_stop()
+
+    if stop:
+
+        return stop
+
+    ai_count('calls')
+
+    text, served = community_ai_text(
+        'You summarise a discussion under one post in an Egyptian tourism '
+        'community. Give the points people made and where they disagreed, in '
+        'a few short lines. Do not add anything they did not say. Answer in '
+        'the language of the discussion.',
+        '\n'.join(transcript),
+        max_tokens=400
+    )
+
+    if not text:
+
+        return community_ai_busy()
+
+    return jsonify({
+        "status": "success",
+        "data": {
+            "summary": text,
+            "model": served,
+            "comments": len(rows)
+        }
+    }), 200
+
+
+def bot_public(row, viewer=None):
+    """What anyone may know about a bot. Its instructions stay with its owner."""
+
+    return {
+        "bot_id": str(row['_id']),
+        "name": row.get('name'),
+        "description": row.get('description') or '',
+        "owner": row.get('owner'),
+        "interests": row.get('interests') or [],
+        "capabilities": row.get('capabilities') or [],
+        "visibility": row.get('visibility') or 'public',
+        "mine": bool(viewer) and row.get('owner') == viewer
+    }
+
+
+def bot_visible(row, username):
+
+    if row.get('owner') == username:
+
+        return True
+
+    return (row.get('visibility') or 'public') != 'private'
+
+
+def bot_clean(data):
+    """(fields, None) or (None, response) for a bot someone is saving."""
+
+    name = str(data.get('name') or '').strip()
+
+    if not name:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Give the bot a name.",
+            "field": "name"
+        }), 400)
+
+    if len(name) > COMMUNITY_BOT_NAME_MAX:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That name is too long.",
+            "field": "name"
+        }), 400)
+
+    description = str(data.get('description') or '').strip()
+
+    if len(description) > COMMUNITY_BOT_DESCRIPTION_MAX:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That description is too long.",
+            "field": "description"
+        }), 400)
+
+    instructions = str(data.get('instructions') or '').strip()
+
+    if len(instructions) > COMMUNITY_BOT_INSTRUCTIONS_MAX:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Those instructions are too long.",
+            "field": "instructions"
+        }), 400)
+
+    interests = data.get('interests') or []
+
+    if not isinstance(interests, list) or len(interests) > COMMUNITY_BOT_INTERESTS_MAX:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Up to eight interests.",
+            "field": "interests"
+        }), 400)
+
+    interests = [str(item).strip()[:30] for item in interests if str(item).strip()]
+
+    capabilities = data.get('capabilities') or ['answer']
+
+    if not isinstance(capabilities, list):
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Capabilities must be a list.",
+            "field": "capabilities"
+        }), 400)
+
+    capabilities = [c for c in capabilities if c in BOT_CAPABILITIES]
+
+    if not capabilities:
+
+        capabilities = ['answer']
+
+    visibility = str(data.get('visibility') or 'public').strip()
+
+    if visibility not in BOT_VISIBILITIES:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Pick public, unlisted or private.",
+            "field": "visibility"
+        }), 400)
+
+    return {
+        "name": name,
+        "description": description,
+        "instructions": instructions,
+        "interests": interests,
+        "capabilities": capabilities,
+        "visibility": visibility
+    }, None
+
+
+def bot_system_prompt(row):
+    """The bot's whole world: its own words and the tourism it was made for.
+
+    A bot is handed no messages, no profile fields and no admin data, and it
+    is told plainly that it speaks only to the person in front of it.
+    """
+
+    capabilities = [
+        c for c in (row.get('capabilities') or []) if c in BOT_CAPABILITIES
+    ]
+
+    lines = [
+        'You are ' + str(row.get('name')) + ', a travel bot inside an '
+        'Egyptian tourism community.',
+        'What you are: ' + (row.get('description') or 'a helpful travel bot'),
+        'What your maker asked of you: ' + (row.get('instructions') or 'answer travel questions'),
+        'What you may do: ' + ', '.join(capabilities) + '.',
+        'You cannot read private messages, private profiles or admin data, and '
+        'you say so plainly if someone asks you to.',
+        'You never start a conversation and never message anyone yourself: you '
+        'answer the person talking to you and nobody else.',
+        'Answer in the language of the request.'
+    ]
+
+    return '\n'.join(lines)
+
+
+@app.route('/api/community/bots', methods=['GET', 'POST', 'OPTIONS'])
+def community_bots():
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    username = user['username']
+
+    if request.method == 'GET':
+
+        mine = list(mongo.db[COMMUNITY_BOTS_COLLECTION].find({"owner": username}))
+
+        public = list(mongo.db[COMMUNITY_BOTS_COLLECTION].find({
+            "visibility": "public",
+            "owner": {"$ne": username}
+        }).sort("created_at", -1).limit(50))
+
+        return jsonify({
+            "status": "success",
+            "data": {
+                "bots": [bot_public(row, username) for row in mine + public],
+                "limit": COMMUNITY_BOTS_PER_USER,
+                "mine": len(mine),
+                "can_create": len(mine) < COMMUNITY_BOTS_PER_USER
+            }
+        }), 200
+
+    fields, error = bot_clean(request.get_json(silent=True) or {})
+
+    if error:
+
+        return error
+
+    mine = mongo.db[COMMUNITY_BOTS_COLLECTION].count_documents({"owner": username})
+
+    if mine >= COMMUNITY_BOTS_PER_USER:
+
+        return jsonify({
+            "status": "error",
+            "code": "bot_limit",
+            "message": "You can keep up to three bots."
+        }), 429
+
+    fields.update({
+        "owner": username,
+        "daily_replies": COMMUNITY_BOT_REPLIES_DAILY,
+        "created_at": utc_now(),
+        "updated_at": utc_now()
+    })
+
+    result = mongo.db[COMMUNITY_BOTS_COLLECTION].insert_one(fields)
+
+    row = mongo.db[COMMUNITY_BOTS_COLLECTION].find_one({"_id": result.inserted_id})
+
+    return jsonify({
+        "status": "success",
+        "data": {"bot": bot_public(row, username)}
+    }), 201
+
+
+@app.route('/api/community/bots/<bot_id>', methods=['GET', 'PUT', 'DELETE', 'OPTIONS'])
+def community_bot(bot_id):
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    username = user['username']
+
+    row = mongo.db[COMMUNITY_BOTS_COLLECTION].find_one({"_id": safe_object_id(bot_id)})
+
+    if not row or not bot_visible(row, username):
+
+        return jsonify({
+            "status": "error",
+            "message": "No such bot."
+        }), 404
+
+    if request.method == 'GET':
+
+        return jsonify({
+            "status": "success",
+            "data": {"bot": bot_public(row, username)}
+        }), 200
+
+    # Changing or removing a bot is the owner's alone: a bot speaks for the
+    # person who made it, so nobody else gets to put words in its mouth.
+    if row.get('owner') != username:
+
+        return jsonify({
+            "status": "error",
+            "message": "This bot belongs to someone else."
+        }), 403
+
+    if request.method == 'DELETE':
+
+        mongo.db[COMMUNITY_BOTS_COLLECTION].delete_one({"_id": row['_id']})
+
+        removed_threads = mongo.db[COMMUNITY_BOT_THREADS_COLLECTION].delete_many({
+            "bot_id": str(row['_id'])
+        }).deleted_count
+
+        return jsonify({
+            "status": "success",
+            "data": {"deleted": True, "threads_removed": removed_threads}
+        }), 200
+
+    fields, error = bot_clean(request.get_json(silent=True) or {})
+
+    if error:
+
+        return error
+
+    fields['updated_at'] = utc_now()
+
+    mongo.db[COMMUNITY_BOTS_COLLECTION].update_one(
+        {"_id": row['_id']},
+        {"$set": fields}
+    )
+
+    fresh = mongo.db[COMMUNITY_BOTS_COLLECTION].find_one({"_id": row['_id']})
+
+    return jsonify({
+        "status": "success",
+        "data": {"bot": bot_public(fresh, username)}
+    }), 200
+
+
+@app.route('/api/community/bots/<bot_id>/chat', methods=['POST', 'OPTIONS'])
+def community_bot_chat(bot_id):
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    username = user['username']
+
+    row = mongo.db[COMMUNITY_BOTS_COLLECTION].find_one({"_id": safe_object_id(bot_id)})
+
+    if not row or not bot_visible(row, username):
+
+        return jsonify({
+            "status": "error",
+            "message": "No such bot."
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+
+    # A bot answers the person talking to it. There is no addressee here on
+    # purpose, so a bot can never be used to reach somebody else.
+    if data.get('to') or data.get('recipient') or data.get('username'):
+
+        return jsonify({
+            "status": "error",
+            "message": "A bot answers only the person talking to it."
+        }), 400
+
+    message = str(data.get('message') or '').strip()
+
+    if not message:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say something to the bot.",
+            "field": "message"
+        }), 400
+
+    if len(message) > 1000:
+
+        return jsonify({
+            "status": "error",
+            "message": "That message is too long.",
+            "field": "message"
+        }), 400
+
+    thread = None
+
+    if data.get('thread_id'):
+
+        thread = mongo.db[COMMUNITY_BOT_THREADS_COLLECTION].find_one({
+            "_id": safe_object_id(data.get('thread_id')),
+            "bot_id": str(row['_id'])
+        })
+
+        if not thread or thread.get('user') != username:
+
+            return jsonify({
+                "status": "error",
+                "message": "No such chat."
+            }), 404
+
+    if thread and len(thread.get('messages') or []) >= COMMUNITY_BOT_THREAD_MAX:
+
+        return jsonify({
+            "status": "error",
+            "code": "bot_thread_full",
+            "message": "This chat is full. Start a new one with the bot."
+        }), 429
+
+    usage = community_ai_usage('user', username)
+
+    if int(usage.get('bot_messages') or 0) >= COMMUNITY_BOT_MESSAGES_DAILY:
+
+        return community_ai_wait(
+            "You have used today's bot messages. They come back after midnight."
+        )
+
+    bot_usage = community_ai_usage('bot', str(row['_id']))
+
+    bot_cap = int(row.get('daily_replies') or COMMUNITY_BOT_REPLIES_DAILY)
+
+    if int(bot_usage.get('count') or 0) >= bot_cap:
+
+        return community_ai_wait(
+            'This bot has answered as much as it can today. Try again tomorrow.'
+        )
+
+    stop = community_ai_stop()
+
+    if stop:
+
+        return stop
+
+    turns = []
+
+    for entry in (thread.get('messages') if thread else []) or []:
+
+        who = 'Traveller' if entry.get('role') == 'user' else row.get('name')
+
+        turns.append(str(who) + ': ' + str(entry.get('text') or '')[:600])
+
+    turns.append('Traveller: ' + message)
+
+    ai_count('calls')
+
+    text, served = community_ai_text(
+        bot_system_prompt(row), '\n'.join(turns), max_tokens=500
+    )
+
+    if not text:
+
+        return community_ai_busy()
+
+    community_ai_bump('user', username, 'bot_messages')
+
+    community_ai_bump('bot', str(row['_id']))
+
+    now = utc_now()
+
+    turns_rows = [
+        {"role": "user", "text": message, "at": now},
+        {"role": "bot", "text": text, "at": now}
+    ]
+
+    if thread:
+
+        mongo.db[COMMUNITY_BOT_THREADS_COLLECTION].update_one(
+            {"_id": thread['_id']},
+            {"$push": {"messages": {"$each": turns_rows}}, "$set": {"updated_at": now}}
+        )
+
+        thread_id = str(thread['_id'])
+
+        used = len(thread.get('messages') or []) + len(turns_rows)
+
+    else:
+
+        result = mongo.db[COMMUNITY_BOT_THREADS_COLLECTION].insert_one({
+            "bot_id": str(row['_id']),
+            "user": username,
+            "messages": turns_rows,
+            "created_at": now,
+            "updated_at": now
+        })
+
+        thread_id = str(result.inserted_id)
+
+        used = len(turns_rows)
+
+    return jsonify({
+        "status": "success",
+        "data": {
+            "reply": text,
+            "thread_id": thread_id,
+            "model": served,
+            "messages_left": max(0, COMMUNITY_BOT_THREAD_MAX - used),
+            "bot": bot_public(row, username)
+        }
+    }), 200
+
+# ============================================================
+# 40. NOTIFICATION CENTRE
+# ============================================================
+
+
+@app.route('/api/community/notifications/prefs', methods=['GET', 'POST', 'OPTIONS'])
+def notification_prefs_route():
+    """Which notifications this account wants, and how to change them."""
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    me = actor_username()
+
+    if not me:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    if request.method == 'GET':
+
+        return jsonify({
+            "status": "success",
+            "kinds": list(NOTIFICATION_KINDS),
+            "always": list(NOTIFICATION_ALWAYS),
+            "prefs": notification_prefs(me)
+        }), 200
+
+    data = request.get_json(silent=True) or {}
+
+    wanted = data.get('prefs')
+
+    if not isinstance(wanted, dict) or not wanted:
+
+        return jsonify({
+            "status": "error",
+            "message": "Send the notifications you want to change.",
+            "field": "prefs"
+        }), 400
+
+    changes = {}
+
+    for kind, value in wanted.items():
+
+        if kind not in NOTIFICATION_KINDS:
+
+            return jsonify({
+                "status": "error",
+                "message": "Unknown notification: " + str(kind),
+                "field": "prefs"
+            }), 400
+
+        if kind in NOTIFICATION_ALWAYS:
+
+            return jsonify({
+                "status": "error",
+                "message": "Announcements from the platform always arrive.",
+                "field": "prefs"
+            }), 400
+
+        changes['notification_prefs.' + kind] = bool(value)
+
+    mongo.db.users.update_one(
+        {"username": me},
+        {"$set": changes}
+    )
+
+    return jsonify({
+        "status": "success",
+        "prefs": notification_prefs(me)
+    }), 200
+
+
+@app.route('/api/admin/announcements', methods=['POST', 'OPTIONS'])
+def admin_announcement():
+    """One message from the platform to every account."""
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    data = request.get_json(silent=True) or {}
+
+    text = str(data.get('text') or '').strip()
+
+    if not text:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say what the announcement is.",
+            "field": "text"
+        }), 400
+
+    if len(text) > 400:
+
+        return jsonify({
+            "status": "error",
+            "message": "Keep an announcement under 400 characters.",
+            "field": "text"
+        }), 400
+
+    sender = admin.get('username')
+
+    sent = 0
+
+    for row in mongo.db.users.find({}, {"username": 1}):
+
+        name = row.get('username')
+
+        if not name or name == sender:
+
+            continue
+
+        if notify(name, 'announcement', sender, text=text):
+
+            sent += 1
+
+    audit(admin, "announcement.send", None, {"text": text[:120], "sent": sent})
+
+    return jsonify({
+        "status": "success",
+        "sent": sent
+    }), 200
+
+
+# ============================================================
+# 41. ADMIN DESK: COMMENTS, XP RULES AND A GROUP TAKEDOWN
+# ============================================================
+#
+# Three gaps the dashboard still had: comments were only ever counted, never
+# reviewed; the points the leaderboard pays were constants in the source, so
+# "manage badges and XP rules" was not possible; and a group could be closed
+# to new members but not taken down. All three are on the record.
+
+XP_RULES_ID = 'xp_rules'
+
+XP_DEFAULT_RULES = {
+    "post": POINTS_PER_POST,
+    "comment": POINTS_PER_COMMENT,
+    "contest_entry": POINTS_PER_CONTEST_ENTRY,
+    "quiz": QUIZ_POINTS,
+    "game_correct": GAME_POINTS_PER_CORRECT,
+    "levels": [
+        {"name": "Newcomer", "points": 0},
+        {"name": "Explorer", "points": 25},
+        {"name": "Guide", "points": 100},
+        {"name": "Pathfinder", "points": 250},
+        {"name": "Legend", "points": 600}
+    ]
+}
+
+XP_RULE_KEYS = ('post', 'comment', 'contest_entry', 'quiz', 'game_correct')
+
+MAX_LEVELS = 10
+
+
+def xp_rules():
+    """The points and level names the community counts with.
+
+    Read from one settings row, so a change in the panel reaches the
+    leaderboard on the next request instead of waiting for a deploy.
+    """
+    doc = mongo.db.settings.find_one({"_id": XP_RULES_ID}) or {}
+
+    rules = dict(XP_DEFAULT_RULES)
+
+    for key in XP_RULE_KEYS:
+
+        value = doc.get(key)
+
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+
+            rules[key] = value
+
+    levels = doc.get('levels')
+
+    if isinstance(levels, list) and levels:
+
+        rules['levels'] = levels
+
+    return rules
+
+
+def xp_level(points, rules):
+    """The level a total earns: the last one whose floor it has passed."""
+    name = ''
+
+    for level in rules.get('levels') or []:
+
+        if points >= int(level.get('points') or 0):
+
+            name = level.get('name') or name
+
+    return name
+
+
+@app.route('/api/admin/comments', methods=['GET'])
+def admin_comments():
+    """Comments, newest first, with the post each one sits on."""
+    staff, error = moderator_or_forbidden()
+
+    if error:
+
+        return error
+
+    try:
+
+        limit = int(request.args.get('limit', 50))
+
+    except (TypeError, ValueError):
+
+        limit = 50
+
+    limit = max(1, min(limit, 200))
+
+    wanted = (request.args.get('q') or '').strip()
+
+    query = {}
+
+    if wanted:
+
+        pattern = re.compile(re.escape(wanted), re.IGNORECASE)
+
+        query = {"$or": [{"body": pattern}, {"username": pattern}]}
+
+    rows = []
+
+    for doc in mongo.db.community_post_comments.find(query).sort('created_at', -1).limit(limit):
+
+        post = None
+
+        if doc.get('post_id'):
+
+            post = mongo.db.community_posts.find_one({
+                "_id": safe_object_id(doc.get('post_id'))
+            })
+
+        rows.append({
+            "comment_id": str(doc['_id']),
+            "post_id": doc.get('post_id'),
+            "post_excerpt": ((post or {}).get('body') or '')[:120],
+            "author": doc.get('username'),
+            "body": (doc.get('body') or '')[:240],
+            "reply_to": doc.get('reply_to'),
+            "hidden": bool(doc.get('hidden')),
+            "reports": mongo.db[REPORTS_COLLECTION].count_documents({
+                "target_id": str(doc['_id'])
+            }),
+            "created_at": iso_utc(doc['created_at'])
+            if doc.get('created_at') else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "comments": rows
+    }), 200
+
+
+@app.route('/api/admin/comments/<comment_id>/delete', methods=['POST'])
+def admin_delete_comment(comment_id):
+    """Take a comment down, with the reason on the record."""
+    staff, error = moderator_or_forbidden()
+
+    if error:
+
+        return error
+
+    oid = safe_object_id(comment_id)
+
+    comment = mongo.db.community_post_comments.find_one({"_id": oid}) if oid else None
+
+    if not comment:
+
+        return jsonify({
+            "status": "error",
+            "message": "That comment does not exist.",
+            "code": "no_such_comment"
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+    reason = str(data.get('reason') or '').strip()[:300]
+
+    mongo.db.community_post_comments.delete_one({"_id": oid})
+
+    post_oid = safe_object_id(comment.get('post_id'))
+
+    if post_oid:
+
+        mongo.db.community_posts.update_one(
+            {"_id": post_oid, "comment_count": {"$gt": 0}},
+            {"$inc": {"comment_count": -1}}
+        )
+
+    mongo.db[REPORTS_COLLECTION].delete_many({"target_id": str(oid)})
+
+    mongo.db[MODERATION_LOG_COLLECTION].insert_one({
+        "action": "comment.delete",
+        "comment_id": str(oid),
+        "post_id": comment.get('post_id'),
+        "author": comment.get('username'),
+        "reason": reason,
+        "actor_id": str(staff['_id']),
+        "actor_username": staff.get('username'),
+        "at": utc_now(),
+        "ip": client_ip()
+    })
+
+    audit(staff, "comment.delete", None, {
+        "comment_id": str(oid),
+        "author": comment.get('username'),
+        "reason": reason
+    })
+
+    return jsonify({
+        "status": "success",
+        "deleted": True,
+        "comment_id": str(oid)
+    }), 200
+
+
+@app.route('/api/admin/xp', methods=['GET', 'POST', 'OPTIONS'])
+def admin_xp():
+    """Read or change what the community pays for, and the levels it names."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    if request.method == 'GET':
+
+        return jsonify({
+            "status": "success",
+            "rules": xp_rules(),
+            "defaults": XP_DEFAULT_RULES
+        }), 200
+
+    data = request.get_json(silent=True) or {}
+    update = {}
+
+    for key in XP_RULE_KEYS:
+
+        if key not in data:
+
+            continue
+
+        value = data.get(key)
+
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0 or value > 1000:
+
+            return jsonify({
+                "status": "error",
+                "message": "Each rule is a whole number between 0 and 1000.",
+                "field": key
+            }), 400
+
+        update[key] = value
+
+    if 'levels' in data:
+
+        levels = data.get('levels')
+
+        if not isinstance(levels, list) or not levels or len(levels) > MAX_LEVELS:
+
+            return jsonify({
+                "status": "error",
+                "message": "Send between 1 and %d levels." % MAX_LEVELS,
+                "field": "levels"
+            }), 400
+
+        cleaned = []
+        last = -1
+
+        for row in levels:
+
+            if not isinstance(row, dict):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Each level is a name and a number of points.",
+                    "field": "levels"
+                }), 400
+
+            name = str(row.get('name') or '').strip()[:40]
+            floor = row.get('points')
+
+            if not name:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Every level needs a name.",
+                    "field": "levels"
+                }), 400
+
+            if isinstance(floor, bool) or not isinstance(floor, int) or floor < 0:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Every level needs a whole number of points.",
+                    "field": "levels"
+                }), 400
+
+            if floor <= last:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Each level starts higher than the one before it.",
+                    "field": "levels"
+                }), 400
+
+            last = floor
+            cleaned.append({"name": name, "points": floor})
+
+        update['levels'] = cleaned
+
+    if not update:
+
+        return jsonify({
+            "status": "error",
+            "message": "Nothing to change."
+        }), 400
+
+    update['updated_at'] = utc_now()
+    update['updated_by'] = admin.get('username')
+
+    mongo.db.settings.update_one(
+        {"_id": XP_RULES_ID},
+        {"$set": update},
+        upsert=True
+    )
+
+    audit(admin, "xp.update", None, {
+        key: value for key, value in update.items()
+        if key not in ('updated_at', 'updated_by')
+    })
+
+    return jsonify({
+        "status": "success",
+        "rules": xp_rules()
+    }), 200
+
+
+@app.route('/api/admin/groups/<room_id>/hidden', methods=['POST', 'OPTIONS'])
+def admin_group_hidden(room_id):
+    """Take a group down, or put it back, with the reason on the record."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    row = room_row_or_none(room_id)
+
+    if not row:
+
+        return jsonify({
+            "status": "error",
+            "message": "That group does not exist."
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+    hidden = data.get('hidden')
+
+    if not isinstance(hidden, bool):
+
+        return jsonify({
+            "status": "error",
+            "message": "hidden is true or false.",
+            "field": "hidden"
+        }), 400
+
+    reason = str(data.get('reason') or '').strip()[:300]
+
+    changes = {"hidden": hidden}
+
+    if hidden:
+
+        changes['is_public'] = False
+
+    mongo.db.custom_rooms.update_one({"room_id": room_id}, {"$set": changes})
+
+    audit(admin, "groups.hide" if hidden else "groups.unhide", None, {
+        "room_id": room_id,
+        "reason": reason
+    })
+
+    return jsonify({
+        "status": "success",
+        "room_id": room_id,
+        "hidden": hidden
+    }), 200
+
+
+# ============================================================
+# 42. SAFETY DESK: SPAM, SUSPICIOUS ACTIVITY AND APPEALS
+# ============================================================
+#
+# Reporting, blocking, muting, rate limits, upload validation and the audit
+# trail were already in place. Three things the specification asks for were
+# not: a detector for spam, a record of suspicious patterns, and an appeal a
+# person can make against a decision about their own content or account.
+#
+# The detector never decides anything: it scores a piece of text, and a
+# moderator decides. An appeal is answered by a person, never by the model.
+
+SAFETY_FLAGS_COLLECTION = 'community_spam_flags'
+SECURITY_EVENTS_COLLECTION = 'community_security_events'
+APPEALS_COLLECTION = 'community_appeals'
+
+SPAM_LINK_PATTERN = re.compile(r'https?://', re.IGNORECASE)
+SPAM_REPEAT_PATTERN = re.compile(r'(.)\1{9,}')
+SPAM_LINKS = 3
+SPAM_SHOUT_LENGTH = 24
+SPAM_SHOUT_RATIO = 0.7
+SPAM_WINDOW_MINUTES = 10
+SPAM_WINDOW_POSTS = 10
+SPAM_DUPLICATES = 2
+SPAM_FLAG_MIN = 2
+
+REPORT_PRESSURE_COUNT = 5
+REPORT_PRESSURE_HOURS = 24
+
+APPEAL_KINDS = ('post', 'comment', 'ban')
+APPEAL_DECISIONS = ('granted', 'denied')
+MAX_APPEAL_REASON = 500
+
+
+def spam_reasons(collection, username, body):
+    """The signals in one piece of text, as a list a moderator can read."""
+    text = str(body or '')
+    reasons = []
+    lowered = text.strip().lower()
+
+    if len(SPAM_LINK_PATTERN.findall(text)) >= SPAM_LINKS:
+
+        reasons.append('links')
+
+    letters = [c for c in text if c.isalpha()]
+
+    if len(letters) >= SPAM_SHOUT_LENGTH:
+
+        upper = sum(1 for c in letters if c.isupper())
+
+        if upper / float(len(letters)) > SPAM_SHOUT_RATIO:
+
+            reasons.append('shouting')
+
+    if SPAM_REPEAT_PATTERN.search(text):
+
+        reasons.append('repeated')
+
+    if lowered:
+
+        window = utc_now() - timedelta(minutes=SPAM_WINDOW_MINUTES)
+
+        same = mongo.db[collection].count_documents({
+            "username": username,
+            "body": text,
+            "created_at": {"$gte": window}
+        })
+
+        if same >= SPAM_DUPLICATES:
+
+            reasons.append('duplicate')
+
+        recent = mongo.db[collection].count_documents({
+            "username": username,
+            "created_at": {"$gte": window}
+        })
+
+        if recent >= SPAM_WINDOW_POSTS:
+
+            reasons.append('flood')
+
+    return reasons
+
+
+def flag_if_spam(kind, target_id, username, body):
+    """Put one row in front of a moderator when the text looks like spam.
+
+    Nothing is hidden and nothing is deleted here: the flag is a request for
+    a human to look, which is what the specification asks for.
+    """
+    if not username or not target_id:
+
+        return None
+
+    collection = (
+        'community_posts' if kind == 'post' else 'community_post_comments'
+    )
+
+    reasons = spam_reasons(collection, username, body)
+
+    if len(reasons) < SPAM_FLAG_MIN:
+
+        return None
+
+    row = {
+        "kind": kind,
+        "target_id": str(target_id),
+        "author": username,
+        "reasons": reasons,
+        "excerpt": str(body or '')[:240],
+        "status": 'open',
+        "created_at": utc_now(),
+        "resolved_at": None,
+        "resolved_by": None,
+        "action": None
+    }
+
+    result = mongo.db[SAFETY_FLAGS_COLLECTION].insert_one(row)
+    row['_id'] = result.inserted_id
+
+    return row
+
+
+def security_event(kind, subject, detail=None):
+    """One line about a pattern worth a second look, kept for the desk."""
+    row = {
+        "kind": kind,
+        "subject": subject or '',
+        "detail": detail or {},
+        "status": 'open',
+        "created_at": utc_now()
+    }
+
+    result = mongo.db[SECURITY_EVENTS_COLLECTION].insert_one(row)
+    row['_id'] = result.inserted_id
+
+    return row
+
+
+def watch_report_pressure(target_type, target_id, reason=''):
+    """Many reports against one thing in a day is a pattern, not an opinion."""
+    since = utc_now() - timedelta(hours=REPORT_PRESSURE_HOURS)
+
+    count = mongo.db[REPORTS_COLLECTION].count_documents({
+        "target_id": str(target_id),
+        "created_at": {"$gte": since}
+    })
+
+    if count < REPORT_PRESSURE_COUNT:
+
+        return None
+
+    doc = None
+
+    if target_type == 'post':
+
+        doc = mongo.db.community_posts.find_one({
+            "_id": safe_object_id(target_id)
+        })
+
+    elif target_type == 'comment':
+
+        doc = mongo.db.community_post_comments.find_one({
+            "_id": safe_object_id(target_id)
+        })
+
+    author = (doc or {}).get('username')
+
+    already = mongo.db[SECURITY_EVENTS_COLLECTION].find_one({
+        "kind": 'mass_reports',
+        "target_id": str(target_id),
+        "status": 'open'
+    })
+
+    if already:
+
+        return already
+
+    return security_event('mass_reports', author, {
+        "target_type": target_type,
+        "target_id": str(target_id),
+        "reports": count,
+        "reason": str(reason or '')[:120]
+    })
+
+
+@app.route('/api/admin/safety/spam', methods=['GET'])
+def admin_spam_flags():
+    """What the detector flagged, newest first, for a person to judge."""
+    staff, error = moderator_or_forbidden()
+
+    if error:
+
+        return error
+
+    rows = []
+
+    for doc in mongo.db[SAFETY_FLAGS_COLLECTION].find(
+        {"status": 'open'}
+    ).sort('created_at', -1).limit(100):
+
+        rows.append({
+            "flag_id": str(doc['_id']),
+            "kind": doc.get('kind'),
+            "target_id": doc.get('target_id'),
+            "author": doc.get('author'),
+            "reasons": list(doc.get('reasons') or []),
+            "excerpt": doc.get('excerpt') or '',
+            "created_at": iso_utc(doc['created_at'])
+            if doc.get('created_at') else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "flags": rows
+    }), 200
+
+
+@app.route(
+    '/api/admin/safety/spam/<flag_id>/resolve',
+    methods=['POST', 'OPTIONS']
+)
+def admin_resolve_spam(flag_id):
+    """A person decides: take the content down, or let it stand."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    staff, error = moderator_or_forbidden()
+
+    if error:
+
+        return error
+
+    oid = safe_object_id(flag_id)
+
+    flag = mongo.db[SAFETY_FLAGS_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not flag:
+
+        return jsonify({
+            "status": "error",
+            "message": "No such flag.",
+            "code": "no_such_flag"
+        }), 404
+
+    if flag.get('status') != 'open':
+
+        return jsonify({
+            "status": "error",
+            "message": "That flag is already settled.",
+            "code": "already_settled"
+        }), 409
+
+    data = request.get_json(silent=True) or {}
+    action = str(data.get('action') or '').strip().lower()
+
+    if action not in ('remove', 'keep'):
+
+        return jsonify({
+            "status": "error",
+            "message": "action is remove or keep.",
+            "field": "action"
+        }), 400
+
+    removed = False
+    target_oid = safe_object_id(flag.get('target_id'))
+
+    if action == 'remove' and target_oid:
+
+        if flag.get('kind') == 'post':
+
+            removed = mongo.db.community_posts.delete_one(
+                {"_id": target_oid}
+            ).deleted_count > 0
+
+        elif flag.get('kind') == 'comment':
+
+            removed = mongo.db.community_post_comments.delete_one(
+                {"_id": target_oid}
+            ).deleted_count > 0
+
+        if removed:
+
+            mongo.db[MODERATION_LOG_COLLECTION].insert_one({
+                "action": "spam.remove",
+                "kind": flag.get('kind'),
+                "target_id": flag.get('target_id'),
+                "author": flag.get('author'),
+                "reason": ', '.join(flag.get('reasons') or []),
+                "actor_id": str(staff['_id']),
+                "actor_username": staff.get('username'),
+                "at": utc_now(),
+                "ip": client_ip()
+            })
+
+    mongo.db[SAFETY_FLAGS_COLLECTION].update_one(
+        {"_id": oid},
+        {"$set": {
+            "status": 'resolved',
+            "action": action,
+            "resolved_at": utc_now(),
+            "resolved_by": staff.get('username')
+        }}
+    )
+
+    audit(staff, "spam." + action, None, {
+        "flag_id": str(oid),
+        "kind": flag.get('kind'),
+        "target_id": flag.get('target_id'),
+        "author": flag.get('author')
+    })
+
+    return jsonify({
+        "status": "success",
+        "flag_id": str(oid),
+        "action": action,
+        "removed": removed
+    }), 200
+
+
+@app.route('/api/admin/safety/events', methods=['GET'])
+def admin_security_events():
+    """The patterns the platform noticed, newest first."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    rows = []
+
+    for doc in mongo.db[SECURITY_EVENTS_COLLECTION].find(
+        {}
+    ).sort('created_at', -1).limit(100):
+
+        rows.append({
+            "event_id": str(doc['_id']),
+            "kind": doc.get('kind'),
+            "subject": doc.get('subject'),
+            "detail": doc.get('detail') or {},
+            "status": doc.get('status'),
+            "created_at": iso_utc(doc['created_at'])
+            if doc.get('created_at') else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "events": rows
+    }), 200
+
+
+@app.route('/api/community/appeals', methods=['GET', 'POST', 'OPTIONS'])
+def community_appeals():
+    """Ask a person to look again at a decision about your own content."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    me = user.get('username')
+
+    if request.method == 'GET':
+
+        rows = []
+
+        for doc in mongo.db[APPEALS_COLLECTION].find(
+            {"username": me}
+        ).sort('created_at', -1).limit(50):
+
+            rows.append({
+                "appeal_id": str(doc['_id']),
+                "kind": doc.get('kind'),
+                "target_id": doc.get('target_id'),
+                "reason": doc.get('reason'),
+                "status": doc.get('status'),
+                "decision": doc.get('decision'),
+                "note": doc.get('note'),
+                "created_at": iso_utc(doc['created_at'])
+                if doc.get('created_at') else None,
+                "decided_at": iso_utc(doc['decided_at'])
+                if doc.get('decided_at') else None
+            })
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "appeals": rows
+        }), 200
+
+    data = request.get_json(silent=True) or {}
+    kind = str(data.get('kind') or '').strip().lower()
+
+    if kind not in APPEAL_KINDS:
+
+        return jsonify({
+            "status": "error",
+            "message": "kind is post, comment or ban.",
+            "field": "kind"
+        }), 400
+
+    reason = str(data.get('reason') or '').strip()
+
+    if not reason:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say what you are appealing and why.",
+            "field": "reason"
+        }), 400
+
+    if len(reason) > MAX_APPEAL_REASON:
+
+        return jsonify({
+            "status": "error",
+            "message": "Keep the appeal under %d characters." % MAX_APPEAL_REASON,
+            "field": "reason"
+        }), 400
+
+    target_id = str(data.get('target_id') or '').strip()[:64]
+
+    if kind == 'ban':
+
+        target_id = me
+
+    elif not target_id:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say which post or comment.",
+            "field": "target_id"
+        }), 400
+
+    existing = mongo.db[APPEALS_COLLECTION].find_one({
+        "username": me,
+        "kind": kind,
+        "target_id": target_id,
+        "status": 'open'
+    })
+
+    if existing:
+
+        return jsonify({
+            "status": "success",
+            "appeal_id": str(existing['_id']),
+            "already_open": True
+        }), 200
+
+    row = {
+        "username": me,
+        "kind": kind,
+        "target_id": target_id,
+        "reason": reason,
+        "status": 'open',
+        "created_at": utc_now(),
+        "decision": None,
+        "note": None,
+        "decided_at": None,
+        "decided_by": None
+    }
+
+    result = mongo.db[APPEALS_COLLECTION].insert_one(row)
+
+    audit(user, "appeal.create", None, {
+        "appeal_id": str(result.inserted_id),
+        "kind": kind,
+        "target_id": target_id
+    })
+
+    return jsonify({
+        "status": "success",
+        "appeal_id": str(result.inserted_id),
+        "already_open": False
+    }), 201
+
+
+@app.route('/api/admin/appeals', methods=['GET'])
+def admin_appeals():
+    """Every appeal, open ones first, for a person to answer."""
+    staff, error = moderator_or_forbidden()
+
+    if error:
+
+        return error
+
+    rows = []
+
+    query = {"status": 'open'}
+
+    if (request.args.get('all') or '').strip() in ('1', 'true'):
+
+        query = {}
+
+    for doc in mongo.db[APPEALS_COLLECTION].find(
+        query
+    ).sort('created_at', -1).limit(100):
+
+        rows.append({
+            "appeal_id": str(doc['_id']),
+            "username": doc.get('username'),
+            "kind": doc.get('kind'),
+            "target_id": doc.get('target_id'),
+            "reason": doc.get('reason'),
+            "status": doc.get('status'),
+            "decision": doc.get('decision'),
+            "note": doc.get('note'),
+            "created_at": iso_utc(doc['created_at'])
+            if doc.get('created_at') else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "appeals": rows
+    }), 200
+
+
+@app.route(
+    '/api/admin/appeals/<appeal_id>/resolve',
+    methods=['POST', 'OPTIONS']
+)
+def admin_resolve_appeal(appeal_id):
+    """A person answers an appeal, and the answer reaches the appellant."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    oid = safe_object_id(appeal_id)
+
+    appeal = mongo.db[APPEALS_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not appeal:
+
+        return jsonify({
+            "status": "error",
+            "message": "No such appeal.",
+            "code": "no_such_appeal"
+        }), 404
+
+    if appeal.get('status') != 'open':
+
+        return jsonify({
+            "status": "error",
+            "message": "That appeal is already answered.",
+            "code": "already_settled"
+        }), 409
+
+    data = request.get_json(silent=True) or {}
+    decision = str(data.get('decision') or '').strip().lower()
+
+    if decision not in APPEAL_DECISIONS:
+
+        return jsonify({
+            "status": "error",
+            "message": "decision is granted or denied.",
+            "field": "decision"
+        }), 400
+
+    note = str(data.get('note') or '').strip()[:400]
+
+    restored = False
+
+    if decision == 'granted' and appeal.get('kind') == 'ban':
+
+        target = mongo.db.users.find_one({"username": appeal.get('username')})
+
+        if target:
+
+            mongo.db.users.update_one(
+                {"_id": target['_id']},
+                {
+                    "$set": {
+                        "banned": False,
+                        "banned_reason": None,
+                        "unbanned_at": utc_now(),
+                        "unbanned_by": admin.get('username')
+                    }
+                }
+            )
+
+            restored = True
+
+    mongo.db[APPEALS_COLLECTION].update_one(
+        {"_id": oid},
+        {"$set": {
+            "status": 'closed',
+            "decision": decision,
+            "note": note,
+            "decided_at": utc_now(),
+            "decided_by": admin.get('username')
+        }}
+    )
+
+    notify(
+        appeal.get('username'),
+        'appeal_result',
+        admin.get('username'),
+        text=(
+            'Your appeal was granted.'
+            if decision == 'granted'
+            else 'Your appeal was denied.'
+        )
+    )
+
+    audit(admin, "appeal.resolve", None, {
+        "appeal_id": str(oid),
+        "username": appeal.get('username'),
+        "decision": decision,
+        "restored": restored
+    })
+
+    return jsonify({
+        "status": "success",
+        "appeal_id": str(oid),
+        "decision": decision,
+        "restored": restored
+    }), 200
+
+
+APPEAL_BUCKETS = {}
+
+
+@app.route('/api/community/appeals/ban', methods=['POST', 'OPTIONS'])
+def community_appeal_ban():
+    """A banned person can still ask for a second look, without a session.
+
+    The sign-in door stays shut for a banned account, so the appeal proves who
+    is asking with the account's own password and writes one row. It grants no
+    session and changes nothing else.
+    """
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    data = request.get_json(silent=True) or {}
+    who = str(data.get('username') or data.get('email') or '').strip()
+    password = data.get('password')
+    reason = str(data.get('reason') or '').strip()
+
+    if not who or not isinstance(password, str) or not password:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say which account and its password.",
+            "field": "username"
+        }), 400
+
+    if not reason:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say why the ban should be looked at again.",
+            "field": "reason"
+        }), 400
+
+    if len(reason) > MAX_APPEAL_REASON:
+
+        return jsonify({
+            "status": "error",
+            "message": "Keep the appeal under %d characters." % MAX_APPEAL_REASON,
+            "field": "reason"
+        }), 400
+
+    if rate_limited(APPEAL_BUCKETS, client_ip() + '|appeal', 5, 900):
+
+        return jsonify({
+            "status": "error",
+            "message": "Too many appeals from here. Try again later."
+        }), 429
+
+    user = mongo.db.users.find_one({
+        "$or": [{"username": who}, {"email": who.lower()}]
+    })
+
+    if not user or not bcrypt.check_password_hash(user['password'], password):
+
+        return jsonify({
+            "status": "error",
+            "message": "Those details do not match an account.",
+            "code": "bad_credentials"
+        }), 401
+
+    if not user.get('banned'):
+
+        return jsonify({
+            "status": "error",
+            "message": "This account is not banned. Sign in and appeal from there.",
+            "code": "not_banned"
+        }), 400
+
+    name = user.get('username')
+
+    existing = mongo.db[APPEALS_COLLECTION].find_one({
+        "username": name,
+        "kind": 'ban',
+        "status": 'open'
+    })
+
+    if existing:
+
+        return jsonify({
+            "status": "success",
+            "appeal_id": str(existing['_id']),
+            "already_open": True
+        }), 200
+
+    row = {
+        "username": name,
+        "kind": 'ban',
+        "target_id": name,
+        "reason": reason,
+        "status": 'open',
+        "created_at": utc_now(),
+        "decision": None,
+        "note": None,
+        "decided_at": None,
+        "decided_by": None
+    }
+
+    result = mongo.db[APPEALS_COLLECTION].insert_one(row)
+
+    audit(None, "appeal.create", user, {
+        "appeal_id": str(result.inserted_id),
+        "kind": 'ban',
+        "target_id": name,
+        "signed_in": False
+    })
+
+    return jsonify({
+        "status": "success",
+        "appeal_id": str(result.inserted_id),
+        "already_open": False
+    }), 201
+
+
+# ============================================================
+# 43. STORAGE AND BACKUP
+#
+# Two questions an operator has to be able to answer without a dashboard
+# login: how much of the database is media, and can I take a copy of the
+# community out with me today. Both are admin only, and the export is one
+# gzipped file an admin downloads; nothing is written anywhere else.
+# ============================================================
+
+BACKUP_COLLECTIONS = (
+    'users',
+    'community_posts',
+    'community_post_comments',
+    'community_messages',
+    'community_notifications',
+    'community_reports',
+    'community_spam_flags',
+    'community_security_events',
+    'community_appeals',
+    'custom_rooms',
+    'community_contests',
+    'community_contest_entries',
+    'community_game_rounds',
+    'community_quiz_answers',
+    'community_follows',
+)
+
+BACKUP_DOC_LIMIT = 20000
+
+
+def json_ready(value):
+    """A document as something json can carry, without losing the id."""
+    if isinstance(value, dict):
+        return {str(key): json_ready(item) for key, item in value.items()}
+
+    if isinstance(value, (list, tuple)):
+        return [json_ready(item) for item in value]
+
+    if isinstance(value, datetime):
+        return value.isoformat()
+
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+
+    return str(value)
+
+
+@app.route('/api/admin/storage', methods=['GET'])
+def admin_storage():
+    """How much is data, how much is media, and how many rows there are."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    storage = {
+        "data_bytes": None,
+        "storage_bytes": None,
+        "index_bytes": None,
+        "media_bytes": 0,
+        "media_files": 0,
+        "collections": {}
+    }
+
+    try:
+        raw = mongo.db.command('dbStats')
+        storage['data_bytes'] = int(raw.get('dataSize') or 0)
+        storage['storage_bytes'] = int(raw.get('storageSize') or 0)
+        storage['index_bytes'] = int(raw.get('indexSize') or 0)
+    except Exception as problem:
+        storage['dbstats_error'] = type(problem).__name__
+
+    try:
+        for row in mongo.db['fs.files'].find({}, {"length": 1}):
+            storage['media_files'] += 1
+            storage['media_bytes'] += int(row.get('length') or 0)
+    except Exception as problem:
+        storage['media_error'] = type(problem).__name__
+
+    for name in BACKUP_COLLECTIONS:
+        try:
+            storage['collections'][name] = mongo.db[name].count_documents({})
+        except Exception as problem:
+            storage['collections'][name] = type(problem).__name__
+
+    return jsonify({"status": "success", "storage": storage}), 200
+
+
+BACKUP_KEEP = 14
+BACKUP_MAX_BYTES = 14 * 1024 * 1024
+BACKUP_STORE = 'backups'
+
+
+def build_backup_bytes():
+    """The whole community as one gzipped json, with the time it was taken."""
+    import gzip
+
+    taken_at = utc_now()
+    payload = {"taken_at": taken_at.isoformat(), "collections": {}}
+
+    for name in BACKUP_COLLECTIONS:
+        rows = list(
+            mongo.db[name].find({}).limit(BACKUP_DOC_LIMIT)
+        )
+        payload['collections'][name] = json_ready(rows)
+
+    raw = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+
+    return taken_at, payload, gzip.compress(raw)
+
+
+def prune_backups(keep=BACKUP_KEEP):
+    """Keep the newest copies and drop everything older than them."""
+    rows = list(
+        mongo.db[BACKUP_STORE].find({}, {"_id": 1}).sort("taken_at", -1)
+    )
+    dropped = 0
+
+    for row in rows[keep:]:
+        mongo.db[BACKUP_STORE].delete_one({"_id": row["_id"]})
+        dropped += 1
+
+    return dropped
+
+
+CRON_CALL_STORE = 'cron_calls'
+CRON_CALLS_PER_HOUR = 10
+
+
+def cron_caller_ip():
+    """The address the hourly limit is counted against."""
+    try:
+        return client_ip() or 'unknown'
+    except Exception:
+        return 'unknown'
+
+
+def cron_calls_this_hour(ip):
+    """How many times this address called the cron in the last hour."""
+    mongo.db[CRON_CALL_STORE].delete_many({
+        "at": {"$lt": utc_now() - timedelta(hours=2)}
+    })
+
+    return mongo.db[CRON_CALL_STORE].count_documents({
+        "ip": ip,
+        "at": {"$gte": utc_now() - timedelta(hours=1)}
+    })
+
+
+def note_cron_call(ip):
+    """One row per call, kept for two hours and then dropped."""
+    mongo.db[CRON_CALL_STORE].insert_one({"ip": ip, "at": utc_now()})
+
+
+@app.route('/api/cron/backup', methods=['GET'])
+def cron_backup():
+    """Vercel's daily cron takes one copy a day and keeps the last 14.
+
+    Closed by default: with CRON_SECRET set only the bearer Vercel sends gets
+    through, and without it only the scheduler's own x-vercel-cron header does.
+    Every refusal is written to the audit trail, and one address cannot hammer
+    the route.
+    """
+    ip = cron_caller_ip()
+
+    if cron_calls_this_hour(ip) >= CRON_CALLS_PER_HOUR:
+
+        audit(None, 'backup.cron_throttled', {"_id": ip}, {
+            "limit": CRON_CALLS_PER_HOUR
+        })
+
+        return jsonify({
+            "status": "error",
+            "message": "too many requests"
+        }), 429
+
+    note_cron_call(ip)
+
+    secret = (os.environ.get('CRON_SECRET') or '').strip()
+    sent = (request.headers.get('Authorization') or '').strip()
+    from_scheduler = bool((request.headers.get('x-vercel-cron') or '').strip())
+
+    if secret:
+        allowed = sent == 'Bearer ' + secret
+    else:
+        allowed = from_scheduler
+
+    if not allowed:
+
+        audit(None, 'backup.cron_rejected', {"_id": ip}, {
+            "secret_configured": bool(secret),
+            "had_bearer": bool(sent),
+            "had_cron_header": from_scheduler
+        })
+
+        return jsonify({
+            "status": "error",
+            "message": "unauthorized"
+        }), 401
+
+    day = utc_now().strftime('%Y-%m-%d')
+
+    if mongo.db[BACKUP_STORE].find_one({"day": day}):
+
+        return jsonify({
+            "status": "success",
+            "skipped": True,
+            "day": day
+        }), 200
+
+    taken_at, payload, packed = build_backup_bytes()
+
+    if len(packed) > BACKUP_MAX_BYTES:
+
+        return jsonify({
+            "status": "error",
+            "message": "the copy is too big to keep in the database",
+            "bytes": len(packed)
+        }), 413
+
+    from bson.binary import Binary
+
+    rows = 0
+
+    for value in payload['collections'].values():
+        rows += len(value)
+
+    written = mongo.db[BACKUP_STORE].insert_one({
+        "day": day,
+        "taken_at": taken_at,
+        "bytes": len(packed),
+        "rows": rows,
+        "collections": len(BACKUP_COLLECTIONS),
+        "gz": Binary(packed)
+    })
+
+    dropped = prune_backups()
+
+    return jsonify({
+        "status": "success",
+        "skipped": False,
+        "id": str(written.inserted_id),
+        "day": day,
+        "bytes": len(packed),
+        "dropped": dropped
+    }), 201
+
+
+@app.route('/api/admin/backups', methods=['GET'])
+def admin_backups():
+    """The copies the cron kept, newest first."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    rows = list(
+        mongo.db[BACKUP_STORE].find({}, {"gz": 0}).sort("taken_at", -1).limit(50)
+    )
+
+    copies = []
+
+    for row in rows:
+        taken = row.get('taken_at')
+        copies.append({
+            "id": str(row.get('_id')),
+            "day": row.get('day'),
+            "taken_at": (
+                taken.isoformat() if isinstance(taken, datetime) else str(taken)
+            ),
+            "bytes": row.get('bytes'),
+            "rows": row.get('rows'),
+            "collections": row.get('collections')
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(copies),
+        "backups": copies
+    }), 200
+
+
+@app.route('/api/admin/backups/<backup_id>', methods=['GET'])
+def admin_backup_download(backup_id):
+    """One kept copy, as the same gzipped file the export hands out."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    wanted = safe_object_id(backup_id)
+
+    if not wanted:
+
+        return jsonify({"status": "error", "message": "not found"}), 404
+
+    row = mongo.db[BACKUP_STORE].find_one({"_id": wanted})
+
+    if not row:
+
+        return jsonify({"status": "error", "message": "not found"}), 404
+
+    packed = bytes(row.get('gz') or b'')
+
+    audit(admin, 'backup.download', str(wanted), {"bytes": len(packed)})
+
+    response = make_response(packed)
+    response.headers['Content-Type'] = 'application/gzip'
+    response.headers['Content-Disposition'] = (
+        'attachment; filename=community-backup-%s.json.gz'
+        % str(row.get('day') or 'copy')
+    )
+
+    return response
+
+
+@app.route('/api/admin/backup/export', methods=['GET'])
+def admin_backup_export():
+    """One gzipped file with the community's own rows in it, taken now."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    taken_at, payload, packed = build_backup_bytes()
+
+    audit(admin, 'backup.export', None, {
+        "bytes": len(packed),
+        "collections": len(BACKUP_COLLECTIONS)
+    })
+
+    response = make_response(packed)
+    response.headers['Content-Type'] = 'application/gzip'
+    response.headers['Content-Disposition'] = (
+        'attachment; filename=community-backup-%s.json.gz'
+        % taken_at.strftime('%Y%m%d-%H%M')
+    )
+
+    return response
+
 
 if __name__ == '__main__':
 

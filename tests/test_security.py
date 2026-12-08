@@ -103,6 +103,14 @@ def test_no_route_was_renamed_or_removed(app):
     ('post', '/api/community/share-destination'),
     ('post', '/api/community/share-trip-plan'),
     ('post', '/api/update-profile'),
+    ('post', '/api/community/reports'),
+    ('get', '/api/admin/reports'),
+    ('post', '/api/admin/reports/507f1f77bcf86cd799439011/resolve'),
+    ('post', '/api/admin/posts/507f1f77bcf86cd799439011/hide'),
+    ('get', '/api/community/users/mona'),
+    ('get', '/api/community/highlights/mona'),
+    ('post', '/api/community/highlights'),
+    ('delete', '/api/community/highlights/507f1f77bcf86cd799439011'),
 ])
 def test_anonymous_caller_is_refused(client, method, path):
     response = getattr(client, method)(path, json={})
@@ -779,3 +787,45 @@ def test_svc_me_rejects_a_forged_token(client):
     )
 
     assert response.status_code == 401
+
+
+# ------------------------------------------------------------
+# 6. a per-caller answer is never stored by a shared cache
+# ------------------------------------------------------------
+
+def test_a_signed_in_answer_is_private_and_not_stored(client):
+    user = make_user('cache_header_user')
+
+    response = client.get('/api/community/users', headers=auth(user))
+
+    assert response.status_code == 200
+
+    cache = response.headers.get('Cache-Control', '')
+    assert 'private' in cache
+    assert 'no-store' in cache
+    assert 'public' not in cache
+
+    vary = response.headers.get('Vary', '')
+    assert 'Authorization' in vary
+
+    # With a browser origin on the allowlist the answer varies on both: the
+    # token decides whose rows these are, the origin decides whether the page
+    # may read them at all.
+    from_origin = client.get(
+        '/api/community/users',
+        headers=dict(auth(user), Origin=main.ALLOWED_ORIGINS[0])
+    )
+
+    both = from_origin.headers.get('Vary', '')
+    assert 'Authorization' in both
+    assert 'Origin' in both
+
+
+def test_the_media_route_keeps_its_own_cache(client):
+    user = make_user('cache_media_user')
+
+    response = client.get(
+        '/api/community/media/0123456789abcdef01234567', headers=auth(user)
+    )
+
+    assert 'no-store' not in response.headers.get('Cache-Control', '')
