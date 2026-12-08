@@ -6235,6 +6235,24 @@ def purge_account(user):
         {"$pull": {"members": username}}
     ).modified_count
 
+    # A support thread that only the closed account ever used goes with it:
+    # nothing was said in it, so there is nothing to keep. A thread that
+    # carries words stays where it is, with the closed name pulled out above.
+    support_room = support_room_id(username) if username else None
+    removed['support_thread'] = 0
+
+    if support_room:
+
+        said = mongo.db.community_messages.count_documents(
+            {"room": support_room}
+        )
+
+        if not said:
+
+            removed['support_thread'] = mongo.db.custom_rooms.delete_many(
+                {"room_id": support_room, "is_support": True}
+            ).deleted_count
+
     # A poll keeps its totals. The closed account's choices come out of them
     # and the counts come down with it, so a poll never claims a vote nobody
     # holds.
@@ -13928,6 +13946,70 @@ def admin_support_threads():
     }), 200
 
 
+@app.route('/api/admin/support/threads/cleanup', methods=['POST', 'OPTIONS'])
+def admin_support_threads_cleanup():
+    """Remove support threads nobody is left in and nothing was said in.
+
+    A thread whose member account is gone and which holds no message is
+    left over from a closed account: it shows in Support as a blank row
+    with no name. A thread that carries words is never touched here, and
+    neither is one whose person still has an account.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    body = request.get_json(silent=True) or {}
+    dry_run = bool(body.get('dry_run'))
+
+    removed = []
+    kept = []
+
+    rows = list(mongo.db.custom_rooms.find({"is_support": True}))
+
+    for row in rows:
+        room = row.get('room_id')
+        person = None
+
+        for name in (row.get('members') or []):
+            if name and name != SUPPORT_USERNAME:
+                person = name
+                break
+
+        said = mongo.db.community_messages.count_documents({"room": room})
+        account = None
+
+        if person:
+            account = mongo.db.users.find_one(
+                {"username": person}, {"username": 1}
+            )
+
+        if person and account:
+            continue
+
+        if said:
+            kept.append({"room_id": room, "messages": said})
+            continue
+
+        removed.append(room)
+
+        if not dry_run:
+            mongo.db.custom_rooms.delete_many({"room_id": room})
+
+    return jsonify({
+        "status": "success",
+        "dry_run": dry_run,
+        "removed": len(removed),
+        "rooms": removed,
+        "kept": kept
+    }), 200
+
+
 @app.route('/api/admin/support/reply', methods=['POST'])
 def admin_support_reply():
     """Answer a person in their support thread, as support."""
@@ -18122,9 +18204,12 @@ def admin_groups():
 
         return error
 
+    # Only rooms that are actually groups. A private room and a support
+    # thread are one-to-one conversations: they belong in Support, and a
+    # moderator reading this list must not see them as groups they can shut.
     rows = list(
         mongo.db.custom_rooms
-        .find({})
+        .find({"is_group": True, "is_support": {"$ne": True}})
         .sort([("created_at", -1)])
         .limit(200)
     )
