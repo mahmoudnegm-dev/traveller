@@ -12831,6 +12831,34 @@ def group_member_list(raw, creator):
     return [creator] + names, None
 
 
+def support_account_upsert(now=None):
+    """The write that keeps the support account in step.
+
+    One field in one place: Mongo refuses a document that names the same
+    path in both $set and $setOnInsert ("would create a conflict at
+    'email'"), so every shared field lives in $set only. The in-memory
+    database the tests use does not police this, the live one does.
+    """
+    now = now or utc_now()
+
+    return {
+        "$set": {
+            "display_name": SUPPORT_NAME,
+            "role": "service",
+            "phone": support_phone(),
+            "email": SUPPORT_EMAIL
+        },
+        "$setOnInsert": {
+            "username": SUPPORT_USERNAME,
+            "profile_pic": DEFAULT_PROFILE_PIC,
+            "community_joined_at": now,
+            "created_at": now,
+            "verified": False,
+            "password": ""
+        }
+    }
+
+
 def ensure_support_account():
     """The one account people write to when something is wrong.
 
@@ -12841,23 +12869,7 @@ def ensure_support_account():
 
     mongo.db.users.update_one(
         {"username": SUPPORT_USERNAME},
-        {
-            "$set": {
-                "display_name": SUPPORT_NAME,
-                "role": "service",
-                "phone": support_phone(),
-                "email": SUPPORT_EMAIL
-            },
-            "$setOnInsert": {
-                "username": SUPPORT_USERNAME,
-                "email": "support@smart-traveller.invalid",
-                "profile_pic": DEFAULT_PROFILE_PIC,
-                "community_joined_at": now,
-                "created_at": now,
-                "verified": False,
-                "password": ""
-            }
-        },
+        support_account_upsert(now),
         upsert=True
     )
 
