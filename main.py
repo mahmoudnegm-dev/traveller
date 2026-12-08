@@ -12644,6 +12644,77 @@ def admin_remove_from_community(username):
     }), 200
 
 
+def admin_accounts_left(excluding_id=None):
+    """How many accounts could still run the panel, not counting one."""
+    names = [
+        name.strip().lower()
+        for name in os.environ.get('ADMIN_USERNAMES', '').split(',')
+        if name.strip()
+    ]
+
+    left = 0
+
+    for row in mongo.db.users.find({}):
+
+        if excluding_id is not None and str(row.get('_id')) == str(excluding_id):
+            continue
+
+        if (row.get('role') == 'admin'
+                or str(row.get('username', '')).lower() in names):
+            left += 1
+
+    return left
+
+
+@app.route(
+    '/api/admin/users/<username>/delete',
+    methods=['POST']
+)
+def admin_delete_account(username):
+    """Close an account for good: the row and everything it owns.
+
+    Two refusals, both about not locking the panel: an admin cannot delete
+    the account they are signed in with, and the last admin cannot be
+    deleted at all. Everything else goes through purge_account, the same
+    sweep a closed account goes through, and the row itself last.
+    """
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    reason = (data.get('reason') or '').strip()
+    if not reason:
+        return jsonify({
+            "status": "error",
+            "message": "Say why this account is being closed.",
+            "field": "reason"
+        }), 400
+    target, error = member_or_error(username)
+    if error:
+        return error
+    if target.get('username') == (admin or {}).get('username'):
+        return jsonify({
+            "status": "error",
+            "message": "You cannot close the account you are signed in with.",
+            "code": "not_allowed"
+        }), 400
+    if is_admin(target) and admin_accounts_left(target.get('_id')) == 0:
+        return jsonify({
+            "status": "error",
+            "message": "This is the last admin. Promote another one first.",
+            "code": "not_allowed"
+        }), 400
+    # purge_account already takes the account row last; it reports how many
+    # rows it reached, so the panel can say what was removed.
+    removed = purge_account(target)
+    audit(admin, "user.delete", target, {"reason": reason, "removed": removed})
+
+    return jsonify({
+        "status": "success",
+        "username": target.get('username'),
+        "removed": removed
+    }), 200
+
 @app.before_request
 def enforce_bans_and_rules():
     """One place that decides whether this account may write at all.
