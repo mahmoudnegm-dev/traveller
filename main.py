@@ -6151,6 +6151,27 @@ def purge_account(user):
     removed['notifications'] = mongo.db[NOTIFICATION_COLLECTION].delete_many(
         {"user": username}
     ).deleted_count
+    # The community AI leaves nothing behind: the bots the account made, the
+    # chats it had with any bot, and its daily counters.
+    bot_ids = [
+        str(row['_id']) for row in mongo.db[COMMUNITY_BOTS_COLLECTION].find(
+            {"owner": username}, {"_id": 1}
+        )
+    ]
+    removed['bots'] = mongo.db[COMMUNITY_BOTS_COLLECTION].delete_many(
+        {"owner": username}
+    ).deleted_count
+    removed['bot_threads'] = mongo.db[COMMUNITY_BOT_THREADS_COLLECTION].delete_many(
+        {"$or": [{"user": username}, {"bot_id": {"$in": bot_ids}}]}
+    ).deleted_count
+    usage_keys = [{"_id": {"$regex": "^user:" + re.escape(str(username)) + ":"}}]
+    usage_keys += [
+        {"_id": {"$regex": "^bot:" + re.escape(bot_id) + ":"}}
+        for bot_id in bot_ids
+    ]
+    removed['ai_usage'] = mongo.db[COMMUNITY_AI_USAGE_COLLECTION].delete_many(
+        {"$or": usage_keys}
+    ).deleted_count
 
     # A room the account opened stays open for the people still in it, but the
     # closed name comes out of its member list.
@@ -18236,6 +18257,843 @@ def admin_ai():
 
     return jsonify(current), 200
 
+
+# ============================================================
+# 39. COMMUNITY AI
+# ============================================================
+
+# The community asks the same model chain the planner uses. The keys live in
+# the deployment environment and are never copied into code, a bundle or a
+# log, and every model in that chain is on a free tier: nothing here is bought.
+# When no model can answer, the community carries on and only the AI is quiet.
+
+COMMUNITY_AI_USAGE_COLLECTION = 'community_ai_usage'
+
+COMMUNITY_BOTS_COLLECTION = 'community_bots'
+
+COMMUNITY_BOT_THREADS_COLLECTION = 'community_bot_threads'
+
+# A person gets a fixed number of AI helps a day, and the site has its own
+# ceiling under the admin's daily limit. Both live in the database, so a
+# restart or a second worker does not hand out more than the limit.
+COMMUNITY_AI_USER_DAILY = 20
+
+COMMUNITY_AI_SITE_DAILY = 300
+
+COMMUNITY_AI_TOPIC_MAX = 300
+
+COMMUNITY_BOT_MESSAGES_DAILY = 30
+
+COMMUNITY_BOTS_PER_USER = 3
+
+COMMUNITY_BOT_THREAD_MAX = 40
+
+COMMUNITY_BOT_REPLIES_DAILY = 50
+
+COMMUNITY_BOT_NAME_MAX = 40
+
+COMMUNITY_BOT_DESCRIPTION_MAX = 200
+
+COMMUNITY_BOT_INSTRUCTIONS_MAX = 600
+
+COMMUNITY_BOT_INTERESTS_MAX = 8
+
+BOT_VISIBILITIES = ('public', 'unlisted', 'private')
+
+BOT_CAPABILITIES = ('answer', 'destinations', 'history', 'draft_post')
+
+COMMUNITY_AI_ACTIONS = {
+    'draft_post': (
+        'You help a traveller write a post for an Egyptian tourism community. '
+        'Give a short title line and a warm, specific body they can publish as '
+        'it is. No hashtags, no invented facts, no promises. '
+        'Answer in the language of the request.'
+    ),
+    'destinations': (
+        'You suggest Egyptian destinations to a traveller in a tourism '
+        'community. Give up to five real places in Egypt, each with one line '
+        'saying why it fits. Answer in the language of the request.'
+    ),
+    'history': (
+        'You explain Egyptian history to a traveller in a tourism community. '
+        'Be accurate and brief, and say plainly when something is uncertain. '
+        'Answer in the language of the request.'
+    ),
+    'event_idea': (
+        'You help a community member plan a small tourism meetup in Egypt: a '
+        'place, a time of day, what people would do, and what to bring. Keep it '
+        'modest and safe. Answer in the language of the request.'
+    ),
+    'challenge': (
+        'You help a community moderator write a safe tourism challenge for an '
+        'Egyptian travel community: one clear task, a fair rule, and nothing '
+        'that asks people to take a risk. Answer in the language of the request.'
+    ),
+}
+
+
+def community_ai_day():
+    """The day the counters are on, in UTC, the way the providers reset them."""
+
+    return quiz_day()
+
+
+def community_ai_usage(kind, name):
+    """Today's counter for one person or one bot."""
+
+    key = kind + ':' + str(name) + ':' + community_ai_day()
+
+    return mongo.db[COMMUNITY_AI_USAGE_COLLECTION].find_one({"_id": key}) or {}
+
+
+def community_ai_bump(kind, name, field='count'):
+    """Count one use. It is a row, so every worker reads the same number."""
+
+    key = kind + ':' + str(name) + ':' + community_ai_day()
+
+    mongo.db[COMMUNITY_AI_USAGE_COLLECTION].update_one(
+        {"_id": key},
+        {"$inc": {field: 1}, "$set": {"updated_at": utc_now()}},
+        upsert=True
+    )
+
+
+def community_ai_message(code, message, status=503):
+    """The community keeps working; only this answer is missing."""
+
+    return jsonify({
+        "status": "error",
+        "code": code,
+        "ai": False,
+        "message": message
+    }), status
+
+
+def community_ai_busy():
+    """The provider could not answer: say so in words, not in a trace."""
+
+    return community_ai_message('ai_busy', ai_settings()['fallback_message'])
+
+
+def community_ai_off():
+    """An admin turned the AI off."""
+
+    return community_ai_message('ai_off', ai_settings()['fallback_message'])
+
+
+def community_ai_stop():
+    """Why the AI cannot answer right now, or None when it can."""
+
+    settings_now = ai_settings()
+
+    if (
+        not settings_now['enabled']
+        or not settings_now['features'].get('chat', True)
+    ):
+
+        return community_ai_off()
+
+    cap = settings_now['daily_limit'] or COMMUNITY_AI_SITE_DAILY
+
+    cap = min(cap, COMMUNITY_AI_SITE_DAILY)
+
+    if ai_usage_today().get('calls', 0) >= cap:
+
+        return community_ai_busy()
+
+    return None
+
+
+def community_ai_wait(message):
+
+    return community_ai_message('ai_limit', message, 429)
+
+
+def community_ai_text(system_prompt, question, max_tokens=600):
+    """(answer, model) from the shared chain, or (None, 'busy')."""
+
+    body = {
+        "model": "openai/gpt-oss-120b",
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": question}
+        ],
+        "max_tokens": max_tokens,
+        "temperature": 0.6
+    }
+
+    try:
+
+        response, served = llm_post(body, 'chat', 30)
+
+    except Exception as exc:
+
+        app.logger.warning(
+            'community ai call failed: %s', type(exc).__name__
+        )
+
+        return None, 'busy'
+
+    if response is None or response.status_code != 200:
+
+        return None, 'busy'
+
+    payload = response.json() or {}
+
+    choices = payload.get('choices') or []
+
+    if not choices:
+
+        return None, 'busy'
+
+    text = ((choices[0] or {}).get('message') or {}).get('content') or ''
+
+    text = text.strip()
+
+    if not text:
+
+        return None, 'busy'
+
+    return text, served
+
+
+@app.route('/api/community/ai/assist', methods=['POST', 'OPTIONS'])
+def community_ai_assist():
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    data = request.get_json(silent=True) or {}
+
+    action = str(data.get('action') or '').strip()
+
+    if action not in COMMUNITY_AI_ACTIONS:
+
+        return jsonify({
+            "status": "error",
+            "message": "Pick what you want help with.",
+            "field": "action"
+        }), 400
+
+    topic = str(data.get('topic') or '').strip()
+
+    if not topic:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say what you want help with.",
+            "field": "topic"
+        }), 400
+
+    if len(topic) > COMMUNITY_AI_TOPIC_MAX:
+
+        return jsonify({
+            "status": "error",
+            "message": "That is too long to ask in one go.",
+            "field": "topic"
+        }), 400
+
+    stop = community_ai_stop()
+
+    if stop:
+
+        return stop
+
+    usage = community_ai_usage('user', user['username'])
+
+    used = int(usage.get('count') or 0)
+
+    if used >= COMMUNITY_AI_USER_DAILY:
+
+        return community_ai_wait(
+            "You have used today's AI help. It comes back after midnight."
+        )
+
+    community_ai_bump('user', user['username'])
+
+    ai_count('calls')
+
+    text, served = community_ai_text(COMMUNITY_AI_ACTIONS[action], topic)
+
+    if not text:
+
+        return community_ai_busy()
+
+    return jsonify({
+        "status": "success",
+        "data": {
+            "action": action,
+            "answer": text,
+            "model": served,
+            "used_today": used + 1,
+            "daily_limit": COMMUNITY_AI_USER_DAILY
+        }
+    }), 200
+
+
+@app.route('/api/community/ai/summarize', methods=['POST', 'OPTIONS'])
+def community_ai_summarize():
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    if not (is_admin(user) or (user.get('role') or '') == 'moderator'):
+
+        return jsonify({
+            "status": "error",
+            "message": "Only a moderator can summarise a discussion."
+        }), 403
+
+    data = request.get_json(silent=True) or {}
+
+    post = mongo.db.community_posts.find_one({
+        "_id": safe_object_id(data.get('post_id'))
+    })
+
+    if not post:
+
+        return jsonify({
+            "status": "error",
+            "message": "No such post."
+        }), 404
+
+    rows = list(
+        mongo.db.community_post_comments
+        .find({"post_id": str(post['_id'])})
+        .sort("created_at", 1)
+        .limit(80)
+    )
+
+    if not rows:
+
+        return jsonify({
+            "status": "error",
+            "message": "There is nothing to summarise yet."
+        }), 400
+
+    transcript = []
+
+    for row in rows:
+
+        transcript.append(
+            str(row.get('username') or 'someone')
+            + ': '
+            + str(row.get('body') or '')[:400]
+        )
+
+    stop = community_ai_stop()
+
+    if stop:
+
+        return stop
+
+    ai_count('calls')
+
+    text, served = community_ai_text(
+        'You summarise a discussion under one post in an Egyptian tourism '
+        'community. Give the points people made and where they disagreed, in '
+        'a few short lines. Do not add anything they did not say. Answer in '
+        'the language of the discussion.',
+        '\n'.join(transcript),
+        max_tokens=400
+    )
+
+    if not text:
+
+        return community_ai_busy()
+
+    return jsonify({
+        "status": "success",
+        "data": {
+            "summary": text,
+            "model": served,
+            "comments": len(rows)
+        }
+    }), 200
+
+
+def bot_public(row, viewer=None):
+    """What anyone may know about a bot. Its instructions stay with its owner."""
+
+    return {
+        "bot_id": str(row['_id']),
+        "name": row.get('name'),
+        "description": row.get('description') or '',
+        "owner": row.get('owner'),
+        "interests": row.get('interests') or [],
+        "capabilities": row.get('capabilities') or [],
+        "visibility": row.get('visibility') or 'public',
+        "mine": bool(viewer) and row.get('owner') == viewer
+    }
+
+
+def bot_visible(row, username):
+
+    if row.get('owner') == username:
+
+        return True
+
+    return (row.get('visibility') or 'public') != 'private'
+
+
+def bot_clean(data):
+    """(fields, None) or (None, response) for a bot someone is saving."""
+
+    name = str(data.get('name') or '').strip()
+
+    if not name:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Give the bot a name.",
+            "field": "name"
+        }), 400)
+
+    if len(name) > COMMUNITY_BOT_NAME_MAX:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That name is too long.",
+            "field": "name"
+        }), 400)
+
+    description = str(data.get('description') or '').strip()
+
+    if len(description) > COMMUNITY_BOT_DESCRIPTION_MAX:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That description is too long.",
+            "field": "description"
+        }), 400)
+
+    instructions = str(data.get('instructions') or '').strip()
+
+    if len(instructions) > COMMUNITY_BOT_INSTRUCTIONS_MAX:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Those instructions are too long.",
+            "field": "instructions"
+        }), 400)
+
+    interests = data.get('interests') or []
+
+    if not isinstance(interests, list) or len(interests) > COMMUNITY_BOT_INTERESTS_MAX:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Up to eight interests.",
+            "field": "interests"
+        }), 400)
+
+    interests = [str(item).strip()[:30] for item in interests if str(item).strip()]
+
+    capabilities = data.get('capabilities') or ['answer']
+
+    if not isinstance(capabilities, list):
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Capabilities must be a list.",
+            "field": "capabilities"
+        }), 400)
+
+    capabilities = [c for c in capabilities if c in BOT_CAPABILITIES]
+
+    if not capabilities:
+
+        capabilities = ['answer']
+
+    visibility = str(data.get('visibility') or 'public').strip()
+
+    if visibility not in BOT_VISIBILITIES:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Pick public, unlisted or private.",
+            "field": "visibility"
+        }), 400)
+
+    return {
+        "name": name,
+        "description": description,
+        "instructions": instructions,
+        "interests": interests,
+        "capabilities": capabilities,
+        "visibility": visibility
+    }, None
+
+
+def bot_system_prompt(row):
+    """The bot's whole world: its own words and the tourism it was made for.
+
+    A bot is handed no messages, no profile fields and no admin data, and it
+    is told plainly that it speaks only to the person in front of it.
+    """
+
+    capabilities = [
+        c for c in (row.get('capabilities') or []) if c in BOT_CAPABILITIES
+    ]
+
+    lines = [
+        'You are ' + str(row.get('name')) + ', a travel bot inside an '
+        'Egyptian tourism community.',
+        'What you are: ' + (row.get('description') or 'a helpful travel bot'),
+        'What your maker asked of you: ' + (row.get('instructions') or 'answer travel questions'),
+        'What you may do: ' + ', '.join(capabilities) + '.',
+        'You cannot read private messages, private profiles or admin data, and '
+        'you say so plainly if someone asks you to.',
+        'You never start a conversation and never message anyone yourself: you '
+        'answer the person talking to you and nobody else.',
+        'Answer in the language of the request.'
+    ]
+
+    return '\n'.join(lines)
+
+
+@app.route('/api/community/bots', methods=['GET', 'POST', 'OPTIONS'])
+def community_bots():
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    username = user['username']
+
+    if request.method == 'GET':
+
+        mine = list(mongo.db[COMMUNITY_BOTS_COLLECTION].find({"owner": username}))
+
+        public = list(mongo.db[COMMUNITY_BOTS_COLLECTION].find({
+            "visibility": "public",
+            "owner": {"$ne": username}
+        }).sort("created_at", -1).limit(50))
+
+        return jsonify({
+            "status": "success",
+            "data": {
+                "bots": [bot_public(row, username) for row in mine + public],
+                "limit": COMMUNITY_BOTS_PER_USER,
+                "mine": len(mine),
+                "can_create": len(mine) < COMMUNITY_BOTS_PER_USER
+            }
+        }), 200
+
+    fields, error = bot_clean(request.get_json(silent=True) or {})
+
+    if error:
+
+        return error
+
+    mine = mongo.db[COMMUNITY_BOTS_COLLECTION].count_documents({"owner": username})
+
+    if mine >= COMMUNITY_BOTS_PER_USER:
+
+        return jsonify({
+            "status": "error",
+            "code": "bot_limit",
+            "message": "You can keep up to three bots."
+        }), 429
+
+    fields.update({
+        "owner": username,
+        "daily_replies": COMMUNITY_BOT_REPLIES_DAILY,
+        "created_at": utc_now(),
+        "updated_at": utc_now()
+    })
+
+    result = mongo.db[COMMUNITY_BOTS_COLLECTION].insert_one(fields)
+
+    row = mongo.db[COMMUNITY_BOTS_COLLECTION].find_one({"_id": result.inserted_id})
+
+    return jsonify({
+        "status": "success",
+        "data": {"bot": bot_public(row, username)}
+    }), 201
+
+
+@app.route('/api/community/bots/<bot_id>', methods=['GET', 'PUT', 'DELETE', 'OPTIONS'])
+def community_bot(bot_id):
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    username = user['username']
+
+    row = mongo.db[COMMUNITY_BOTS_COLLECTION].find_one({"_id": safe_object_id(bot_id)})
+
+    if not row or not bot_visible(row, username):
+
+        return jsonify({
+            "status": "error",
+            "message": "No such bot."
+        }), 404
+
+    if request.method == 'GET':
+
+        return jsonify({
+            "status": "success",
+            "data": {"bot": bot_public(row, username)}
+        }), 200
+
+    # Changing or removing a bot is the owner's alone: a bot speaks for the
+    # person who made it, so nobody else gets to put words in its mouth.
+    if row.get('owner') != username:
+
+        return jsonify({
+            "status": "error",
+            "message": "This bot belongs to someone else."
+        }), 403
+
+    if request.method == 'DELETE':
+
+        mongo.db[COMMUNITY_BOTS_COLLECTION].delete_one({"_id": row['_id']})
+
+        removed_threads = mongo.db[COMMUNITY_BOT_THREADS_COLLECTION].delete_many({
+            "bot_id": str(row['_id'])
+        }).deleted_count
+
+        return jsonify({
+            "status": "success",
+            "data": {"deleted": True, "threads_removed": removed_threads}
+        }), 200
+
+    fields, error = bot_clean(request.get_json(silent=True) or {})
+
+    if error:
+
+        return error
+
+    fields['updated_at'] = utc_now()
+
+    mongo.db[COMMUNITY_BOTS_COLLECTION].update_one(
+        {"_id": row['_id']},
+        {"$set": fields}
+    )
+
+    fresh = mongo.db[COMMUNITY_BOTS_COLLECTION].find_one({"_id": row['_id']})
+
+    return jsonify({
+        "status": "success",
+        "data": {"bot": bot_public(fresh, username)}
+    }), 200
+
+
+@app.route('/api/community/bots/<bot_id>/chat', methods=['POST', 'OPTIONS'])
+def community_bot_chat(bot_id):
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    username = user['username']
+
+    row = mongo.db[COMMUNITY_BOTS_COLLECTION].find_one({"_id": safe_object_id(bot_id)})
+
+    if not row or not bot_visible(row, username):
+
+        return jsonify({
+            "status": "error",
+            "message": "No such bot."
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+
+    # A bot answers the person talking to it. There is no addressee here on
+    # purpose, so a bot can never be used to reach somebody else.
+    if data.get('to') or data.get('recipient') or data.get('username'):
+
+        return jsonify({
+            "status": "error",
+            "message": "A bot answers only the person talking to it."
+        }), 400
+
+    message = str(data.get('message') or '').strip()
+
+    if not message:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say something to the bot.",
+            "field": "message"
+        }), 400
+
+    if len(message) > 1000:
+
+        return jsonify({
+            "status": "error",
+            "message": "That message is too long.",
+            "field": "message"
+        }), 400
+
+    thread = None
+
+    if data.get('thread_id'):
+
+        thread = mongo.db[COMMUNITY_BOT_THREADS_COLLECTION].find_one({
+            "_id": safe_object_id(data.get('thread_id')),
+            "bot_id": str(row['_id'])
+        })
+
+        if not thread or thread.get('user') != username:
+
+            return jsonify({
+                "status": "error",
+                "message": "No such chat."
+            }), 404
+
+    if thread and len(thread.get('messages') or []) >= COMMUNITY_BOT_THREAD_MAX:
+
+        return jsonify({
+            "status": "error",
+            "code": "bot_thread_full",
+            "message": "This chat is full. Start a new one with the bot."
+        }), 429
+
+    usage = community_ai_usage('user', username)
+
+    if int(usage.get('bot_messages') or 0) >= COMMUNITY_BOT_MESSAGES_DAILY:
+
+        return community_ai_wait(
+            "You have used today's bot messages. They come back after midnight."
+        )
+
+    bot_usage = community_ai_usage('bot', str(row['_id']))
+
+    bot_cap = int(row.get('daily_replies') or COMMUNITY_BOT_REPLIES_DAILY)
+
+    if int(bot_usage.get('count') or 0) >= bot_cap:
+
+        return community_ai_wait(
+            'This bot has answered as much as it can today. Try again tomorrow.'
+        )
+
+    stop = community_ai_stop()
+
+    if stop:
+
+        return stop
+
+    turns = []
+
+    for entry in (thread.get('messages') if thread else []) or []:
+
+        who = 'Traveller' if entry.get('role') == 'user' else row.get('name')
+
+        turns.append(str(who) + ': ' + str(entry.get('text') or '')[:600])
+
+    turns.append('Traveller: ' + message)
+
+    ai_count('calls')
+
+    text, served = community_ai_text(
+        bot_system_prompt(row), '\n'.join(turns), max_tokens=500
+    )
+
+    if not text:
+
+        return community_ai_busy()
+
+    community_ai_bump('user', username, 'bot_messages')
+
+    community_ai_bump('bot', str(row['_id']))
+
+    now = utc_now()
+
+    turns_rows = [
+        {"role": "user", "text": message, "at": now},
+        {"role": "bot", "text": text, "at": now}
+    ]
+
+    if thread:
+
+        mongo.db[COMMUNITY_BOT_THREADS_COLLECTION].update_one(
+            {"_id": thread['_id']},
+            {"$push": {"messages": {"$each": turns_rows}}, "$set": {"updated_at": now}}
+        )
+
+        thread_id = str(thread['_id'])
+
+        used = len(thread.get('messages') or []) + len(turns_rows)
+
+    else:
+
+        result = mongo.db[COMMUNITY_BOT_THREADS_COLLECTION].insert_one({
+            "bot_id": str(row['_id']),
+            "user": username,
+            "messages": turns_rows,
+            "created_at": now,
+            "updated_at": now
+        })
+
+        thread_id = str(result.inserted_id)
+
+        used = len(turns_rows)
+
+    return jsonify({
+        "status": "success",
+        "data": {
+            "reply": text,
+            "thread_id": thread_id,
+            "model": served,
+            "messages_left": max(0, COMMUNITY_BOT_THREAD_MAX - used),
+            "bot": bot_public(row, username)
+        }
+    }), 200
 
 if __name__ == '__main__':
 
