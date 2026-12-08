@@ -7460,9 +7460,16 @@ def repost_post(post_id):
 
             result = mongo.db.community_posts.insert_one(row)
 
-        except Exception as e:
+        except Exception as insert_error:
 
-            if 'duplicate' in str(e).lower():
+            # The unique index is the real guard: two taps at once still end
+            # with one repost. Its reason is inspected here, never returned.
+            reason = repr(insert_error).lower()
+
+            if (
+                insert_error.__class__.__name__ == 'DuplicateKeyError'
+                or 'duplicate key' in reason
+            ):
 
                 return jsonify({
                     "status": "error",
