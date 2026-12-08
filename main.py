@@ -1439,7 +1439,9 @@ def build_message_response(msg):
 
         "forwarded_from": msg.get('forwarded_from'),
 
-        "pinned": bool(msg.get('pinned'))
+        "pinned": bool(msg.get('pinned')),
+
+        "mentions": msg.get('mentions') or []
     }
 
 
@@ -4495,6 +4497,10 @@ def send_community_msg():
             "created_at": now
         }
 
+        members = room_member_names(room)
+
+        mentions = []
+
         result = (
             mongo.db.community_messages
             .insert_one(
@@ -4505,6 +4511,38 @@ def send_community_msg():
         new_msg['_id'] = (
             result.inserted_id
         )
+
+        # A name written with @ inside a room is a call-out: only people
+        # in the room count, and the sender never notifies themselves.
+        for name in MENTION_PATTERN.findall(
+            str(new_msg.get('message') or '')
+        ):
+
+            if name == username or name in mentions:
+                continue
+
+            if name not in members:
+                continue
+
+            mentions.append(name)
+
+            notify(
+                name,
+                'mention',
+                username,
+                room=room,
+                message_id=str(result.inserted_id),
+                preview=str(new_msg.get('message') or '')[:120]
+            )
+
+        if mentions:
+
+            mongo.db.community_messages.update_one(
+                {"_id": result.inserted_id},
+                {"$set": {"mentions": mentions}}
+            )
+
+            new_msg['mentions'] = mentions
 
         return jsonify({
             "status": "success",
@@ -13532,6 +13570,8 @@ def admin_posts():
 
 STARRED_COLLECTION = 'community_starred_messages'
 
+MENTION_PATTERN = re.compile(r'@([A-Za-z0-9_-]{3,30})')
+
 MAX_FORWARD_TARGETS = 10
 
 MAX_PINS = 3
@@ -13956,6 +13996,66 @@ def pinned_messages():
             build_message_response(row)
             for row in rows
         ]), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/message/<msg_id>/reads',
+    methods=['GET']
+)
+def message_reads(msg_id):
+    """Who has read one message. The sender and the admin may look."""
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to see who read this.",
+                "code": "auth_required"
+            }), 401
+
+        row = message_by_id(msg_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That message is gone.",
+                "code": "no_such_message"
+            }), 404
+
+        if row.get('username') != username and not is_admin():
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the sender can see who read a message.",
+                "code": "not_allowed"
+            }), 403
+
+        readers = [
+            name for name in (row.get('read_by') or [])
+            if name and name != row.get('username')
+        ]
+
+        everyone = room_member_names(row.get('room'))
+
+        return jsonify({
+            "status": "success",
+            "read_by": readers,
+            "read_count": len(readers),
+            "members": len(everyone),
+            "pending": sorted(
+                name for name in everyone
+                if name != row.get('username') and name not in readers
+            )
+        }), 200
 
     except Exception as e:
 

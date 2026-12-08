@@ -235,3 +235,88 @@ def test_pinned_list_is_closed_to_strangers(client):
                           headers=auth(stranger))
     assert response.status_code == 403
     assert response.get_json()['code'] == 'not_a_member'
+
+
+def test_a_mention_calls_out_a_member_of_the_room(client):
+    maya = make_user('maya')
+    omar = make_user('omar')
+
+    room = make_room(client, maya)
+    main.mongo.db.custom_rooms.update_one(
+        {'room_id': room},
+        {'$set': {'members': ['maya', 'omar'], 'is_group': True}}
+    )
+
+    response = client.post('/api/community/send',
+                           json={'room': room, 'message': '@omar the boat leaves at six'},
+                           headers=auth(maya))
+    assert response.status_code == 201
+    row = response.get_json()['data']
+    assert row['mentions'] == ['omar']
+
+    note = main.mongo.db.community_notifications.find_one({'user': 'omar'})
+    assert note is not None
+    assert note['kind'] == 'mention'
+    assert note['actor'] == 'maya'
+    assert note['room'] == room
+    assert note['message_id'] == row['msg_id']
+
+    # The sender hears nothing about their own message.
+    assert main.mongo.db.community_notifications.find_one({'user': 'maya'}) is None
+
+
+def test_a_mention_of_an_outsider_or_yourself_is_not_a_call_out(client):
+    maya = make_user('maya')
+
+    room = make_room(client, maya)
+    main.mongo.db.custom_rooms.update_one(
+        {'room_id': room},
+        {'$set': {'members': ['maya'], 'is_group': True}}
+    )
+
+    response = client.post('/api/community/send',
+                           json={'room': room, 'message': '@ghost @maya nobody is here'},
+                           headers=auth(maya))
+
+    assert response.status_code == 201
+    assert response.get_json()['data']['mentions'] == []
+    assert main.mongo.db.community_notifications.count_documents({}) == 0
+
+
+def test_message_info_is_the_senders_to_read(client):
+    maya = make_user('maya')
+    omar = make_user('omar')
+    stranger = make_user('stranger')
+    admin = make_user('siteadmin')
+    main.mongo.db.users.update_one({'username': 'siteadmin'},
+                                   {'$set': {'role': 'admin'}})
+
+    room = make_room(client, maya)
+    main.mongo.db.custom_rooms.update_one(
+        {'room_id': room},
+        {'$set': {'members': ['maya', 'omar', 'stranger'], 'is_group': True}}
+    )
+
+    msg_id = send(client, maya, room=room, text='who is coming?')
+
+    # omar opens the room, which is what marks the message read.
+    read = client.post('/api/community/read',
+                       json={'username': 'omar', 'room': room},
+                       headers=auth(omar))
+    assert read.status_code in (200, 201), read.get_json()
+
+    info = client.get('/api/community/message/%s/reads' % msg_id, headers=auth(maya))
+    assert info.status_code == 200, info.get_json()
+    body = info.get_json()
+    assert body['read_by'] == ['omar']
+    assert body['read_count'] == 1
+    assert 'stranger' in body['pending']
+
+    refused = client.get('/api/community/message/%s/reads' % msg_id,
+                         headers=auth(stranger))
+    assert refused.status_code == 403
+    assert refused.get_json()['code'] == 'not_allowed'
+
+    allowed = client.get('/api/community/message/%s/reads' % msg_id,
+                         headers=auth(admin))
+    assert allowed.status_code == 200
