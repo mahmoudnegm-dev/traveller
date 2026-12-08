@@ -13483,6 +13483,77 @@ def admin_verification_requests():
         "requests": requests_out
     }), 200
 
+@app.route(
+    '/api/admin/verification/<request_id>/reject',
+    methods=['POST']
+)
+def admin_reject_verification_request(request_id):
+    """Turn a badge request down, and keep the reason with it.
+
+    The queue only ever showed open requests, so before this a request could
+    be answered by granting the badge and by nothing else.
+    """
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    reason, error = verification_reason_or_error(request.get_json(silent=True))
+
+    if error:
+        return error
+
+    row = None
+
+    try:
+        row = mongo.db[VERIFICATION_REQUESTS_COLLECTION].find_one(
+            {"_id": ObjectId(request_id)}
+        )
+    except Exception:
+        row = None
+
+    if not row:
+        return jsonify({
+            "status": "error",
+            "message": "That request was not found."
+        }), 404
+
+    if row.get('status') != 'open':
+        return jsonify({
+            "status": "success",
+            "request_id": request_id,
+            "username": row.get('username'),
+            "already": True,
+            "state": row.get('status')
+        }), 200
+
+    now = utc_now()
+
+    mongo.db[VERIFICATION_REQUESTS_COLLECTION].update_one(
+        {"_id": row['_id']},
+        {"$set": {
+            "status": "rejected",
+            "rejected_at": now,
+            "rejected_by": (admin or {}).get('username'),
+            "rejection_reason": reason
+        }}
+    )
+
+    audit(
+        admin,
+        "verification.reject",
+        {"username": row.get('username'), "_id": row.get('user_id') or ''},
+        {"reason": reason, "request_id": request_id}
+    )
+
+    return jsonify({
+        "status": "success",
+        "request_id": request_id,
+        "username": row.get('username'),
+        "rejected": True,
+        "reason": reason
+    }), 200
+
 
 # ---------------------------------------------------------------------------
 # Staff: who may hold a role, and the record of what they did with it.
