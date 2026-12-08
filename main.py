@@ -5337,6 +5337,31 @@ def send_community_msg():
 
             new_msg['mentions'] = mentions
 
+        # A direct message is also a notification. The other person hears
+        # about it once in the centre, so a chat they never opened still
+        # reaches them. A group speaks through mention and group rows, and
+        # the public room is too busy to notify every message in it.
+        if room != GLOBAL_ROOM and not (room_row or {}).get('is_group'):
+
+            for name in members:
+
+                if name == username or name in mentions:
+
+                    continue
+
+                if chat_flag(name, room, 'muted'):
+
+                    continue
+
+                notify(
+                    name,
+                    'message',
+                    username,
+                    room=room,
+                    message_id=str(result.inserted_id),
+                    preview=str(new_msg.get('message') or '')[:120]
+                )
+
         return jsonify({
             "status": "success",
             "data": build_message_response(
@@ -7619,7 +7644,7 @@ def forum_create_comment(post_id):
 
         notify(
             post.get('username'),
-            'reply',
+            'comment',
             user.get('username'),
             post_id=str(post['_id']),
             comment_id=str(row['_id']),
@@ -7884,6 +7909,28 @@ FOLLOW_COLLECTION = 'community_follows'
 
 NOTIFICATION_COLLECTION = 'community_notifications'
 
+# Every kind of notification the community can send. A person can mute any of
+# them except an announcement from staff, which is the platform speaking.
+NOTIFICATION_KINDS = (
+    'follow',
+    'reaction',
+    'comment',
+    'reply',
+    'mention',
+    'message',
+    'group_added',
+    'group_joined',
+    'friend_request',
+    'friend_accepted',
+    'contest_result',
+    'contest_announcement',
+    'game_invite',
+    'achievement',
+    'announcement'
+)
+
+NOTIFICATION_ALWAYS = ('announcement',)
+
 # A saved post is private to the account that saved it. One row per person per
 # post, enforced by a unique index rather than by hoping the page asks once.
 SAVED_COLLECTION = 'community_saved_posts'
@@ -7991,6 +8038,33 @@ def is_following(follower, following):
     }) is not None
 
 
+def notification_prefs(username):
+    """What this account wants to hear about. Everything is on by default."""
+
+    row = mongo.db.users.find_one(
+        {"username": username}, {"notification_prefs": 1}
+    ) or {}
+
+    stored = row.get('notification_prefs') or {}
+
+    return {
+        kind: (stored.get(kind) is not False)
+        for kind in NOTIFICATION_KINDS
+    }
+
+
+def notification_allowed(username, kind):
+    """Whether this kind may reach this account."""
+
+    if kind in NOTIFICATION_ALWAYS:
+        return True
+
+    if kind not in NOTIFICATION_KINDS:
+        return True
+
+    return notification_prefs(username).get(kind, True)
+
+
 def notify(user, kind, actor, **extra):
     """
     Write one notification. Never to yourself.
@@ -7999,6 +8073,8 @@ def notify(user, kind, actor, **extra):
     filter on the caller and nothing else.
     """
     if not user or not actor or user == actor:
+        return None
+    if not notification_allowed(user, kind):
         return None
 
     row = {
@@ -14866,6 +14942,28 @@ def admin_contests():
         "prize": prize
     })
 
+    # A new contest is worth telling people about: one row each, and the
+    # person who opened it does not notify themselves.
+    announced = 0
+
+    for row in mongo.db.users.find({}, {"username": 1}):
+
+        name = row.get('username')
+
+        if not name or name == admin.get('username'):
+
+            continue
+
+        if notify(
+            name,
+            'contest_announcement',
+            admin.get('username'),
+            text='New contest: ' + title + ' - prize: ' + prize + '.',
+            contest_id=str(doc.get('_id') or '')
+        ):
+
+            announced += 1
+
     return jsonify({
         "status": "success",
         "contest": contest_state(doc)
@@ -14924,6 +15022,33 @@ def admin_close_contest(contest_id):
         "winner": winner or None
     })
 
+    # Everyone who entered hears how it ended: the winner by name, and the
+    # rest with the result.
+    for entry in mongo.db[CONTEST_ENTRIES_COLLECTION].find(
+        {"contest_id": str(doc['_id'])}, {"username": 1}
+    ):
+
+        entrant = entry.get('username')
+
+        if not entrant:
+
+            continue
+
+        won = bool(winner) and entrant == winner
+
+        notify(
+            entrant,
+            'contest_result',
+            admin.get('username'),
+            text=(
+                'You won "' + str(doc.get('title') or 'the contest') + '".'
+                if won
+                else '"' + str(doc.get('title') or 'A contest') + '" closed'
+                     + (' - the winner is ' + winner if winner else '')
+                     + '.'
+            ),
+            contest_id=str(doc['_id'])
+        )
     doc = mongo.db[CONTESTS_COLLECTION].find_one({"_id": doc['_id']})
 
     return jsonify({
@@ -19094,6 +19219,141 @@ def community_bot_chat(bot_id):
             "bot": bot_public(row, username)
         }
     }), 200
+
+# ============================================================
+# 40. NOTIFICATION CENTRE
+# ============================================================
+
+
+@app.route('/api/community/notifications/prefs', methods=['GET', 'POST', 'OPTIONS'])
+def notification_prefs_route():
+    """Which notifications this account wants, and how to change them."""
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    me = actor_username()
+
+    if not me:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    if request.method == 'GET':
+
+        return jsonify({
+            "status": "success",
+            "kinds": list(NOTIFICATION_KINDS),
+            "always": list(NOTIFICATION_ALWAYS),
+            "prefs": notification_prefs(me)
+        }), 200
+
+    data = request.get_json(silent=True) or {}
+
+    wanted = data.get('prefs')
+
+    if not isinstance(wanted, dict) or not wanted:
+
+        return jsonify({
+            "status": "error",
+            "message": "Send the notifications you want to change.",
+            "field": "prefs"
+        }), 400
+
+    changes = {}
+
+    for kind, value in wanted.items():
+
+        if kind not in NOTIFICATION_KINDS:
+
+            return jsonify({
+                "status": "error",
+                "message": "Unknown notification: " + str(kind),
+                "field": "prefs"
+            }), 400
+
+        if kind in NOTIFICATION_ALWAYS:
+
+            return jsonify({
+                "status": "error",
+                "message": "Announcements from the platform always arrive.",
+                "field": "prefs"
+            }), 400
+
+        changes['notification_prefs.' + kind] = bool(value)
+
+    mongo.db.users.update_one(
+        {"username": me},
+        {"$set": changes}
+    )
+
+    return jsonify({
+        "status": "success",
+        "prefs": notification_prefs(me)
+    }), 200
+
+
+@app.route('/api/admin/announcements', methods=['POST', 'OPTIONS'])
+def admin_announcement():
+    """One message from the platform to every account."""
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    data = request.get_json(silent=True) or {}
+
+    text = str(data.get('text') or '').strip()
+
+    if not text:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say what the announcement is.",
+            "field": "text"
+        }), 400
+
+    if len(text) > 400:
+
+        return jsonify({
+            "status": "error",
+            "message": "Keep an announcement under 400 characters.",
+            "field": "text"
+        }), 400
+
+    sender = admin.get('username')
+
+    sent = 0
+
+    for row in mongo.db.users.find({}, {"username": 1}):
+
+        name = row.get('username')
+
+        if not name or name == sender:
+
+            continue
+
+        if notify(name, 'announcement', sender, text=text):
+
+            sent += 1
+
+    audit(admin, "announcement.send", None, {"text": text[:120], "sent": sent})
+
+    return jsonify({
+        "status": "success",
+        "sent": sent
+    }), 200
+
 
 if __name__ == '__main__':
 
