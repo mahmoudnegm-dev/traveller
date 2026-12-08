@@ -1,0 +1,237 @@
+"""The WhatsApp-style message actions: forward, keep (star) and pin.
+
+Every rule here is the server's: who may forward what, whose copy a star is,
+and who is allowed to speak for a whole room by pinning.
+"""
+
+from conftest import auth, main, make_user
+
+
+def send(client, user, room='global_group', text='hello'):
+    response = client.post('/api/community/send',
+                           json={'room': room, 'message': text},
+                           headers=auth(user))
+    assert response.status_code == 201, response.get_json()
+    return response.get_json()['data']['msg_id']
+
+
+def make_room(client, user, name='audit room'):
+    response = client.post('/api/community/create-room',
+                           json={'room_name': name},
+                           headers=auth(user))
+    assert response.status_code in (200, 201), response.get_json()
+    return response.get_json()['room_id']
+
+
+def test_forward_copies_the_message_into_another_chat(client):
+    author = make_user('author')
+    reader = make_user('reader')
+
+    room = make_room(client, reader)
+    msg_id = send(client, author, text='the nile at sunset')
+
+    response = client.post('/api/community/forward',
+                           json={'msg_id': msg_id, 'rooms': [room]},
+                           headers=auth(reader))
+
+    assert response.status_code == 201, response.get_json()
+    assert response.get_json()['forwarded_to'] == [room]
+
+    copied = main.mongo.db.community_messages.find_one({'room': room})
+    assert copied['message'] == 'the nile at sunset'
+    assert copied['username'] == 'reader'
+    assert copied['forwarded'] is True
+    assert copied['forwarded_from'] == 'author'
+    # A copy is a new message: it starts with no reactions and no readers.
+    assert copied['reactions'] == {}
+    assert copied['read_by'] == ['reader']
+
+
+def test_forward_needs_a_target_you_belong_to(client):
+    author = make_user('author')
+    outsider = make_user('outsider')
+
+    owner = make_user('owner')
+    closed = make_room(client, owner)
+    main.mongo.db.custom_rooms.update_one(
+        {'room_id': closed},
+        {'$set': {'members': ['owner'], 'is_group': True}}
+    )
+
+    msg_id = send(client, author)
+
+    response = client.post('/api/community/forward',
+                           json={'msg_id': msg_id, 'rooms': [closed]},
+                           headers=auth(outsider))
+
+    assert response.status_code == 403
+    assert response.get_json()['code'] == 'no_target'
+    assert response.get_json()['refused'][0]['room'] == closed
+    assert main.mongo.db.community_messages.count_documents({'room': closed}) == 0
+
+
+def test_forward_refuses_a_deleted_message_and_a_stranger(client):
+    author = make_user('author')
+    reader = make_user('reader')
+
+    msg_id = send(client, author)
+
+    main.mongo.db.community_messages.update_one(
+        {'_id': main.message_by_id(msg_id)['_id']},
+        {'$set': {'deleted': True}}
+    )
+
+    gone = client.post('/api/community/forward',
+                       json={'msg_id': msg_id, 'rooms': ['global_group']},
+                       headers=auth(reader))
+    assert gone.status_code == 410
+    assert gone.get_json()['code'] == 'message_deleted'
+
+    anonymous = client.post('/api/community/forward',
+                            json={'msg_id': msg_id, 'rooms': ['global_group']})
+    assert anonymous.status_code == 401
+
+
+def test_a_star_is_private_to_the_account_that_kept_it(client):
+    author = make_user('author')
+    keeper = make_user('keeper')
+    other = make_user('other')
+
+    msg_id = send(client, author, text='keep me')
+
+    kept = client.post('/api/community/star',
+                       json={'msg_id': msg_id},
+                       headers=auth(keeper))
+    assert kept.status_code == 200
+    assert kept.get_json()['starred'] is True
+
+    mine = client.get('/api/community/starred', headers=auth(keeper))
+    assert mine.status_code == 200
+    assert [row['message'] for row in mine.get_json()] == ['keep me']
+    assert mine.get_json()[0]['room'] == 'global_group'
+    assert mine.get_json()[0]['starred'] is True
+
+    theirs = client.get('/api/community/starred', headers=auth(other))
+    assert theirs.get_json() == []
+
+
+def test_starring_twice_keeps_one_copy_and_unstarring_removes_it(client):
+    author = make_user('author')
+    keeper = make_user('keeper')
+
+    msg_id = send(client, author)
+
+    for _ in range(3):
+        client.post('/api/community/star',
+                    json={'msg_id': msg_id, 'starred': True},
+                    headers=auth(keeper))
+
+    assert main.mongo.db.community_starred_messages.count_documents(
+        {'username': 'keeper'}) == 1
+
+    removed = client.post('/api/community/star',
+                          json={'msg_id': msg_id, 'starred': False},
+                          headers=auth(keeper))
+    assert removed.get_json()['starred'] is False
+    assert main.mongo.db.community_starred_messages.count_documents(
+        {'username': 'keeper'}) == 0
+    assert client.get('/api/community/starred',
+                      headers=auth(keeper)).get_json() == []
+
+
+def test_a_star_does_not_survive_a_deleted_message(client):
+    author = make_user('author')
+    keeper = make_user('keeper')
+
+    msg_id = send(client, author)
+
+    client.post('/api/community/star', json={'msg_id': msg_id},
+                headers=auth(keeper))
+
+    client.delete('/api/community/delete',
+                  json={'msg_id': msg_id},
+                  headers=auth(author))
+
+    assert client.get('/api/community/starred',
+                      headers=auth(keeper)).get_json() == []
+
+
+def test_pinning_belongs_to_the_group_creator_and_the_admin(client):
+    creator = make_user('creator')
+    member = make_user('member')
+    admin = make_user('siteadmin')
+
+    main.mongo.db.users.update_one({'username': 'siteadmin'},
+                                   {'$set': {'role': 'admin'}})
+
+    room = make_room(client, creator)
+    main.mongo.db.custom_rooms.update_one(
+        {'room_id': room},
+        {'$set': {'members': ['creator', 'member']}}
+    )
+
+    msg_id = send(client, member, room=room, text='meet at 7')
+
+    refused = client.post('/api/community/pin',
+                          json={'msg_id': msg_id},
+                          headers=auth(member))
+    assert refused.status_code == 403
+    assert refused.get_json()['code'] == 'not_allowed'
+
+    allowed = client.post('/api/community/pin',
+                          json={'msg_id': msg_id},
+                          headers=auth(creator))
+    assert allowed.status_code == 200
+    assert allowed.get_json()['pinned'] is True
+
+    pinned = client.get('/api/community/pinned?room=' + room,
+                        headers=auth(member))
+    assert pinned.status_code == 200
+    assert [row['message'] for row in pinned.get_json()] == ['meet at 7']
+    assert pinned.get_json()[0]['pinned'] is True
+
+    by_admin = client.post('/api/community/pin',
+                           json={'msg_id': msg_id, 'pinned': False},
+                           headers=auth(admin))
+    assert by_admin.status_code == 200
+    assert by_admin.get_json()['pinned'] is False
+    assert client.get('/api/community/pinned?room=' + room,
+                      headers=auth(member)).get_json() == []
+
+
+def test_a_room_keeps_three_pins_at_most(client):
+    creator = make_user('creator')
+
+    room = make_room(client, creator)
+
+    ids = [send(client, creator, room=room, text='note %d' % n)
+           for n in range(4)]
+
+    for msg_id in ids[:3]:
+        assert client.post('/api/community/pin', json={'msg_id': msg_id},
+                           headers=auth(creator)).status_code == 200
+
+    fourth = client.post('/api/community/pin', json={'msg_id': ids[3]},
+                         headers=auth(creator))
+    assert fourth.status_code == 409
+    assert fourth.get_json()['code'] == 'too_many_pins'
+
+
+def test_pinned_list_is_closed_to_strangers(client):
+    creator = make_user('creator')
+    stranger = make_user('stranger')
+
+    room = make_room(client, creator)
+    main.mongo.db.custom_rooms.update_one(
+        {'room_id': room},
+        {'$set': {'members': ['creator'], 'is_group': True}}
+    )
+
+    msg_id = send(client, creator, room=room)
+    client.post('/api/community/pin', json={'msg_id': msg_id},
+                headers=auth(creator))
+
+    response = client.get('/api/community/pinned?room=' + room,
+                          headers=auth(stranger))
+    assert response.status_code == 403
+    assert response.get_json()['code'] == 'not_a_member'

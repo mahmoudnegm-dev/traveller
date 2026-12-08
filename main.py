@@ -1431,7 +1431,15 @@ def build_message_response(msg):
             msg.get('username')
         ),
 
-        "created_at": created_at_value
+        "created_at": created_at_value,
+
+        # A forwarded copy says so, and the row that is pinned in its room
+        # says so, on the message itself rather than in a second table.
+        "forwarded": bool(msg.get('forwarded')),
+
+        "forwarded_from": msg.get('forwarded_from'),
+
+        "pinned": bool(msg.get('pinned'))
     }
 
 
@@ -1501,6 +1509,11 @@ def create_indexes():
             [
                 ("message", "text")
             ]
+        )
+
+        mongo.db.community_starred_messages.create_index(
+            [("username", 1), ("msg_id", 1)],
+            unique=True
         )
 
         mongo.db.custom_rooms.create_index(
@@ -13511,6 +13524,442 @@ def admin_posts():
         "count": len(rows),
         "posts": rows
     }), 200
+
+
+# ============================================================
+# WHATSAPP MESSAGE ACTIONS: forward, star, pin
+# ============================================================
+
+STARRED_COLLECTION = 'community_starred_messages'
+
+MAX_FORWARD_TARGETS = 10
+
+MAX_PINS = 3
+
+
+def message_by_id(msg_id):
+    """The message a request names, or None when the id is not one."""
+    object_id = safe_object_id(msg_id)
+
+    if not object_id:
+        return None
+
+    return mongo.db.community_messages.find_one({"_id": object_id})
+
+
+def may_use_room(room, username):
+    """Whether this account may read a room's messages at all."""
+    if room == GLOBAL_ROOM:
+        return True
+
+    if is_admin():
+        return True
+
+    return username in room_member_names(room)
+
+
+@app.route(
+    '/api/community/forward',
+    methods=['POST', 'OPTIONS']
+)
+def forward_message():
+    """Copy a message the caller can see into chats the caller may post in."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to forward a message.",
+                "code": "auth_required"
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        row = message_by_id(data.get('msg_id'))
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That message is gone.",
+                "code": "no_such_message"
+            }), 404
+
+        if row.get('deleted'):
+
+            return jsonify({
+                "status": "error",
+                "message": "That message was deleted.",
+                "code": "message_deleted"
+            }), 410
+
+        if not may_use_room(row.get('room'), username):
+
+            return jsonify({
+                "status": "error",
+                "message": "That message is not yours to forward.",
+                "code": "not_a_member"
+            }), 403
+
+        targets = data.get('rooms') or []
+
+        if isinstance(targets, str):
+            targets = [targets]
+
+        if not isinstance(targets, list) or not targets:
+
+            return jsonify({
+                "status": "error",
+                "message": "Pick at least one chat to forward to.",
+                "code": "no_target"
+            }), 400
+
+        me = get_user_by_username(username) or {}
+
+        now = utc_now()
+
+        sent = []
+
+        refused = []
+
+        for raw in targets[:MAX_FORWARD_TARGETS]:
+
+            room = clean_room(raw)
+
+            blocked = room_access_error(room)
+
+            if blocked:
+
+                body = blocked[0].get_json() or {}
+
+                refused.append({
+                    "room": room,
+                    "code": body.get('code') or 'refused'
+                })
+
+                continue
+
+            copy = {
+                "room": room,
+                "username": username,
+                "profile_pic": me.get('profile_pic', DEFAULT_PROFILE_PIC),
+                "message": row.get('message', ''),
+                "file_url": row.get('file_url', ''),
+                "file_type": row.get('file_type', ''),
+                "file_name": row.get('file_name', ''),
+                "file_size": row.get('file_size', 0),
+                "message_type": row.get('message_type', 'text'),
+                "voice_duration": row.get('voice_duration', 0),
+                "location": row.get('location'),
+                "destination": row.get('destination'),
+                "trip_plan": row.get('trip_plan'),
+                "poll": row.get('poll'),
+                "reactions": {},
+                "read_by": [username],
+                "edited": False,
+                "deleted": False,
+                "forwarded": True,
+                "forwarded_from": row.get('username'),
+                "timestamp": now.strftime('%H:%M'),
+                "created_at": now
+            }
+
+            mongo.db.community_messages.insert_one(copy)
+
+            sent.append(room)
+
+        if not sent:
+
+            return jsonify({
+                "status": "error",
+                "message": "You are not in any of those chats.",
+                "code": "no_target",
+                "refused": refused
+            }), 403
+
+        return jsonify({
+            "status": "success",
+            "forwarded_to": sent,
+            "refused": refused
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/star',
+    methods=['POST', 'OPTIONS']
+)
+def star_message():
+    """Keep a copy of a message for this account only."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to keep a message.",
+                "code": "auth_required"
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        row = message_by_id(data.get('msg_id'))
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That message is gone.",
+                "code": "no_such_message"
+            }), 404
+
+        if row.get('deleted'):
+
+            return jsonify({
+                "status": "error",
+                "message": "That message was deleted.",
+                "code": "message_deleted"
+            }), 410
+
+        if not may_use_room(row.get('room'), username):
+
+            return jsonify({
+                "status": "error",
+                "message": "That message is not in a chat of yours.",
+                "code": "not_a_member"
+            }), 403
+
+        key = {"username": username, "msg_id": str(row['_id'])}
+
+        starred = data.get('starred')
+
+        if starred is None:
+            starred = mongo.db[STARRED_COLLECTION].find_one(key) is None
+
+        if starred:
+
+            mongo.db[STARRED_COLLECTION].update_one(
+                key,
+                {"$setOnInsert": {"starred_at": utc_now()}},
+                upsert=True
+            )
+
+        else:
+
+            mongo.db[STARRED_COLLECTION].delete_one(key)
+
+        return jsonify({
+            "status": "success",
+            "starred": bool(starred)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/starred',
+    methods=['GET']
+)
+def starred_messages():
+    """Everything this account kept, newest first."""
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to read your kept messages.",
+                "code": "auth_required"
+            }), 401
+
+        rows = list(
+            mongo.db[STARRED_COLLECTION]
+            .find({"username": username})
+            .sort("starred_at", -1)
+            .limit(200)
+        )
+
+        out = []
+
+        for star in rows:
+
+            msg = message_by_id(star.get('msg_id'))
+
+            if not msg or msg.get('deleted'):
+                continue
+
+            if not may_use_room(msg.get('room'), username):
+                continue
+
+            item = build_message_response(msg)
+
+            item['room'] = msg.get('room')
+
+            item['starred'] = True
+
+            out.append(item)
+
+        return jsonify(out), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/pin',
+    methods=['POST', 'OPTIONS']
+)
+def pin_message():
+    """Pin one message in a room so it stays at the top.
+
+    Pinning speaks for everybody in the room, so it belongs to whoever runs
+    the room: an admin anywhere, and the creator of a group.
+    """
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to pin a message.",
+                "code": "auth_required"
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        row = message_by_id(data.get('msg_id'))
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That message is gone.",
+                "code": "no_such_message"
+            }), 404
+
+        room = row.get('room')
+
+        room_row = mongo.db.custom_rooms.find_one({"room_id": room})
+
+        allowed = is_admin() or bool(
+            room_row
+            and room_row.get('creator') == username
+        )
+
+        if not allowed:
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the admin or the group's creator can pin.",
+                "code": "not_allowed"
+            }), 403
+
+        pinned = data.get('pinned')
+
+        if pinned is None:
+            pinned = not bool(row.get('pinned'))
+
+        if pinned:
+
+            live = mongo.db.community_messages.count_documents({
+                "room": room,
+                "pinned": True,
+                "deleted": False
+            })
+
+            if live >= MAX_PINS:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Three pinned messages is the most a chat keeps.",
+                    "code": "too_many_pins"
+                }), 409
+
+        mongo.db.community_messages.update_one(
+            {"_id": row['_id']},
+            {"$set": {
+                "pinned": bool(pinned),
+                "pinned_by": username if pinned else None,
+                "pinned_at": utc_now() if pinned else None
+            }}
+        )
+
+        return jsonify({
+            "status": "success",
+            "pinned": bool(pinned),
+            "msg_id": str(row['_id']),
+            "room": room
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/pinned',
+    methods=['GET']
+)
+def pinned_messages():
+    """The pinned messages of one room, newest pin first."""
+
+    try:
+
+        room = clean_room(request.args.get('room'))
+
+        username = actor_username()
+
+        if not may_use_room(room, username):
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat is not one of yours.",
+                "code": "not_a_member"
+            }), 403
+
+        rows = (
+            mongo.db.community_messages
+            .find({"room": room, "pinned": True, "deleted": False})
+            .sort("pinned_at", -1)
+            .limit(MAX_PINS)
+        )
+
+        return jsonify([
+            build_message_response(row)
+            for row in rows
+        ]), 200
+
+    except Exception as e:
+
+        return server_error(e)
 
 
 if __name__ == '__main__':
