@@ -14842,6 +14842,129 @@ def join_public_group(room_id):
         return server_error(e)
 
 
+# ============================================================
+# LEADERBOARD - points read from what people actually did
+# ============================================================
+
+POINTS_PER_POST = 5
+POINTS_PER_COMMENT = 2
+POINTS_PER_CONTEST_ENTRY = 3
+
+
+def _leaderboard_scores():
+    """One row per person, counted from the rows they own.
+
+    Nothing is stored: a deleted or hidden post simply stops counting, and no
+    counter can drift away from the record it is supposed to summarise.
+    """
+
+    scores = {}
+
+    def bump(username, field, points):
+
+        if not username:
+
+            return
+
+        row = scores.setdefault(username, {
+            "username": username,
+            "posts": 0,
+            "comments": 0,
+            "contests": 0,
+            "points": 0
+        })
+
+        row[field] += 1
+        row["points"] += points
+
+    for post in mongo.db.community_posts.find(
+        {"hidden": {"$ne": True}},
+        {"username": 1}
+    ):
+
+        bump(post.get("username"), "posts", POINTS_PER_POST)
+
+    for comment in mongo.db.community_post_comments.find(
+        {"hidden": {"$ne": True}},
+        {"username": 1}
+    ):
+
+        bump(comment.get("username"), "comments", POINTS_PER_COMMENT)
+
+    for entry in mongo.db.community_contest_entries.find(
+        {},
+        {"username": 1}
+    ):
+
+        bump(entry.get("username"), "contests", POINTS_PER_CONTEST_ENTRY)
+
+    rows = sorted(
+        scores.values(),
+        key=lambda row: (-row["points"], row["username"])
+    )
+
+    for index, row in enumerate(rows, start=1):
+
+        row["rank"] = index
+
+    return rows
+
+
+@app.route(
+    '/api/community/leaderboard',
+    methods=['GET', 'OPTIONS']
+)
+def community_leaderboard():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        try:
+
+            limit = int(request.args.get('limit') or 20)
+
+        except (TypeError, ValueError):
+
+            limit = 20
+
+        limit = max(1, min(limit, 100))
+
+        rows = _leaderboard_scores()
+
+        me = actor_username()
+
+        mine = next(
+            (row for row in rows if row["username"] == me),
+            {
+                "username": me,
+                "posts": 0,
+                "comments": 0,
+                "contests": 0,
+                "points": 0,
+                "rank": None
+            }
+        )
+
+        return jsonify({
+            "status": "success",
+            "data": rows[:limit],
+            "me": mine,
+            "count": min(len(rows), limit),
+            "rules": {
+                "post": POINTS_PER_POST,
+                "comment": POINTS_PER_COMMENT,
+                "contest_entry": POINTS_PER_CONTEST_ENTRY
+            }
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
 if __name__ == '__main__':
 
     app.run(
