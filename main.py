@@ -5036,6 +5036,24 @@ def forum_edit_post(post_id):
 
             changes['body'] = body
 
+            # A post with no title of its own leads with the first line of its
+            # words. Editing those words has to move the title with them, or the
+            # card shows the old opening above the new text. A title somebody
+            # wrote is theirs and stays as it is.
+            mirrored = (
+                (post.get('body') or '')
+                .split('\n')[0]
+                .strip()[:MAX_POST_TITLE]
+            )
+
+            if (post.get('title') or '') == mirrored:
+
+                changes['title'] = (
+                    body
+                    .split('\n')[0]
+                    .strip()[:MAX_POST_TITLE]
+                )
+
             # The question of a poll is the post's words. Editing one without
             # the other would leave the card and the question disagreeing.
             if (post.get('poll') or {}).get('question'):

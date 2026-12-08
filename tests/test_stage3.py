@@ -207,3 +207,60 @@ def test_an_edit_that_changes_nothing_is_a_400(client):
     )
 
     assert empty.status_code == 400
+
+
+# ---------------------------------------------------------------- titles
+
+def test_editing_the_words_moves_the_title_with_them(client):
+    writer = make_user('title_mirror')
+
+    post_id = post(client, writer, body='first words')
+
+    edited = client.put(
+        '/api/community/posts/%s' % post_id,
+        json={'body': 'better words'}, headers=auth(writer)
+    )
+
+    assert edited.status_code == 200, edited.get_json()
+
+    card = edited.get_json()['data']
+
+    assert card['body'] == 'better words'
+    assert card['title'] == 'better words'
+
+
+def test_an_edit_leaves_a_title_somebody_wrote(client):
+    writer = make_user('title_kept')
+
+    post_id = post(client, writer, body='first words',
+                   extra={'title': 'A headline of my own'})
+
+    edited = client.put(
+        '/api/community/posts/%s' % post_id,
+        json={'body': 'better words'}, headers=auth(writer)
+    )
+
+    assert edited.status_code == 200, edited.get_json()
+    assert edited.get_json()['data']['title'] == 'A headline of my own'
+
+
+def test_a_poll_keeps_its_title_and_question_together(client):
+    writer = make_user('poll_title')
+
+    post_id = post(
+        client, writer, body='Where next?', kind='poll',
+        extra={'poll': {'question': 'Where next?', 'options': ['Cairo', 'Luxor']}}
+    )
+
+    edited = client.put(
+        '/api/community/posts/%s' % post_id,
+        json={'body': 'Where next, then?'}, headers=auth(writer)
+    )
+
+    assert edited.status_code == 200, edited.get_json()
+
+    card = edited.get_json()['data']
+
+    assert card['title'] == 'Where next, then?'
+    assert card['poll']['question'] == 'Where next, then?'
+    assert [option['key'] for option in card['poll']['options']] == ['o1', 'o2']
