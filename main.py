@@ -1725,6 +1725,9 @@ ROOM_KIND_DM = 'dm'
 ROOM_KIND_SUPPORT = 'support'
 ROOM_KINDS = (ROOM_KIND_GROUP, ROOM_KIND_DM, ROOM_KIND_SUPPORT)
 
+MAX_HASHTAGS = 10
+MAX_HASHTAG_LENGTH = 40
+
 GROUP_STATUS_PENDING = 'pending'
 GROUP_STATUS_APPROVED = 'approved'
 GROUP_STATUS_REJECTED = 'rejected'
@@ -1801,11 +1804,92 @@ def backfill_room_kinds():
     return changed
 
 
+# ============================================================
+# 4c. HASHTAGS
+# ============================================================
+
+# A tag is a word after a #. Letters and digits only, in any script, so
+# Arabic tags work the same as English ones. Punctuation ends a tag, which
+# is what stops "#tag," from becoming "tag,".
+HASHTAG_PATTERN = re.compile(r'#(\w{1,%d})' % MAX_HASHTAG_LENGTH, re.UNICODE)
+
+HASHTAG_COLLECTION = 'community_hashtags'
+
+
+def extract_hashtags(text):
+    """The tags in a piece of text, lowercased, once each, in order."""
+    found = []
+
+    for match in HASHTAG_PATTERN.finditer(text or ''):
+
+        tag = match.group(1).strip('_').lower()
+
+        if tag and tag not in found:
+
+            found.append(tag)
+
+    return found[:MAX_HASHTAGS]
+
+
+def blocked_hashtags():
+    """The tags an admin has switched off."""
+    return set(
+        row.get('tag')
+        for row in mongo.db[HASHTAG_COLLECTION].find(
+            {"blocked": True}, {"tag": 1}
+        )
+    )
+
+
+def hashtags_for(*parts):
+    """The tags a post keeps: what it says, minus the ones staff switched off.
+
+    A blocked tag is not indexed, so it stops trending and its page stops
+    listing anything. The words the author wrote are never rewritten.
+    """
+    off = blocked_hashtags()
+
+    tags = []
+
+    for part in parts:
+
+        for tag in extract_hashtags(part):
+
+            if tag not in off and tag not in tags:
+
+                tags.append(tag)
+
+    return tags[:MAX_HASHTAGS]
+
+
+def backfill_post_hashtags(limit=2000):
+    """Index the tags on posts written before the index existed."""
+    rows = list(mongo.db.community_posts.find(
+        {"hashtags": {"$exists": False}},
+        {"body": 1}
+    ).limit(limit))
+
+    changed = 0
+
+    for row in rows:
+
+        mongo.db.community_posts.update_one(
+            {"_id": row['_id']},
+            {"$set": {"hashtags": hashtags_for(row.get('body'))}}
+        )
+
+        changed += 1
+
+    return changed
+
+
 # Try creating indexes without breaking startup.
 try:
     create_indexes()
     backfill_room_kinds()
     backfill_group_status()
+    backfill_post_hashtags()
+    mongo.db.community_posts.create_index('hashtags')
 except Exception:
     pass
 
@@ -6772,6 +6856,7 @@ def build_post_response(post, viewer=None, saved_ids=None):
         "comment_count": int(post.get('comment_count') or 0),
         "media": post.get('media') or [],
         "room": post.get('room'),
+        "hashtags": post.get('hashtags') or [],
         "created_at": forum_time(post.get('created_at')),
         "edited_at": forum_time(post.get('edited_at'))
     }
@@ -7062,7 +7147,8 @@ def forum_create_post():
             "hidden": False,
             "comment_count": 0,
             "reactions": {},
-            "media": media
+            "media": media,
+            "hashtags": hashtags_for(body)
         }
 
         if poll:
@@ -7292,6 +7378,7 @@ def forum_edit_post(post_id):
                 }), 400
 
             changes['body'] = body
+            changes['hashtags'] = hashtags_for(body)
 
             # A post with no title of its own leads with the first line of its
             # words. Editing those words has to move the title with them, or the
@@ -9284,6 +9371,139 @@ def member_follows(username):
             "following_list": following,
             "you_follow": is_following(actor_username(), name),
             "follows_you": is_following(name, actor_username())
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/hashtags',
+    methods=['GET', 'OPTIONS']
+)
+def community_hashtags():
+    """What the community is writing about: the tags used most in 30 days."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    try:
+
+        if not actor_username():
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to see the tags.",
+                "code": "auth_required"
+            }), 401
+
+        since = utc_now() - timedelta(days=30)
+        off = blocked_hashtags()
+        counts = {}
+
+        for row in mongo.db.community_posts.find(
+            {
+                "created_at": {"$gte": since},
+                "hidden": {"$ne": True},
+                "hashtags": {"$exists": True}
+            },
+            {"hashtags": 1}
+        ).limit(5000):
+
+            for tag in (row.get('hashtags') or []):
+
+                if tag in off:
+
+                    continue
+
+                counts[tag] = counts.get(tag, 0) + 1
+
+        rows = sorted(
+            counts.items(),
+            key=lambda item: (-item[1], item[0])
+        )[:20]
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "hashtags": [
+                {"tag": tag, "posts": number}
+                for tag, number in rows
+            ]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/hashtags/<tag>',
+    methods=['GET', 'OPTIONS']
+)
+def community_hashtag_posts(tag):
+    """The posts that carry one tag, under the same rules as the feed."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    try:
+
+        if not actor_username():
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to see the tags.",
+                "code": "auth_required"
+            }), 401
+
+        clean = (tag or '').strip().lstrip('#').lower()
+
+        if not clean or len(clean) > MAX_HASHTAG_LENGTH or not re.match(
+            r'^\w+$', clean
+        ):
+
+            return jsonify({
+                "status": "error",
+                "message": "That is not a tag.",
+                "field": "tag"
+            }), 400
+
+        if clean in blocked_hashtags():
+
+            return jsonify({
+                "status": "error",
+                "message": "This tag is not available.",
+                "code": "hashtag_blocked"
+            }), 404
+
+        limit = normalize_limit(
+            request.args.get('limit', 20),
+            default=20,
+            maximum=50
+        )
+
+        query = visible_post_query()
+        query["hashtags"] = clean
+
+        rows = list(
+            mongo.db.community_posts.find(query).sort(
+                [("created_at", -1), ("_id", -1)]
+            ).limit(limit)
+        )
+
+        viewer = getattr(g, 'current_user', None)
+        viewer_name = viewer.get('username') if viewer else None
+
+        return jsonify({
+            "status": "success",
+            "tag": clean,
+            "count": len(rows),
+            "posts": [
+                build_post_response(row, viewer_name)
+                for row in rows
+            ]
         }), 200
 
     except Exception as e:
@@ -18376,6 +18596,174 @@ def admin_stories():
         "count": len(stories),
         "stories": stories
     }), 200
+
+
+@app.route(
+    '/api/admin/hashtags',
+    methods=['GET']
+)
+def admin_hashtags():
+    """Every tag in use, with the count and whether it is switched off."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    try:
+
+        counts = {}
+
+        for row in mongo.db.community_posts.find(
+            {}, {"hashtags": 1}
+        ).limit(20000):
+
+            for tag in (row.get('hashtags') or []):
+
+                counts[tag] = counts.get(tag, 0) + 1
+
+        switched_off = {
+            row.get('tag'): row
+            for row in mongo.db[HASHTAG_COLLECTION].find(
+                {"blocked": True}
+            )
+        }
+
+        rows = []
+
+        for tag in set(list(counts.keys()) + list(switched_off.keys())):
+
+            info = switched_off.get(tag) or {}
+
+            rows.append({
+                "tag": tag,
+                "posts": counts.get(tag, 0),
+                "blocked": bool(info),
+                "reason": info.get('reason') or '',
+                "blocked_by": info.get('blocked_by'),
+                "blocked_at": iso_utc(info.get('blocked_at'))
+                if info.get('blocked_at') else None
+            })
+
+        rows.sort(key=lambda item: (-item['posts'], item['tag']))
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "hashtags": rows[:200]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/admin/hashtags/<tag>/blocked',
+    methods=['POST', 'OPTIONS']
+)
+def admin_hashtag_blocked(tag):
+    """Switch a tag off, or back on."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    clean = (tag or '').strip().lstrip('#').lower()
+
+    if not clean or len(clean) > MAX_HASHTAG_LENGTH or not re.match(
+        r'^\w+$', clean
+    ):
+
+        return jsonify({
+            "status": "error",
+            "message": "That is not a tag.",
+            "field": "tag"
+        }), 400
+
+    data = request.get_json(silent=True) or {}
+    blocked = data.get('blocked')
+
+    if not isinstance(blocked, bool):
+
+        return jsonify({
+            "status": "error",
+            "message": "blocked is true or false.",
+            "field": "blocked"
+        }), 400
+
+    reason = (data.get('reason') or '').strip()[:200]
+
+    try:
+
+        if blocked:
+
+            mongo.db[HASHTAG_COLLECTION].update_one(
+                {"tag": clean},
+                {"$set": {
+                    "tag": clean,
+                    "blocked": True,
+                    "reason": reason,
+                    "blocked_by": admin.get('username'),
+                    "blocked_at": utc_now()
+                }},
+                upsert=True
+            )
+
+            # The tag leaves the index on every post that carried it, so it
+            # stops trending and its page stops listing. The words people
+            # wrote are never rewritten.
+            mongo.db.community_posts.update_many(
+                {"hashtags": clean},
+                {"$pull": {"hashtags": clean}}
+            )
+
+        else:
+
+            mongo.db[HASHTAG_COLLECTION].update_one(
+                {"tag": clean},
+                {"$set": {
+                    "blocked": False,
+                    "unblocked_by": admin.get('username'),
+                    "unblocked_at": utc_now()
+                }}
+            )
+
+            # Put it back on the posts that still say it.
+            for row in mongo.db.community_posts.find(
+                {"body": {"$regex": '#' + re.escape(clean)}},
+                {"body": 1}
+            ).limit(5000):
+
+                tags = extract_hashtags(row.get('body'))
+
+                if clean in tags:
+
+                    mongo.db.community_posts.update_one(
+                        {"_id": row['_id']},
+                        {"$set": {"hashtags": tags}}
+                    )
+
+        audit(admin, 'hashtags.blocked', None, {
+            "tag": clean,
+            "blocked": blocked,
+            "reason": reason
+        })
+
+        return jsonify({
+            "status": "success",
+            "tag": clean,
+            "blocked": blocked
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
 
 
 @app.route(
