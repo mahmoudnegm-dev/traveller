@@ -221,6 +221,21 @@ def test_the_chat_bubble_answers_a_spent_quota_with_429(client, keys, upstream):
     assert 'daily AI limit' in response.get_json()['message']
 
 
+def test_the_bubble_runs_on_the_smaller_model(client, keys, upstream):
+    client.post('/chat', json={"message": "hello"})
+
+    assert upstream.models == [FALLBACK]
+
+
+def test_a_spent_bubble_does_not_touch_the_planners_bucket(client, keys, upstream):
+    upstream.default = 429
+
+    response = client.post('/chat', json={"message": "hello"})
+
+    assert response.status_code == 429
+    assert PRIMARY not in upstream.models
+
+
 def test_extra_keys_join_the_chain_after_the_route_keys(monkeypatch):
     monkeypatch.setattr(main, 'GROQ_API_KEY_CHAT', 'gsk_chat_key')
     monkeypatch.setattr(main, 'GROQ_API_KEY_PLACES', 'gsk_places_key')

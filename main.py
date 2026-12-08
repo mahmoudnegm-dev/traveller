@@ -8678,7 +8678,7 @@ def chat():
         payload = {
 
             "model": (
-                "llama-3.3-70b-versatile"
+                AI_BUBBLE_MODEL
             ),
 
             "messages": [
@@ -9015,6 +9015,10 @@ AI_ALLOWED_MODELS = {
 # organisation and per model, so this is a second bucket on the same key, not
 # a second account. It is only asked when the first model is out of quota.
 AI_FALLBACK_MODEL = 'openai/gpt-oss-20b'
+
+# The bubble is short conversational turns, so it runs on the smaller model and
+# spends its own daily allowance, which leaves the planner's 120b bucket alone.
+AI_BUBBLE_MODEL = 'openai/gpt-oss-20b'
 
 AI_MAX_BODY_BYTES = 32 * 1024
 
