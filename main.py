@@ -2207,6 +2207,248 @@ def admin_verification_history(user_id):
 
 
 # ============================================================
+# 8e. VERIFICATION BY USERNAME
+# ============================================================
+#
+# Section 8d addresses an account by its database id, which a page never has:
+# a profile page or a forum post carries a username. These routes are the same
+# grant and the same append-only log, addressed the way the page can address
+# them, and they keep the locks that make the badge mean something:
+#
+#   1. The grant route refuses the admin's own account.
+#   2. The profile route does not accept the flag at all, so nobody can write
+#      it about themselves.
+#   3. set_verified is the only writer of the flag and of the log.
+#
+# Unlike 8d, a non-admin gets 403 here rather than a 404 mask, because the
+# admin page has to tell "you may not" apart from "no such member" to say
+# anything useful to the person looking at it.
+
+ADMIN_REQUIRED_BODY = {
+    "status": "error",
+    "message": "Admins only.",
+    "code": "admin_required"
+}
+
+
+def admin_or_forbidden():
+    """(user, None) for an admin, else (None, response)."""
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401)
+
+    if not is_admin(user):
+
+        return None, (jsonify(ADMIN_REQUIRED_BODY), 403)
+
+    return user, None
+
+
+def member_by_username_or_error(username):
+    """(user, None) or (None, response) for a username in the URL."""
+    name = (username or '').strip()
+
+    if not name:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That member does not exist."
+        }), 404)
+
+    # Usernames are unique regardless of case, and a page may have the name
+    # the person typed rather than the one they registered.
+    target = mongo.db.users.find_one({
+        "username": {
+            "$regex": "^%s$" % re.escape(name),
+            "$options": "i"
+        }
+    })
+
+    if not target:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That member does not exist."
+        }), 404)
+
+    return target, None
+
+
+def verification_log_entries(target, limit=50):
+    """The log for one account, newest first, read as written."""
+    rows = list(
+        mongo.db[VERIFICATION_COLLECTION]
+        .find({"target_id": str(target['_id'])})
+        .sort([("at", -1)])
+        .limit(limit)
+    )
+
+    return [
+        {
+            "log_id": str(row['_id']),
+            "action": row.get('action'),
+            "verified": bool(row.get('verified')),
+            "reason": row.get('reason'),
+            "actor": row.get('actor_username'),
+            "at": iso_utc(row.get('at')) if row.get('at') else None
+        }
+        for row in rows
+    ]
+
+
+def verification_state(target):
+    record = target.get('verification') or {}
+
+    return {
+        "status": "success",
+        "user_id": str(target['_id']),
+        "username": target.get('username'),
+        "verified": bool(target.get('verified')),
+        # The record is shown whenever there is one, revoked included: the
+        # admin page needs to say who took the badge and why, and the badge
+        # being off is exactly the moment that matters.
+        "verification": verification_out(record) if record else None,
+        "history": verification_log_entries(target)
+    }
+
+
+@app.route(
+    '/api/admin/verification/<username>/grant',
+    methods=['POST']
+)
+def admin_grant_by_username(username):
+    """Grant the badge to one account, with a reason on the record."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    target, error = member_by_username_or_error(username)
+
+    if error:
+        return error
+
+    # Lock 1: an admin cannot grant the badge to themselves. The flag is only
+    # worth something if another person vouches for it.
+    if str(target['_id']) == str(admin['_id']):
+
+        return jsonify({
+            "status": "error",
+            "message": "You cannot verify your own account."
+        }), 409
+
+    if target.get('verified'):
+
+        return jsonify({
+            "status": "error",
+            "message": "That account is already verified."
+        }), 409
+
+    reason, error = verification_reason_or_error(
+        request.get_json(silent=True)
+    )
+
+    if error:
+        return error
+
+    set_verified(admin, target, True, reason)
+
+    target = mongo.db.users.find_one({"_id": target['_id']})
+
+    return jsonify(verification_state(target)), 200
+
+
+@app.route(
+    '/api/admin/verification/<username>/revoke',
+    methods=['POST']
+)
+def admin_revoke_by_username(username):
+    """Take the badge back, with a reason, and keep both on the record."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    target, error = member_by_username_or_error(username)
+
+    if error:
+        return error
+
+    if not target.get('verified'):
+
+        return jsonify({
+            "status": "error",
+            "message": "That account is not verified."
+        }), 409
+
+    reason, error = verification_reason_or_error(
+        request.get_json(silent=True)
+    )
+
+    if error:
+        return error
+
+    set_verified(admin, target, False, reason)
+
+    target = mongo.db.users.find_one({"_id": target['_id']})
+
+    return jsonify(verification_state(target)), 200
+
+
+@app.route(
+    '/api/admin/verification/<username>',
+    methods=['GET']
+)
+def admin_verification_state(username):
+    """The badge as it stands now, with the whole log behind it."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    target, error = member_by_username_or_error(username)
+
+    if error:
+        return error
+
+    return jsonify(verification_state(target)), 200
+
+
+@app.route(
+    '/api/admin/verification/<username>/log',
+    methods=['GET']
+)
+def admin_verification_log(username):
+    """Every grant and revocation for one account, newest first."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    target, error = member_by_username_or_error(username)
+
+    if error:
+        return error
+
+    entries = verification_log_entries(target)
+
+    return jsonify({
+        "status": "success",
+        "user_id": str(target['_id']),
+        "username": target.get('username'),
+        "verified": bool(target.get('verified')),
+        "count": len(entries),
+        "entries": entries
+    }), 200
+
+
+# ============================================================
 # 9. UPDATE PROFILE
 # ============================================================
 
