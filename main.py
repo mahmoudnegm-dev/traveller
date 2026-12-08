@@ -1673,6 +1673,26 @@ def login():
                 }
             )
 
+            # A name on ADMIN_USERNAMES is a promotion the deployment asked
+            # for, so it is written onto the account as a role: the permission
+            # then survives a rename and every later request reads it from the
+            # account instead of the environment.
+            listed = [
+                name.strip().lower()
+                for name in os.environ.get('ADMIN_USERNAMES', '').split(',')
+                if name.strip()
+            ]
+
+            if (
+                str(user.get('username', '')).lower() in listed
+                and user.get('role') not in STAFF_ROLES
+            ):
+                mongo.db.users.update_one(
+                    {'_id': user['_id']},
+                    {'$set': {'role': 'admin'}}
+                )
+                user['role'] = 'admin'
+
             token = issue_auth_token(user)
 
             response = jsonify({
@@ -1797,7 +1817,13 @@ def who_am_i():
             ),
             "banned": bool(user.get('banned')),
             "name": (
-                user.get('name')
+                user.get('display_name')
+                or user.get('name')
+                or user.get('username')
+            ),
+            "display_name": (
+                user.get('display_name')
+                or user.get('name')
                 or user.get('username')
             ),
             "email": user.get('email'),
@@ -1862,10 +1888,48 @@ def brevo_api_key():
     return os.environ.get('BREVO_API_KEY', '')
 
 
+def emailjs_settings():
+    """
+    EmailJS sends through the account the site already uses for its welcome
+    mail, so a reset works without an SMTP host or a Brevo key. The public key
+    is the one the browser ships with; it is not a secret.
+    """
+    return {
+        "service": (
+            os.environ.get('EMAILJS_SERVICE_ID', '')
+            or 'service_2iqruip'
+        ),
+        "template": (
+            os.environ.get('EMAILJS_RESET_TEMPLATE_ID', '')
+            or os.environ.get('EMAILJS_TEMPLATE_ID', '')
+            or 'template_2d6taeq'
+        ),
+        "public_key": (
+            os.environ.get('EMAILJS_PUBLIC_KEY', '')
+            or 'QDJfboXBljO5dFA7P'
+        ),
+        "private_key": os.environ.get('EMAILJS_PRIVATE_KEY', '')
+    }
+
+
+def emailjs_ready():
+    """True when a reset can be handed to EmailJS."""
+    settings = emailjs_settings()
+
+    return bool(
+        settings['service']
+        and settings['template']
+        and settings['public_key']
+    )
+
+
 def mail_configured():
     """
     Whether this deployment can send anything at all.
     """
+    if emailjs_ready():
+        return True
+
     settings = mail_settings()
 
     if brevo_api_key():
@@ -1926,6 +1990,46 @@ def send_reset_mail(to_address, username, token):
         "\r\n"
         + body
     )
+
+    if emailjs_ready():
+
+        emailjs = emailjs_settings()
+
+        payload = {
+            "service_id": emailjs['service'],
+            "template_id": emailjs['template'],
+            "user_id": emailjs['public_key'],
+            "template_params": {
+                "to_email": to_address,
+                "to_name": str(username or ''),
+                "username": str(username or ''),
+                "reset_link": reset_link(token),
+                "message": body,
+                "subject": "Reset your Smart Traveller password"
+            }
+        }
+
+        if emailjs['private_key']:
+            payload['accessToken'] = emailjs['private_key']
+
+        try:
+            answer = requests.post(
+                'https://api.emailjs.com/api/v1.0/email/send',
+                json=payload,
+                timeout=20
+            )
+
+            if answer.status_code in (200, 201, 202):
+                return True
+
+            app.logger.warning(
+                'emailjs reset mail refused: %s %s',
+                answer.status_code,
+                (answer.text or '')[:200]
+            )
+
+        except Exception:
+            app.logger.exception('emailjs reset mail failed')
 
     if brevo_api_key():
 
@@ -2914,6 +3018,7 @@ def admin_verification_log(username):
 # The owner's own words on their profile. Short on purpose: a profile is a
 # card, not an essay, and every one of these is rendered next to a name.
 MAX_BIO = 400
+MAX_DISPLAY_NAME = 40
 
 # The page puts this straight into an <img src>.
 MAX_PROFILE_PIC_URL = 500
@@ -2990,6 +3095,7 @@ def profile_payload(user):
     return {
         "user_id": str(user['_id']),
         "username": user.get('username'),
+        "display_name": user.get('display_name') or user.get('username'),
         "profile_pic": user.get('profile_pic'),
         "bio": user.get('bio') or '',
         "country": user.get('country') or '',
@@ -3117,6 +3223,30 @@ def update_profile():
             update_fields['username'] = (
                 new_username
             )
+
+        if 'display_name' in data:
+
+            shown = data.get('display_name')
+
+            if shown is not None and not isinstance(shown, str):
+                return jsonify({
+                    "status": "error",
+                    "message": "The display name must be text.",
+                    "field": "display_name"
+                }), 400
+
+            shown = (shown or '').strip()
+
+            if len(shown) > MAX_DISPLAY_NAME:
+                return jsonify({
+                    "status": "error",
+                    "message": "The display name must be %d characters or fewer."
+                               % MAX_DISPLAY_NAME,
+                    "field": "display_name"
+                }), 400
+
+            # An empty name falls back to the username everywhere it is read.
+            update_fields['display_name'] = shown or None
 
         if data.get('email'):
 
@@ -6051,9 +6181,40 @@ def build_notification_response(row):
         "post_id": row.get('post_id'),
         "comment_id": row.get('comment_id'),
         "preview": row.get('preview') or '',
+        "text": row.get('text') or '',
+        "target": row.get('target') or '',
         "created_at": forum_time(row.get('created_at')),
         "read": bool(row.get('read_at'))
     }
+
+
+def staff_usernames():
+    """Every account a staff notification belongs to.
+
+    The role on the account and the ADMIN_USERNAMES list are both read, so a
+    promotion by either route receives the same notices.
+    """
+    names = {}
+
+    for name in os.environ.get('ADMIN_USERNAMES', '').split(','):
+        if name.strip():
+            names[name.strip().lower()] = name.strip()
+
+    for row in mongo.db.users.find(
+        {"role": {"$in": list(STAFF_ROLES)}},
+        {"username": 1}
+    ):
+        handle = row.get('username')
+        if handle:
+            names[str(handle).lower()] = handle
+
+    return list(names.values())
+
+
+def notify_staff(kind, actor, **extra):
+    """One notification per staff account about something that needs them."""
+    for name in staff_usernames():
+        notify(name, kind, actor or 'guest', **extra)
 
 
 def member_or_error(username):
@@ -9262,6 +9423,13 @@ def save_feedback():
                 "message": "Feedback must be text."
             }), 400
 
+        if not message.strip():
+
+            return jsonify({
+                "status": "error",
+                "message": "Write your opinion first."
+            }), 400
+
         try:
 
             rating = int(rating)
@@ -9288,6 +9456,15 @@ def save_feedback():
             )
 
         })
+
+        notify_staff(
+            'feedback',
+            (getattr(g, 'current_user', None) or {}).get('username')
+            or name.strip()[:MAX_DISPLAY_NAME]
+            or 'guest',
+            text=(name.strip()[:60] + ': ' + message.strip()[:120]),
+            target='feedback'
+        )
 
         return jsonify({
             "status": "success",
@@ -10088,6 +10265,13 @@ def community_report():
             target_id,
             note=reason,
             extra={"report_id": str(row['_id'])}
+        )
+
+        notify_staff(
+            'report',
+            user.get('username'),
+            text=(str(reason or '')[:120] or 'Reported ' + str(target_type)),
+            target='report'
         )
 
         return jsonify({
@@ -11488,6 +11672,8 @@ def admin_support_reply():
     result = mongo.db.community_messages.insert_one(doc)
     doc['_id'] = result.inserted_id
 
+    audit(staff, "support.reply", None, {"room": room})
+
     return jsonify({
         "status": "success",
         "message_row": build_message_response(doc)
@@ -11790,6 +11976,13 @@ def request_verification():
         "status": "open",
         "created_at": utc_now()
     })
+
+    notify_staff(
+        'verification',
+        username,
+        text=(reason or '').strip()[:120],
+        target='verification'
+    )
 
     return jsonify({
         "status": "success",
@@ -12307,6 +12500,13 @@ def community_enter_contest(contest_id):
             "code": "already_entered"
         }), 409
 
+    notify_staff(
+        'contest_entry',
+        user.get('username'),
+        text=str(doc.get('title') or 'Contest')[:120],
+        target='contest'
+    )
+
     return jsonify({
         "status": "success",
         "contest": contest_state(doc, user.get('username'))
@@ -12460,6 +12660,55 @@ def admin_close_contest(contest_id):
     return jsonify({
         "status": "success",
         "contest": contest_state(doc)
+    }), 200
+
+
+@app.route('/api/admin/posts', methods=['GET'])
+def admin_posts():
+    """
+    The newest posts, with what a moderator needs to decide on one.
+
+    Hidden posts stay in the list, marked, so a takedown can be reviewed
+    instead of disappearing from view.
+    """
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    try:
+        limit = int(request.args.get('limit', 50))
+    except (TypeError, ValueError):
+        limit = 50
+
+    limit = max(1, min(limit, 200))
+
+    rows = []
+
+    for doc in mongo.db.community_posts.find().sort('created_at', -1).limit(limit):
+        author = doc.get('author') or {}
+        username = author.get('username') if isinstance(author, dict) else author
+
+        rows.append({
+            "post_id": str(doc['_id']),
+            "author": username or doc.get('username'),
+            "title": doc.get('title') or '',
+            "excerpt": (doc.get('body') or '')[:220],
+            "kind": doc.get('kind') or 'post',
+            "hidden": bool(doc.get('hidden')),
+            "created_at": iso_utc(doc['created_at'])
+            if doc.get('created_at') else None,
+            "reports": mongo.db[REPORTS_COLLECTION].count_documents(
+                {"target_id": str(doc['_id'])}
+            ),
+            "comments": mongo.db.community_post_comments.count_documents(
+                {"post_id": str(doc['_id'])}
+            )
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "posts": rows
     }), 200
 
 
