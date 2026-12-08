@@ -575,3 +575,65 @@ def test_only_whoever_runs_the_group_sets_disappearing(client):
     send(client, creator, room=room, text='this one stays')
     row = main.mongo.db.community_messages.find_one({'room': room})
     assert row.get('expires_at') is None
+
+
+def test_a_public_group_shows_up_and_opens_its_door(client):
+    creator = make_user('creator')
+    maya = make_user('maya')
+
+    room = group(client, creator, ['creator'])
+
+    opened = client.post('/api/community/room/%s/public' % room,
+                         json={'public': True},
+                         headers=auth(creator))
+    assert opened.status_code == 200
+    assert opened.get_json()['public'] is True
+
+    listed = client.get('/api/community/public-groups', headers=auth(maya))
+    assert listed.status_code == 200
+    ids = [row['room_id'] for row in listed.get_json()]
+    assert room in ids
+    row = [r for r in listed.get_json() if r['room_id'] == room][0]
+    assert row['joined'] is False
+    assert row['member_count'] == 1
+
+    joined = client.post('/api/community/room/%s/join' % room, json={}, headers=auth(maya))
+    assert joined.status_code == 200
+    assert joined.get_json()['joined'] is True
+    assert joined.get_json()['already'] is False
+    assert 'maya' in main.mongo.db.custom_rooms.find_one({'room_id': room})['members']
+
+    again = client.post('/api/community/room/%s/join' % room, json={}, headers=auth(maya))
+    assert again.get_json()['already'] is True
+
+    after = [r for r in client.get('/api/community/public-groups',
+                                   headers=auth(maya)).get_json()
+             if r['room_id'] == room][0]
+    assert after['joined'] is True
+    assert after['member_count'] == 2
+
+    note = main.mongo.db.community_notifications.find_one({'user': 'creator'})
+    assert note is not None
+    assert note['kind'] == 'group_joined'
+
+
+def test_a_private_group_cannot_be_joined_and_only_its_owner_opens_it(client):
+    creator = make_user('creator')
+    maya = make_user('maya')
+
+    room = group(client, creator, ['creator', 'maya'])
+
+    shut = client.post('/api/community/room/%s/join' % room, json={}, headers=auth(maya))
+    assert shut.status_code == 403
+    assert shut.get_json()['code'] == 'not_public'
+
+    refused = client.post('/api/community/room/%s/public' % room,
+                          json={'public': True},
+                          headers=auth(maya))
+    assert refused.status_code == 403
+    assert refused.get_json()['code'] == 'not_allowed'
+
+    closed = client.post('/api/community/room/%s/public' % room,
+                         json={'public': False},
+                         headers=auth(creator))
+    assert closed.get_json()['public'] is False

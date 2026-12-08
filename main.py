@@ -14166,6 +14166,7 @@ def room_info(room_id):
             "is_group": bool(row.get('is_group')),
             "you_run_it": room_runs(username, row),
             "disappear_seconds": int(row.get('disappear_seconds') or 0),
+            "public": bool(row.get('is_public')),
             "members": [
                 {
                     "username": name,
@@ -14640,6 +14641,199 @@ def set_disappearing(room_id):
             "status": "success",
             "room_id": room_id,
             "disappear_seconds": seconds
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# PUBLIC GROUPS: the ones anybody may walk into
+# ============================================================
+
+
+@app.route(
+    '/api/community/public-groups',
+    methods=['GET']
+)
+def public_groups():
+    """Every group that opens its door, with the count inside."""
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to see the groups.",
+                "code": "auth_required"
+            }), 401
+
+        rows = list(
+            mongo.db.custom_rooms.find({"is_public": True}).limit(100)
+        )
+
+        out = []
+
+        for row in rows:
+
+            members = row.get('members') or []
+
+            out.append({
+                "room_id": row.get('room_id'),
+                "room_name": row.get('room_name'),
+                "description": row.get('description') or '',
+                "creator": row.get('creator'),
+                "member_count": len(members),
+                "joined": username in members,
+                "disappear_seconds": int(row.get('disappear_seconds') or 0)
+            })
+
+        out.sort(key=lambda item: (-item['member_count'], item['room_name'] or ''))
+
+        return jsonify(out), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/room/<room_id>/public',
+    methods=['POST', 'OPTIONS']
+)
+def set_room_public(room_id):
+    """Open a group to the list, or close it again."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not room_runs(username, row):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the admin or the group's creator can open it.",
+                "code": "not_allowed"
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        is_public = bool(data.get('public'))
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": {"is_public": is_public}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "room_id": room_id,
+            "public": is_public
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/room/<room_id>/join',
+    methods=['POST', 'OPTIONS']
+)
+def join_public_group(room_id):
+    """Walk into a public group. A private one stays shut."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not row.get('is_public'):
+
+            return jsonify({
+                "status": "error",
+                "message": "This group is by invitation.",
+                "code": "not_public"
+            }), 403
+
+        members = list(row.get('members') or [])
+
+        if username in members:
+
+            return jsonify({
+                "status": "success",
+                "joined": True,
+                "already": True,
+                "room_name": row.get('room_name'),
+                "member_count": len(members)
+            }), 200
+
+        members.append(username)
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": {"members": members, "is_group": True}}
+        )
+
+        notify(
+            row.get('creator'),
+            'group_joined',
+            username,
+            room=room_id,
+            room_name=row.get('room_name')
+        )
+
+        return jsonify({
+            "status": "success",
+            "joined": True,
+            "already": False,
+            "room_name": row.get('room_name'),
+            "member_count": len(members)
         }), 200
 
     except Exception as e:
