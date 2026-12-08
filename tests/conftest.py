@@ -78,7 +78,8 @@ def fresh_state():
     yield
 
 
-def make_user(username, email=None, password='secret123', role=None):
+def make_user(username, email=None, password='secret123', role=None,
+              accepted=True):
     user = {
         "username": username,
         "email": email or (username + '@example.com'),
@@ -87,6 +88,12 @@ def make_user(username, email=None, password='secret123', role=None):
         "community_joined_at": main.utc_now(),
         "created_at": main.utc_now()
     }
+
+    # Signing up walks a person through the rules, so a test account has
+    # agreed to them unless the test says otherwise.
+    if accepted:
+        user['rules_version'] = main.RULES_VERSION
+        user['rules_accepted_at'] = main.utc_now()
 
     if role:
         user['role'] = role

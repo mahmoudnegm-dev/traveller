@@ -642,6 +642,13 @@ def build_message_response(msg):
             ''
         ),
 
+        # The badge belongs to the account, not to the message: it is read
+        # here, every time a row is built, so a revoked badge goes away
+        # without touching a single message.
+        "verified": author_verified(
+            msg.get('username')
+        ),
+
         "created_at": created_at_value
     }
 
@@ -1295,7 +1302,11 @@ def room_access_error(room):
     403 with code "not_a_member" means join the room first, and 404 with
     "no_such_room" means there is nothing to join.
     """
-    if room == GLOBAL_ROOM or not ROOMS_REQUIRE_MEMBERSHIP:
+    if room == GLOBAL_ROOM:
+        return None
+
+    # A group is by invitation whatever the global switch says.
+    if not room_is_closed(room) and not ROOMS_REQUIRE_MEMBERSHIP:
         return None
 
     username = actor_username()
@@ -1307,6 +1318,10 @@ def room_access_error(room):
             "message": "Sign in to use the community.",
             "code": "auth_required"
         }), 401
+
+    if is_admin():
+        # An admin answers people wherever they are, so the inbox works.
+        return None
 
     row = mongo.db.custom_rooms.find_one({"room_id": room})
 
@@ -1337,9 +1352,6 @@ def enforce_room_membership():
     Runs after the sign-in guard, so the caller is already resolved. Off by
     default while every room is public.
     """
-    if not ROOMS_REQUIRE_MEMBERSHIP:
-        return None
-
     if request.method == 'OPTIONS':
         return None
 
@@ -1350,6 +1362,10 @@ def enforce_room_membership():
         request.args.get('room')
         or (request.get_json(silent=True) or {}).get('room')
     )
+
+    # A group is closed whatever the global switch says.
+    if not room_is_closed(room) and not ROOMS_REQUIRE_MEMBERSHIP:
+        return None
 
     return room_access_error(room)
 
@@ -1768,6 +1784,11 @@ def who_am_i():
         "user": {
             "id": str(user['_id']),
             "username": user.get('username'),
+            "verified": bool(user.get('verified')),
+            "rules_accepted": bool(
+                (user.get('rules_version') or '') == RULES_VERSION
+            ),
+            "banned": bool(user.get('banned')),
             "name": (
                 user.get('name')
                 or user.get('username')
@@ -3241,6 +3262,20 @@ def get_room_history():
                         }
                     }
                 ]
+
+        # Nobody you blocked, and nobody who blocked you, is in your view of
+        # the room. One rule for the whole page: the block row decides.
+        hidden = blocked_usernames(
+            getattr(
+                g,
+                'current_user',
+                None
+            )
+        )
+        if hidden:
+            query["username"] = {
+                "$nin": hidden
+            }
 
         # ----------------------------------------------------
         # INCREMENTAL MESSAGES
@@ -8039,11 +8074,17 @@ def get_community_users():
     try:
 
         users = mongo.db.users.find(
-            {},
+            {
+                # An account that was removed from the community, or banned
+                # from it, is not somebody you can start a chat with.
+                "community_left": {"$ne": True},
+                "banned": {"$ne": True}
+            },
             {
                 "username": 1,
                 "profile_pic": 1,
                 "online": 1,
+                "verified": 1,
                 "last_seen": 1,
                 "_id": 0
             }
@@ -8084,6 +8125,10 @@ def get_community_users():
                 ),
 
                 "online": is_online,
+
+                "verified": bool(
+                    user.get('verified')
+                ),
 
                 "last_seen": serialize_datetime(
                     last_seen
@@ -8140,6 +8185,14 @@ def create_custom_room():
 
         now = utc_now()
 
+        members, member_error = group_member_list(
+            data.get('members'),
+            creator
+        )
+
+        if member_error:
+            return member_error
+
         mongo.db.custom_rooms.insert_one({
 
             "room_id": room_id,
@@ -8148,9 +8201,9 @@ def create_custom_room():
 
             "creator": creator,
 
-            "members": [
-                creator
-            ],
+            "members": members,
+
+            "is_group": len(members) > 1,
 
             "created_at": now,
 
@@ -8163,7 +8216,9 @@ def create_custom_room():
         return jsonify({
             "status": "success",
             "room_id": room_id,
-            "room_name": room_name
+            "room_name": room_name,
+            "members": members,
+            "is_group": len(members) > 1
         }), 201
 
     except Exception as e:
@@ -8202,6 +8257,16 @@ def join_custom_room():
                 "status": "error",
                 "message": "Room is required"
             }), 400
+
+        # A group is by invitation: picking the members is the point, so a
+        # room id is not a key to it.
+        if room_is_closed(room_id) and username not in room_member_names(room_id):
+            return jsonify({
+                "status": "error",
+                "message": "This group is by invitation. Ask whoever made it to add you.",
+                "code": "not_a_member",
+                "room": room_id
+            }), 403
 
         result = mongo.db.custom_rooms.update_one(
             {
@@ -10560,6 +10625,1041 @@ def community_delete_highlight(highlight_id):
 # ============================================================
 # 35. START APP
 # ============================================================
+
+
+# ---------------------------------------------------------------------------
+# The chat's own rules: what an account agreed to, who blocked whom, and the
+# two things an admin can do about an account. Everything here reads the
+# account, never the browser.
+# ---------------------------------------------------------------------------
+
+# Bump this when the rules page changes: everyone is asked again, once.
+RULES_VERSION = '2026-12-08'
+
+BLOCKS_COLLECTION = 'community_blocks'
+
+# Writing needs an account that agreed to the rules it was shown. Reading is
+# left open, so somebody can look around before agreeing to anything.
+RULES_REQUIRED_PATHS = {
+    '/api/community/send',
+    '/api/community/reply',
+    '/api/community/create-room',
+    '/api/community/join-room',
+    '/api/community/upload',
+    '/api/community/posts',
+}
+
+
+def author_verified(username):
+    """Whether the account carries the badge right now.
+
+    Cached for the length of one request, so a page of messages costs one
+    query per author, and never answered from a stale copy across requests.
+    """
+    if not username:
+        return False
+    cache = getattr(g, '_verified_cache', None)
+    if cache is None:
+        cache = {}
+        g._verified_cache = cache
+    key = str(username)
+    if key in cache:
+        return cache[key]
+    row = mongo.db.users.find_one({"username": key}, {"verified": 1})
+    value = bool((row or {}).get('verified'))
+    cache[key] = value
+    return value
+
+
+def rules_accepted(user):
+    """The account agreed to the rules that are showing today."""
+    return bool(user) and (user.get('rules_version') or '') == RULES_VERSION
+
+
+def blocked_usernames(user):
+    """Everyone this account blocked, and everyone who blocked it."""
+    name = (user or {}).get('username')
+    if not name:
+        return []
+    names = set()
+    for row in mongo.db[BLOCKS_COLLECTION].find(
+        {"$or": [{"blocker": name}, {"blocked": name}]},
+        {"blocker": 1, "blocked": 1, "_id": 0},
+    ):
+        other = (
+            row.get('blocked')
+            if row.get('blocker') == name
+            else row.get('blocker')
+        )
+        if other and other != name:
+            names.add(other)
+    return sorted(names)
+
+
+def blocks_between(one, other):
+    """True when either of the two blocked the other."""
+    if not one or not other or one == other:
+        return False
+    row = mongo.db[BLOCKS_COLLECTION].find_one({
+        "$or": [
+            {"blocker": one, "blocked": other},
+            {"blocker": other, "blocked": one},
+        ]
+    })
+    return row is not None
+
+
+def private_room_partner(room, me):
+    """The other person in a two-person room, or None for any other room."""
+    if not room or room == GLOBAL_ROOM:
+        return None
+    row = mongo.db.custom_rooms.find_one({"room_id": room})
+    if not row:
+        return None
+    members = [m for m in (row.get('members') or []) if m]
+    others = [m for m in members if m != me]
+    if len(members) == 2 and len(others) == 1:
+        return others[0]
+    return None
+
+
+@app.route(
+    '/api/community/rules-state',
+    methods=['GET']
+)
+def community_rules_state():
+    """What this account agreed to, and what it is being asked to agree to."""
+    user = getattr(g, 'current_user', None)
+    accepted_at = user.get('rules_accepted_at') if user else None
+    return jsonify({
+        "status": "success",
+        "version": RULES_VERSION,
+        "accepted": rules_accepted(user),
+        "accepted_at": (
+            iso_utc(accepted_at) if accepted_at else None
+        )
+    }), 200
+
+
+@app.route(
+    '/api/community/accept-rules',
+    methods=['POST']
+)
+def community_accept_rules():
+    """Record the agreement on the account, once per version of the rules."""
+    user = getattr(g, 'current_user', None)
+    if not user:
+        return jsonify({
+            "status": "error",
+            "message": "Not signed in.",
+            "code": "auth_required"
+        }), 401
+    if user.get('banned'):
+        return jsonify({
+            "status": "error",
+            "message": "This account is banned from the community.",
+            "code": "banned"
+        }), 403
+    now = utc_now()
+    mongo.db.users.update_one(
+        {"_id": user['_id']},
+        {"$set": {
+            "rules_accepted_at": now,
+            "rules_version": RULES_VERSION
+        }}
+    )
+    return jsonify({
+        "status": "success",
+        "accepted": True,
+        "version": RULES_VERSION,
+        "accepted_at": iso_utc(now)
+    }), 200
+
+
+@app.route(
+    '/api/community/blocks',
+    methods=['GET']
+)
+def community_blocks():
+    """The people this account blocked."""
+    user = getattr(g, 'current_user', None)
+    name = (user or {}).get('username')
+    rows = mongo.db[BLOCKS_COLLECTION].find(
+        {"blocker": name}
+    ).sort([("created_at", -1), ("_id", -1)]).limit(200)
+    blocked = []
+    for row in rows:
+        created = row.get('created_at')
+        blocked.append({
+            "username": row.get('blocked'),
+            "reason": row.get('reason') or '',
+            "created_at": iso_utc(created) if created else None
+        })
+    return jsonify({
+        "status": "success",
+        "count": len(blocked),
+        "blocked": blocked
+    }), 200
+
+
+@app.route(
+    '/api/community/block/<username>',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
+def community_block(username):
+    """Block or unblock one account. One row per pair, so it is idempotent."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+    try:
+        user = getattr(g, 'current_user', None)
+        me = (user or {}).get('username')
+        if not me:
+            return jsonify({
+                "status": "error",
+                "message": "Not signed in.",
+                "code": "auth_required"
+            }), 401
+        target, error = member_or_error(username)
+        if error:
+            return error
+        other = target.get('username')
+        if other == me:
+            return jsonify({
+                "status": "error",
+                "message": "You cannot block yourself.",
+                "field": "username"
+            }), 400
+        if request.method == 'DELETE':
+            mongo.db[BLOCKS_COLLECTION].delete_many({
+                "blocker": me,
+                "blocked": other
+            })
+            return jsonify({
+                "status": "success",
+                "blocked": False,
+                "username": other
+            }), 200
+        data = request.get_json(silent=True) or {}
+        reason = (data.get('reason') or '').strip()[:300]
+        now = utc_now()
+        change = {"$set": {"updated_at": now},
+                  "$setOnInsert": {"blocker": me, "blocked": other,
+                                   "created_at": now}}
+        # The first reason a person gave stays; a later block only refreshes
+        # the row, and a reason typed this time replaces it.
+        if reason:
+            change["$set"]["reason"] = reason
+        else:
+            change["$setOnInsert"]["reason"] = ''
+        mongo.db[BLOCKS_COLLECTION].update_one(
+            {"blocker": me, "blocked": other},
+            change,
+            upsert=True
+        )
+        return jsonify({
+            "status": "success",
+            "blocked": True,
+            "username": other
+        }), 201
+    except Exception as e:
+        return server_error(e)
+
+
+@app.route(
+    '/api/admin/users/<username>/ban',
+    methods=['POST']
+)
+def admin_ban_user(username):
+    """Stop an account using the community, with a reason on the record."""
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    reason = (data.get('reason') or '').strip()
+    if not reason:
+        return jsonify({
+            "status": "error",
+            "message": "Say why this account is being banned.",
+            "field": "reason"
+        }), 400
+    target, error = member_or_error(username)
+    if error:
+        return error
+    now = utc_now()
+    # token_version moves, so a session that is already open stops working.
+    mongo.db.users.update_one(
+        {"_id": target['_id']},
+        {
+            "$set": {
+                "banned": True,
+                "banned_at": now,
+                "banned_reason": reason,
+                "banned_by": (admin or {}).get('username')
+            },
+            "$inc": {"token_version": 1}
+        }
+    )
+    return jsonify({
+        "status": "success",
+        "username": target.get('username'),
+        "banned": True,
+        "reason": reason
+    }), 200
+
+
+@app.route(
+    '/api/admin/users/<username>/unban',
+    methods=['POST']
+)
+def admin_unban_user(username):
+    """Let a banned account back in."""
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+    target, error = member_or_error(username)
+    if error:
+        return error
+    mongo.db.users.update_one(
+        {"_id": target['_id']},
+        {
+            "$set": {"banned": False},
+            "$unset": {"banned_reason": "", "banned_at": ""}
+        }
+    )
+    return jsonify({
+        "status": "success",
+        "username": target.get('username'),
+        "banned": False
+    }), 200
+
+
+@app.route(
+    '/api/admin/users/<username>/remove-from-community',
+    methods=['POST']
+)
+def admin_remove_from_community(username):
+    """Take an account out of the community and leave the account itself.
+
+    Everything it wrote goes, the same way a closed account's content goes,
+    and the account row is put back with the same id so a sign-in still
+    finds it. Coming back means accepting the rules again.
+    """
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+    target, error = member_or_error(username)
+    if error:
+        return error
+    doc = mongo.db.users.find_one({"_id": target['_id']})
+    if not doc:
+        return jsonify({
+            "status": "error",
+            "message": "That account was not found."
+        }), 404
+    keep_id = doc.get('_id')
+    removed = purge_account(doc)
+    survivor = {k: v for k, v in doc.items() if k != '_id'}
+    survivor['community_left'] = True
+    survivor['community_left_at'] = utc_now()
+    survivor['community_left_by'] = (admin or {}).get('username')
+    survivor['online'] = False
+    survivor.pop('community_joined_at', None)
+    survivor.pop('rules_version', None)
+    survivor.pop('rules_accepted_at', None)
+    survivor['_id'] = keep_id
+    mongo.db.users.insert_one(survivor)
+    return jsonify({
+        "status": "success",
+        "username": target.get('username'),
+        "removed": removed
+    }), 200
+
+
+@app.before_request
+def enforce_bans_and_rules():
+    """One place that decides whether this account may write at all.
+
+    Runs after the sign-in guard, so the caller is already resolved. Reading
+    stays open; writing in the community needs an account in good standing
+    that agreed to the rules on show.
+    """
+    if request.method == 'OPTIONS':
+        return None
+    path = request.path
+    if path == '/login' and request.method == 'POST':
+        data = request.get_json(silent=True) or {}
+        email = (data.get('email') or '').strip().lower()
+        if email:
+            row = mongo.db.users.find_one(
+                {"email": email},
+                {"banned": 1, "banned_reason": 1}
+            )
+            if row and row.get('banned'):
+                return jsonify({
+                    "status": "error",
+                    "message": "This account is banned from the community.",
+                    "code": "banned",
+                    "reason": row.get('banned_reason') or ''
+                }), 403
+        return None
+    if not (path.startswith('/api/community/') or path.startswith('/api/admin/')):
+        return None
+    user = getattr(g, 'current_user', None)
+    if not user:
+        return None
+    if user.get('banned'):
+        return jsonify({
+            "status": "error",
+            "message": "This account is banned from the community.",
+            "code": "banned",
+            "reason": user.get('banned_reason') or ''
+        }), 403
+    me = user.get('username')
+    room = clean_optional_room(
+        request.args.get('room')
+        or (request.get_json(silent=True) or {}).get('room')
+    )
+    partner = private_room_partner(room, me)
+    if partner and blocks_between(me, partner):
+        return jsonify({
+            "status": "error",
+            "message": "This conversation is closed because one of you blocked the other.",
+            "code": "blocked"
+        }), 403
+    if path in RULES_REQUIRED_PATHS and not rules_accepted(user):
+        return jsonify({
+            "status": "error",
+            "message": "Accept the community rules to take part.",
+            "code": "rules_required"
+        }), 403
+    return None
+
+
+# ============================================================
+# 41. GROUPS, SUPPORT AND REPORTS FROM THE CHAT
+#
+# A group is a room the person who made it fills with people they chose, so
+# the room id is not a key: membership is. Support is one account people can
+# always write to, answered from the admin side. A report made inside the chat
+# is its own queue, because a chat message is not a post and an admin reading
+# it needs the room it came from.
+# ============================================================
+
+GROUP_MAX_MEMBERS = 50
+
+# The name of the support account lives here and nowhere else.
+SUPPORT_USERNAME = os.environ.get('SUPPORT_USERNAME', 'support')
+SUPPORT_NAME = os.environ.get('SUPPORT_NAME', 'Smart Traveller Support')
+
+CHAT_REPORTS_COLLECTION = 'community_chat_reports'
+CHAT_REPORT_TYPES = ('message', 'user')
+CHAT_REPORT_KINDS = ('problem', 'security')
+CHAT_REPORT_REASON_MAX = 300
+CHAT_REPORT_EXCERPT = 280
+
+VERIFICATION_REQUESTS_COLLECTION = 'verification_requests'
+
+
+def room_is_closed(room):
+    """A room only its members may use: a group, or a private support thread."""
+    if not room:
+        return False
+
+    row = mongo.db.custom_rooms.find_one(
+        {"room_id": room},
+        {"is_group": 1, "is_private": 1}
+    )
+
+    if not row:
+        return False
+
+    return bool(row.get('is_group') or row.get('is_private'))
+
+
+def group_member_list(raw, creator):
+    """(members, None) or (None, response) for the people a group was given.
+
+    Nobody can be added twice, the maker is always in it, and every name has
+    to be an account that can still use the community.
+    """
+    if raw is None:
+        return [creator], None
+
+    if not isinstance(raw, list):
+        return None, (jsonify({
+            "status": "error",
+            "message": "members must be a list of usernames.",
+            "field": "members"
+        }), 400)
+
+    names = []
+
+    for value in raw:
+        if not isinstance(value, str):
+            continue
+
+        name = value.strip()[:64]
+
+        if not name or name == creator or name in names:
+            continue
+
+        names.append(name)
+
+    if len(names) > GROUP_MAX_MEMBERS:
+        return None, (jsonify({
+            "status": "error",
+            "message": "A group holds at most %d people." % GROUP_MAX_MEMBERS,
+            "field": "members"
+        }), 400)
+
+    for name in names:
+        row = mongo.db.users.find_one({
+            "username": name,
+            "community_left": {"$ne": True},
+            "banned": {"$ne": True}
+        }, {"username": 1})
+
+        if not row:
+            return None, (jsonify({
+                "status": "error",
+                "message": "%s is not in the community." % name,
+                "field": "members"
+            }), 400)
+
+    return [creator] + names, None
+
+
+def ensure_support_account():
+    """The one account people write to when something is wrong.
+
+    Made on first use so a fresh database has it too. It has no password on
+    purpose: replies are written from the admin side, never by signing in.
+    """
+    now = utc_now()
+
+    mongo.db.users.update_one(
+        {"username": SUPPORT_USERNAME},
+        {
+            "$set": {"display_name": SUPPORT_NAME, "role": "service"},
+            "$setOnInsert": {
+                "username": SUPPORT_USERNAME,
+                "email": "support@smart-traveller.invalid",
+                "profile_pic": DEFAULT_PROFILE_PIC,
+                "community_joined_at": now,
+                "created_at": now,
+                "verified": False,
+                "password": ""
+            }
+        },
+        upsert=True
+    )
+
+    return mongo.db.users.find_one({"username": SUPPORT_USERNAME})
+
+
+def support_room_id(username):
+    """One thread per person, and the same one every time."""
+    digest = hashlib.sha256(
+        ("support:" + username).encode('utf-8')
+    ).hexdigest()[:12]
+
+    return "support_" + digest
+
+
+def support_room_for(username):
+    ensure_support_account()
+
+    room = support_room_id(username)
+    now = utc_now()
+
+    mongo.db.custom_rooms.update_one(
+        {"room_id": room},
+        {"$setOnInsert": {
+            "room_id": room,
+            "room_name": SUPPORT_NAME,
+            "creator": SUPPORT_USERNAME,
+            "members": [SUPPORT_USERNAME, username],
+            "is_private": True,
+            "is_support": True,
+            "created_at": now,
+            "created_at_text": now.strftime('%Y-%m-%d %H:%M')
+        }},
+        upsert=True
+    )
+
+    return room
+
+
+@app.route('/api/community/support-open', methods=['POST', 'OPTIONS'])
+def support_open():
+    """The support thread for whoever is signed in."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+    username = (user or {}).get('username')
+
+    if not username:
+        return jsonify({
+            "status": "error",
+            "message": "Sign in first.",
+            "code": "auth_required"
+        }), 401
+
+    if username == SUPPORT_USERNAME:
+        return jsonify({
+            "status": "error",
+            "message": "Support does not write to itself.",
+            "code": "not_allowed"
+        }), 400
+
+    return jsonify({
+        "status": "success",
+        "room_id": support_room_for(username),
+        "support": {"username": SUPPORT_USERNAME, "name": SUPPORT_NAME}
+    }), 200
+
+
+@app.route('/api/admin/support/threads', methods=['GET'])
+def admin_support_threads():
+    """Every support thread, the newest first, with the last thing said."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    ensure_support_account()
+
+    threads = []
+
+    rows = mongo.db.custom_rooms.find(
+        {"is_support": True}
+    ).sort([("created_at", -1), ("_id", -1)]).limit(100)
+
+    for row in rows:
+        room = row.get('room_id')
+        person = None
+
+        for name in (row.get('members') or []):
+            if name != SUPPORT_USERNAME:
+                person = name
+                break
+
+        last = mongo.db.community_messages.find_one(
+            {"room": room},
+            sort=[("created_at", -1), ("_id", -1)]
+        )
+
+        threads.append({
+            "room": room,
+            "username": person,
+            "last_message": (last or {}).get('message') or '',
+            "last_author": (last or {}).get('username'),
+            "last_at": iso_utc(last['created_at']) if last and last.get('created_at') else None,
+            # Waiting means the last word in the thread is the person's.
+            "waiting": bool(last) and last.get('username') == person
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(threads),
+        "support": {"username": SUPPORT_USERNAME, "name": SUPPORT_NAME},
+        "threads": threads
+    }), 200
+
+
+@app.route('/api/admin/support/reply', methods=['POST'])
+def admin_support_reply():
+    """Answer a person in their support thread, as support."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    data = request.get_json(silent=True) or {}
+    room = data.get('room')
+    message = data.get('message')
+
+    if not isinstance(room, str) or not room.strip():
+        return jsonify({
+            "status": "error",
+            "message": "Say which thread.",
+            "field": "room"
+        }), 400
+
+    room = room.strip()[:64]
+
+    if not isinstance(message, str) or not message.strip():
+        return jsonify({
+            "status": "error",
+            "message": "Write an answer first.",
+            "field": "message"
+        }), 400
+
+    row = mongo.db.custom_rooms.find_one({"room_id": room, "is_support": True})
+
+    if not row:
+        return jsonify({
+            "status": "error",
+            "message": "No such support thread.",
+            "code": "no_such_room"
+        }), 404
+
+    now = utc_now()
+
+    doc = {
+        "msg_id": "msg_" + secrets.token_hex(8),
+        "room": room,
+        "username": SUPPORT_USERNAME,
+        "profile_pic": DEFAULT_PROFILE_PIC,
+        "message": message.strip()[:4000],
+        "message_type": "text",
+        "reactions": {},
+        "read_by": [SUPPORT_USERNAME],
+        "edited": False,
+        "created_at": now
+    }
+
+    result = mongo.db.community_messages.insert_one(doc)
+    doc['_id'] = result.inserted_id
+
+    return jsonify({
+        "status": "success",
+        "message_row": build_message_response(doc)
+    }), 201
+
+
+@app.route('/api/community/report-chat', methods=['POST', 'OPTIONS'])
+def report_chat():
+    """Report a message or an account from inside the chat.
+
+    kind says what it is: a problem with the app, or something that needs to
+    be looked at as a security matter. Both land in the same queue for an
+    admin, told apart by kind.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+    me = (user or {}).get('username')
+
+    if not me:
+        return jsonify({
+            "status": "error",
+            "message": "Sign in first.",
+            "code": "auth_required"
+        }), 401
+
+    data = request.get_json(silent=True) or {}
+
+    target_type = (data.get('target_type') or '').strip().lower()
+
+    if target_type not in CHAT_REPORT_TYPES:
+        return jsonify({
+            "status": "error",
+            "message": "target_type must be message or user.",
+            "field": "target_type"
+        }), 400
+
+    kind = (data.get('kind') or 'problem').strip().lower()
+
+    if kind not in CHAT_REPORT_KINDS:
+        return jsonify({
+            "status": "error",
+            "message": "kind must be problem or security.",
+            "field": "kind"
+        }), 400
+
+    reason = data.get('reason')
+
+    if not isinstance(reason, str) or not reason.strip():
+        return jsonify({
+            "status": "error",
+            "message": "Say what happened.",
+            "field": "reason"
+        }), 400
+
+    reason = reason.strip()[:CHAT_REPORT_REASON_MAX]
+
+    target_id = data.get('target_id')
+
+    if not isinstance(target_id, str) or not target_id.strip():
+        return jsonify({
+            "status": "error",
+            "message": "Say what you are reporting.",
+            "field": "target_id"
+        }), 400
+
+    target_id = target_id.strip()[:120]
+
+    room = None
+    excerpt = None
+
+    if target_type == 'message':
+        row = mongo.db.community_messages.find_one({"msg_id": target_id})
+
+        if not row:
+            # Older rows carry no msg_id of their own, so the stored id is
+            # the other name the page may know a message by.
+            object_id = safe_object_id(target_id)
+
+            if object_id:
+                row = mongo.db.community_messages.find_one({"_id": object_id})
+
+        if not row:
+            return jsonify({
+                "status": "error",
+                "message": "That message is not there.",
+                "code": "no_such_message"
+            }), 404
+
+        # One name for this message from here on, so a second report of the
+        # same message is recognised as the same complaint.
+        target_id = row.get('msg_id') or str(row['_id'])
+        target_user = row.get('username')
+        room = row.get('room')
+        excerpt = (row.get('message') or '')[:CHAT_REPORT_EXCERPT]
+    else:
+        row = mongo.db.users.find_one({"username": target_id}, {"username": 1})
+
+        if not row:
+            return jsonify({
+                "status": "error",
+                "message": "No such account.",
+                "code": "no_such_user"
+            }), 404
+
+        target_user = row.get('username')
+
+    if target_user == me:
+        return jsonify({
+            "status": "error",
+            "message": "You cannot report yourself.",
+            "field": "target_id"
+        }), 400
+
+    existing = mongo.db[CHAT_REPORTS_COLLECTION].find_one({
+        "target_type": target_type,
+        "target_id": target_id,
+        "reporter": me,
+        "kind": kind,
+        "status": "open"
+    })
+
+    if existing:
+        return jsonify({
+            "status": "success",
+            "report_id": str(existing['_id']),
+            "already_reported": True
+        }), 200
+
+    now = utc_now()
+
+    doc = {
+        "target_type": target_type,
+        "target_id": target_id,
+        "target_user": target_user,
+        "room": room,
+        "excerpt": excerpt,
+        "kind": kind,
+        "reason": reason,
+        "reporter": me,
+        "reporter_id": str(user['_id']),
+        "status": "open",
+        "created_at": now,
+        "resolved_at": None,
+        "resolved_by": None,
+        "action": None
+    }
+
+    result = mongo.db[CHAT_REPORTS_COLLECTION].insert_one(doc)
+
+    return jsonify({
+        "status": "success",
+        "report_id": str(result.inserted_id),
+        "kind": kind
+    }), 201
+
+
+def chat_report_out(row):
+    created = row.get('created_at')
+
+    return {
+        "report_id": str(row.get('_id')),
+        "target_type": row.get('target_type'),
+        "target_id": row.get('target_id'),
+        "target_user": row.get('target_user'),
+        "room": row.get('room'),
+        "excerpt": row.get('excerpt'),
+        "kind": row.get('kind'),
+        "reason": row.get('reason'),
+        "reporter": row.get('reporter'),
+        "status": row.get('status'),
+        "action": row.get('action'),
+        "created_at": iso_utc(created) if created else None
+    }
+
+
+@app.route('/api/admin/chat-reports', methods=['GET'])
+def admin_chat_reports():
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    status = (request.args.get('status') or 'open').strip().lower()
+
+    if status not in ('open', 'closed', 'all'):
+        status = 'open'
+
+    query = {} if status == 'all' else {"status": status}
+
+    rows = mongo.db[CHAT_REPORTS_COLLECTION].find(query).sort(
+        [("created_at", -1), ("_id", -1)]
+    ).limit(100)
+
+    reports = [chat_report_out(row) for row in rows]
+
+    return jsonify({
+        "status": "success",
+        "count": len(reports),
+        "reports": reports
+    }), 200
+
+
+@app.route('/api/admin/chat-reports/<report_id>/resolve', methods=['POST'])
+def admin_resolve_chat_report(report_id):
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    object_id = safe_object_id(report_id)
+
+    if not object_id:
+        return jsonify({
+            "status": "error",
+            "message": "Invalid report ID",
+            "field": "report_id"
+        }), 400
+
+    data = request.get_json(silent=True) or {}
+    action = (data.get('action') or 'dismissed').strip().lower()
+
+    if action not in ('dismissed', 'actioned'):
+        return jsonify({
+            "status": "error",
+            "message": "action must be dismissed or actioned.",
+            "field": "action"
+        }), 400
+
+    row = mongo.db[CHAT_REPORTS_COLLECTION].find_one({"_id": object_id})
+
+    if not row:
+        return jsonify({
+            "status": "error",
+            "message": "No such report.",
+            "code": "no_such_report"
+        }), 404
+
+    mongo.db[CHAT_REPORTS_COLLECTION].update_one(
+        {"_id": object_id},
+        {"$set": {
+            "status": "closed",
+            "action": action,
+            "resolved_at": utc_now(),
+            "resolved_by": admin.get('username')
+        }}
+    )
+
+    return jsonify({"status": "success", "action": action}), 200
+
+
+@app.route('/api/community/request-verification', methods=['POST', 'OPTIONS'])
+def request_verification():
+    """Ask for the badge, with a reason an admin can judge."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+    username = (user or {}).get('username')
+
+    if not username:
+        return jsonify({
+            "status": "error",
+            "message": "Sign in first.",
+            "code": "auth_required"
+        }), 401
+
+    if author_verified(username):
+        return jsonify({
+            "status": "success",
+            "already_verified": True
+        }), 200
+
+    data = request.get_json(silent=True) or {}
+    reason = data.get('reason')
+
+    if not isinstance(reason, str) or not reason.strip():
+        return jsonify({
+            "status": "error",
+            "message": "Say why you should be verified.",
+            "field": "reason"
+        }), 400
+
+    existing = mongo.db[VERIFICATION_REQUESTS_COLLECTION].find_one({
+        "username": username,
+        "status": "open"
+    })
+
+    if existing:
+        return jsonify({
+            "status": "success",
+            "request_id": str(existing['_id']),
+            "already_requested": True
+        }), 200
+
+    result = mongo.db[VERIFICATION_REQUESTS_COLLECTION].insert_one({
+        "username": username,
+        "reason": reason.strip()[:CHAT_REPORT_REASON_MAX],
+        "status": "open",
+        "created_at": utc_now()
+    })
+
+    return jsonify({
+        "status": "success",
+        "request_id": str(result.inserted_id)
+    }), 201
+
+
+@app.route('/api/admin/verification-requests', methods=['GET'])
+def admin_verification_requests():
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    rows = mongo.db[VERIFICATION_REQUESTS_COLLECTION].find(
+        {"status": "open"}
+    ).sort([("created_at", -1), ("_id", -1)]).limit(100)
+
+    requests_out = []
+
+    for row in rows:
+        created = row.get('created_at')
+        requests_out.append({
+            "request_id": str(row.get('_id')),
+            "username": row.get('username'),
+            "reason": row.get('reason'),
+            "created_at": iso_utc(created) if created else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(requests_out),
+        "requests": requests_out
+    }), 200
+
 
 if __name__ == '__main__':
 
