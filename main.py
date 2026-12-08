@@ -6,7 +6,7 @@ from flask_pymongo import PyMongo
 from bson.objectid import ObjectId
 from bson import json_util
 from gridfs import GridFS
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import hashlib
 import io
 import json
@@ -760,6 +760,13 @@ def create_indexes():
             "username"
         )
 
+        mongo.db.community_contests.create_index(
+            [("created_at", -1)]
+        )
+        mongo.db.community_contest_entries.create_index(
+            [("contest_id", 1), ("username", 1)],
+            unique=True
+        )
         mongo.db.community_post_comments.create_index(
             [
                 ("post_id", 1),
@@ -12181,6 +12188,278 @@ def admin_delete_post(post_id):
         "post_id": str(oid),
         "comments_removed": comments,
         "media_removed": files
+    }), 200
+
+
+# ---------------------------------------------------------------------------
+# Contests: an admin opens one with a prize and a closing time, members enter
+# once, and the admin closes it with a winner on the record.
+# ---------------------------------------------------------------------------
+
+CONTESTS_COLLECTION = 'community_contests'
+CONTEST_ENTRIES_COLLECTION = 'community_contest_entries'
+
+
+def contest_state(doc, username=None):
+    now = utc_now()
+    ends_at = doc.get('ends_at')
+    is_open = (
+        doc.get('status') == 'open'
+        and (ends_at is None or ends_at > now)
+    )
+
+    return {
+        "id": str(doc['_id']),
+        "title": doc.get('title'),
+        "body": doc.get('body') or '',
+        "prize": doc.get('prize') or '',
+        "status": "open" if is_open else (doc.get('status') or 'closed'),
+        "ends_at": iso_utc(ends_at) if ends_at else None,
+        "created_at": iso_utc(doc['created_at']) if doc.get('created_at') else None,
+        "entries": mongo.db[CONTEST_ENTRIES_COLLECTION].count_documents(
+            {"contest_id": str(doc['_id'])}
+        ),
+        "winner": doc.get('winner_username'),
+        "entered": bool(username) and mongo.db[CONTEST_ENTRIES_COLLECTION].find_one(
+            {"contest_id": str(doc['_id']), "username": username}
+        ) is not None
+    }
+
+
+@app.route('/api/community/contests', methods=['GET'])
+def community_contests():
+    """Open contests first, then the ones that just closed."""
+    user = getattr(g, 'current_user', None)
+    username = (user or {}).get('username')
+
+    rows = [
+        contest_state(doc, username)
+        for doc in mongo.db[CONTESTS_COLLECTION].find().sort('created_at', -1).limit(50)
+    ]
+
+    rows.sort(key=lambda row: (row['status'] != 'open', row['ends_at'] or ''))
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "contests": rows
+    }), 200
+
+
+@app.route('/api/community/contests/<contest_id>/enter', methods=['POST'])
+def community_enter_contest(contest_id):
+    """Enter once, while it is open."""
+    user = getattr(g, 'current_user', None)
+    if not user:
+        return jsonify({
+            "status": "error",
+            "message": "Not signed in.",
+            "code": "auth_required"
+        }), 401
+
+    if user.get('banned'):
+        return jsonify({
+            "status": "error",
+            "message": "This account is banned from the community.",
+            "code": "banned"
+        }), 403
+
+    try:
+        oid = ObjectId(contest_id)
+    except Exception:
+        oid = None
+
+    doc = mongo.db[CONTESTS_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not doc:
+        return jsonify({
+            "status": "error",
+            "message": "No such contest."
+        }), 404
+
+    state = contest_state(doc, user.get('username'))
+
+    if state['status'] != 'open':
+        return jsonify({
+            "status": "error",
+            "message": "This contest is closed.",
+            "code": "contest_closed"
+        }), 409
+
+    if state['entered']:
+        return jsonify({
+            "status": "error",
+            "message": "You are already in.",
+            "code": "already_entered"
+        }), 409
+
+    try:
+        mongo.db[CONTEST_ENTRIES_COLLECTION].insert_one({
+            "contest_id": str(doc['_id']),
+            "username": user.get('username'),
+            "at": utc_now()
+        })
+    except Exception:
+        # The unique index is the real guard: two taps cannot enter twice.
+        return jsonify({
+            "status": "error",
+            "message": "You are already in.",
+            "code": "already_entered"
+        }), 409
+
+    return jsonify({
+        "status": "success",
+        "contest": contest_state(doc, user.get('username'))
+    }), 201
+
+
+@app.route('/api/admin/contests', methods=['GET', 'POST', 'OPTIONS'])
+def admin_contests():
+    """List every contest, or open a new one."""
+    if request.method == 'OPTIONS':
+        return ('', 204)
+
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    if request.method == 'GET':
+        rows = [
+            contest_state(doc)
+            for doc in mongo.db[CONTESTS_COLLECTION].find().sort('created_at', -1).limit(100)
+        ]
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "contests": rows
+        }), 200
+
+    data = request.get_json(silent=True) or {}
+    title = (data.get('title') or '').strip()
+    body = (data.get('body') or '').strip()
+    prize = (data.get('prize') or '').strip()
+    ends_at = (data.get('ends_at') or '').strip()
+
+    if not title or len(title) > 120:
+        return jsonify({
+            "status": "error",
+            "message": "A contest needs a title of 120 characters or fewer.",
+            "field": "title"
+        }), 400
+
+    if not prize:
+        return jsonify({
+            "status": "error",
+            "message": "Say what the prize is.",
+            "field": "prize"
+        }), 400
+
+    parsed_end = None
+
+    if ends_at:
+        try:
+            parsed_end = datetime.fromisoformat(
+                ends_at.replace('Z', '+00:00')
+            )
+
+            if parsed_end.tzinfo is not None:
+                parsed_end = parsed_end.astimezone(
+                    timezone.utc
+                ).replace(tzinfo=None)
+
+            if parsed_end <= utc_now():
+                return jsonify({
+                    "status": "error",
+                    "message": "The closing time has to be in the future.",
+                    "field": "ends_at"
+                }), 400
+        except ValueError:
+            return jsonify({
+                "status": "error",
+                "message": "That closing time is not a date I can read.",
+                "field": "ends_at"
+            }), 400
+
+    doc = {
+        "title": title,
+        "body": body,
+        "prize": prize,
+        "ends_at": parsed_end,
+        "status": "open",
+        "created_at": utc_now(),
+        "created_by": admin.get('username')
+    }
+
+    mongo.db[CONTESTS_COLLECTION].insert_one(doc)
+
+    audit(admin, "contest.create", None, {
+        "title": title,
+        "prize": prize
+    })
+
+    return jsonify({
+        "status": "success",
+        "contest": contest_state(doc)
+    }), 201
+
+
+@app.route('/api/admin/contests/<contest_id>/close', methods=['POST'])
+def admin_close_contest(contest_id):
+    """Close a contest and name the winner, on the record."""
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    try:
+        oid = ObjectId(contest_id)
+    except Exception:
+        oid = None
+
+    doc = mongo.db[CONTESTS_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not doc:
+        return jsonify({
+            "status": "error",
+            "message": "No such contest."
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+    winner = (data.get('winner') or '').strip()
+
+    if winner:
+        entered = mongo.db[CONTEST_ENTRIES_COLLECTION].find_one({
+            "contest_id": str(doc['_id']),
+            "username": winner
+        })
+
+        if not entered:
+            return jsonify({
+                "status": "error",
+                "message": "That account did not enter this contest.",
+                "field": "winner"
+            }), 400
+
+    mongo.db[CONTESTS_COLLECTION].update_one(
+        {"_id": doc['_id']},
+        {"$set": {
+            "status": "closed",
+            "winner_username": winner or None,
+            "closed_at": utc_now(),
+            "closed_by": admin.get('username')
+        }}
+    )
+
+    audit(admin, "contest.close", None, {
+        "contest_id": str(doc['_id']),
+        "title": doc.get('title'),
+        "winner": winner or None
+    })
+
+    doc = mongo.db[CONTESTS_COLLECTION].find_one({"_id": doc['_id']})
+
+    return jsonify({
+        "status": "success",
+        "contest": contest_state(doc)
     }), 200
 
 
