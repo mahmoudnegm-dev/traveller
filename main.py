@@ -16762,6 +16762,46 @@ def _cups_for(row):
     return cups
 
 
+def _my_counts(username):
+    """Only this member's own rows, counted by the database.
+
+    The cups panel needs one person's counts, not the whole board, so this
+    runs indexed counts for one member instead of building every row.
+    """
+
+    posts = mongo.db.community_posts.count_documents({"username": username, "hidden": {"$ne": True}})
+    comments = mongo.db.community_post_comments.count_documents({"username": username, "hidden": {"$ne": True}})
+    contests = mongo.db.community_contest_entries.count_documents({"username": username})
+    quizzes = mongo.db[QUIZ_ANSWERS_COLLECTION].count_documents({"username": username, "correct": True})
+    games = mongo.db[GAMES_COLLECTION].count_documents({"username": username})
+
+    game_points = 0
+
+    for row in mongo.db[GAMES_COLLECTION].aggregate([
+        {"$match": {"username": username}},
+        {"$group": {"_id": None, "points": {"$sum": {"$ifNull": ["$points", 0]}}}}
+    ]):
+
+        game_points = int(row.get("points") or 0)
+
+    return {
+        "username": username,
+        "posts": posts,
+        "comments": comments,
+        "contests": contests,
+        "quizzes": quizzes,
+        "games": games,
+        "points": (
+            POINTS_PER_POST * posts
+            + POINTS_PER_COMMENT * comments
+            + POINTS_PER_CONTEST_ENTRY * contests
+            + QUIZ_POINTS * quizzes
+            + game_points
+        ),
+        "rank": None
+    }
+
+
 def _row_for(username):
     """One member's leaderboard row, even when they have not scored yet."""
     for row in _leaderboard_scores():
@@ -16802,7 +16842,7 @@ def my_cups():
                 "message": "Sign in first."
             }), 401
 
-        row = _row_for(me)
+        row = _my_counts(me)
 
         return jsonify({
             "status": "success",
@@ -16829,7 +16869,7 @@ def member_cups(username):
 
             return ('', 204)
 
-        row = _row_for(username)
+        row = _my_counts(username)
 
         return jsonify({
             "status": "success",
