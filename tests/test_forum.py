@@ -15,6 +15,8 @@ Three rules are pinned here.
    leaves no post claiming replies that are no longer there.
 """
 
+import datetime
+
 from conftest import auth, main, make_user
 
 
@@ -438,3 +440,41 @@ def test_closing_an_account_takes_its_forum_rows(client):
                         headers=auth(other)).get_json()
 
     assert [row['body'] for row in listed['data']] == ['other reply']
+
+def test_replies_page_on_the_same_before_after_as_posts(client):
+    writer = make_user('writer')
+    reader = make_user('reader')
+    made = post(client, writer).get_json()['data']
+
+    ids = []
+
+    for text in ('one', 'two', 'three'):
+        made_reply = client.post(
+            '/api/community/posts/%s/comments' % made['post_id'],
+            json={'body': text}, headers=auth(reader)).get_json()['data']
+        ids.append(made_reply['comment_id'])
+
+    # The three replies are written in the same millisecond, which is the
+    # precision the database keeps, so the instants are set apart here rather
+    # than read back from what the writes happened to produce.
+    base = main.utc_now()
+
+    for offset, comment_id in enumerate(ids):
+        main.mongo.db.community_post_comments.update_one(
+            {'_id': main.safe_object_id(comment_id)},
+            {'$set': {'created_at': base - datetime.timedelta(seconds=3 - offset)}})
+
+    everything = client.get('/api/community/posts/%s/comments' % made['post_id'],
+                            headers=auth(reader)).get_json()['data']
+
+    middle = everything[1]['created_at']
+
+    older = client.get('/api/community/posts/%s/comments?before=%s' % (
+        made['post_id'], middle), headers=auth(reader)).get_json()['data']
+
+    newer = client.get('/api/community/posts/%s/comments?after=%s' % (
+        made['post_id'], middle), headers=auth(reader)).get_json()['data']
+
+    # before means older than that instant, after means newer, both exclusive.
+    assert [row['comment_id'] for row in older] == ids[:1]
+    assert [row['comment_id'] for row in newer] == ids[2:]

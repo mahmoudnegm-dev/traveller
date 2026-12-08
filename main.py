@@ -4143,10 +4143,23 @@ def forum_list_comments(post_id):
             "hidden": {"$ne": True}
         }
 
+        # Same meaning as on the post list: before is older than this, after
+        # is newer than this. Both are exclusive, and either can be sent on
+        # its own, so a page can walk the thread in one direction.
         before = parse_iso_datetime(request.args.get('before'))
 
+        after = parse_iso_datetime(request.args.get('after'))
+
+        window = {}
+
         if before:
-            query["created_at"] = {"$gt": before}
+            window["$lt"] = before
+
+        if after:
+            window["$gt"] = after
+
+        if window:
+            query["created_at"] = window
 
         rows = list(
             mongo.db.community_post_comments
