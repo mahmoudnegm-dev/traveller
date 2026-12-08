@@ -843,7 +843,9 @@ PROTECTED_PREFIXES = (
     # they sit behind the same guard as the community: the caller is resolved
     # once, from the token, and never from the body.
     '/api/profile',
-    '/api/admin/'
+    '/api/admin/',
+    # A saved plan is the owner's own document, so it sits behind the guard too.
+    '/api/plans'
 )
 
 # Media is fetched by <img>, <audio> and <a> tags, which cannot send a header.
@@ -3763,6 +3765,9 @@ def purge_account(user):
     removed['chat_history'] = mongo.db.chat_history.delete_many(
         {"user_id": user_id}
     ).deleted_count
+    removed['plans'] = mongo.db.community_plans.delete_many(
+        {"owner": username}
+    ).deleted_count
 
     # The forum: the posts go, and the replies under them go with them. A
     # reply left on someone else's post is removed and that post's counter is
@@ -4791,6 +4796,275 @@ def build_notification_response(row):
 def member_or_error(username):
     """(user, None) or (None, response) for a username in the URL."""
     return member_by_username_or_error(username)
+
+
+# ============================================================
+# 16e. SAVED PLANS
+# ============================================================
+#
+# A plan he generated is his: the request that made it and the answer that came
+# back, kept so he can reopen it and carry on editing. Only the owner can read
+# or change one, and a stranger's id answers 404 rather than 403, so the ids
+# themselves stay private.
+
+MAX_PLAN_TITLE = 200
+
+MAX_PLAN_BODY_BYTES = 400 * 1024
+
+
+def build_plan_response(plan, full=True):
+    out = {
+        "plan_id": str(plan['_id']),
+        "title": plan.get('title') or '',
+        "created_at": forum_time(plan.get('created_at')),
+        "updated_at": forum_time(plan.get('updated_at'))
+    }
+
+    if full:
+        out["request"] = plan.get('request')
+        out["plan"] = plan.get('plan')
+
+    return out
+
+
+def plan_text_title(plan):
+    """A name for a plan that arrived without one, taken from the plan itself."""
+
+    if isinstance(plan, dict):
+        for key in ('trip_title', 'title', 'destination', 'summary'):
+            value = plan.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()[:MAX_PLAN_TITLE]
+    return 'Untitled plan'
+
+
+def read_plan_body():
+    """
+    (fields, None) or (None, response) for a create or update body.
+
+    The plan itself is stored as it came: a dict when the planner answers with
+    JSON, a string when it answers with text. Nothing here reinterprets it.
+    """
+
+    if request.content_length and request.content_length > MAX_PLAN_BODY_BYTES:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That plan is too large to save."
+        }), 413)
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "A JSON body is required.",
+            "field": "body"
+        }), 400)
+
+    plan = data.get('plan')
+
+    if plan is None:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "plan is required",
+            "field": "plan"
+        }), 400)
+
+    if not isinstance(plan, (dict, list, str)):
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "plan must be an object or text",
+            "field": "plan"
+        }), 400)
+
+    saved_request = data.get('request')
+
+    if saved_request is not None and not isinstance(saved_request, (dict, list, str)):
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "request must be an object or text",
+            "field": "request"
+        }), 400)
+
+    title = (data.get('title') or '').strip()
+
+    if len(title) > MAX_PLAN_TITLE:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That title is too long.",
+            "field": "title"
+        }), 400)
+
+    if not title:
+        title = plan_text_title(plan)
+
+    return {
+        "title": title,
+        "request": saved_request,
+        "plan": plan
+    }, None
+
+
+def owned_plan_or_error(plan_id):
+    """(plan, None) for one of my plans, or (None, response)."""
+
+    object_id = safe_object_id(plan_id)
+
+    if not object_id:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Invalid plan ID"
+        }), 400)
+
+    me = actor_username()
+
+    plan = mongo.db.community_plans.find_one({
+        "_id": object_id,
+        "owner": me
+    })
+
+    if not plan:
+
+        # Not mine and not there look the same on purpose.
+        return None, (jsonify({
+            "status": "error",
+            "message": "That plan does not exist."
+        }), 404)
+
+    return plan, None
+
+
+@app.route(
+    '/api/plans',
+    methods=['GET', 'POST', 'OPTIONS']
+)
+def saved_plans():
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        if request.method == 'GET':
+
+            limit = normalize_limit(
+                request.args.get('limit', 50),
+                default=50,
+                maximum=100
+            )
+
+            rows = list(
+                mongo.db.community_plans
+                .find({"owner": me})
+                .sort([("updated_at", -1), ("_id", -1)])
+                .limit(limit)
+            )
+
+            return jsonify({
+                "status": "success",
+                "count": len(rows),
+                "data": [build_plan_response(row, full=False) for row in rows]
+            }), 200
+
+        fields, error = read_plan_body()
+
+        if error:
+            return error
+
+        now = utc_now()
+
+        document = {
+            "owner": me,
+            "title": fields['title'],
+            "request": fields['request'],
+            "plan": fields['plan'],
+            "created_at": now,
+            "updated_at": now
+        }
+
+        result = mongo.db.community_plans.insert_one(document)
+
+        document['_id'] = result.inserted_id
+
+        return jsonify({
+            "status": "success",
+            "data": build_plan_response(document)
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/plans/<plan_id>',
+    methods=['GET', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
+)
+def saved_plan(plan_id):
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        plan, error = owned_plan_or_error(plan_id)
+
+        if error:
+            return error
+
+        if request.method == 'GET':
+
+            return jsonify({
+                "status": "success",
+                "data": build_plan_response(plan)
+            }), 200
+
+        if request.method == 'DELETE':
+
+            mongo.db.community_plans.delete_one({"_id": plan['_id']})
+
+            return jsonify({
+                "status": "success",
+                "data": {
+                    "plan_id": str(plan['_id']),
+                    "deleted": True
+                }
+            }), 200
+
+        fields, error = read_plan_body()
+
+        if error:
+            return error
+
+        mongo.db.community_plans.update_one(
+            {"_id": plan['_id']},
+            {"$set": {
+                "title": fields['title'],
+                "request": fields['request'],
+                "plan": fields['plan'],
+                "updated_at": utc_now()
+            }}
+        )
+
+        updated = mongo.db.community_plans.find_one({"_id": plan['_id']})
+
+        return jsonify({
+            "status": "success",
+            "data": build_plan_response(updated)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
 
 
 @app.route(
