@@ -2408,6 +2408,37 @@ def verification_reason_or_error(data):
     return reason, None
 
 
+AUDIT_COLLECTION = 'admin_audit'
+
+
+def audit(actor, action, target=None, detail=None):
+    """
+    One append-only row per sensitive admin action.
+
+    It answers "who did what, to whom, and when" without depending on the
+    caller remembering to log it: every admin route that changes something
+    calls this with the row it just wrote.
+    """
+    actor = actor or {}
+    target = target or {}
+
+    try:
+        mongo.db[AUDIT_COLLECTION].insert_one({
+            "action": action,
+            "actor_id": str(actor.get('_id') or ''),
+            "actor_username": actor.get('username'),
+            "target_id": str(target.get('_id') or '') or None,
+            "target_username": target.get('username'),
+            "detail": detail or {},
+            "at": utc_now(),
+            "ip": client_ip()
+        })
+    except Exception as e:
+        # A failed log line must never take the action down with it, but it
+        # must be visible in the server log.
+        print('[audit] could not write', action, e)
+
+
 def set_verified(admin, target, verified, reason):
     """Write the flag, the record on the account, and the log row."""
     now = utc_now()
@@ -2448,6 +2479,13 @@ def set_verified(admin, target, verified, reason):
         "at": now,
         "ip": client_ip()
     })
+
+    audit(
+        admin,
+        "user.verify" if verified else "user.unverify",
+        target,
+        {"reason": reason}
+    )
 
     return record
 
@@ -10953,6 +10991,8 @@ def admin_ban_user(username):
             "$inc": {"token_version": 1}
         }
     )
+    audit(admin, "user.ban", target, {"reason": reason})
+
     return jsonify({
         "status": "success",
         "username": target.get('username'),
@@ -10980,6 +11020,8 @@ def admin_unban_user(username):
             "$unset": {"banned_reason": "", "banned_at": ""}
         }
     )
+    audit(admin, "user.unban", target, {})
+
     return jsonify({
         "status": "success",
         "username": target.get('username'),
@@ -11746,6 +11788,172 @@ def admin_verification_requests():
         "status": "success",
         "count": len(requests_out),
         "requests": requests_out
+    }), 200
+
+
+# ---------------------------------------------------------------------------
+# Staff: who may hold a role, and the record of what they did with it.
+# ---------------------------------------------------------------------------
+
+STAFF_ROLE_NAMES = ('admin', 'moderator', 'service')
+
+
+def admin_usernames_from_env():
+    return [
+        name.strip()
+        for name in os.environ.get('ADMIN_USERNAMES', '').split(',')
+        if name.strip()
+    ]
+
+
+def admin_others(exclude_id):
+    """
+    How many other accounts can still act as admin.
+
+    The last one is protected: an admin may not demote or ban the only account
+    that can undo it, which is how a site locks itself out.
+    """
+    names = admin_usernames_from_env()
+    query = {
+        "$or": [
+            {"role": "admin"},
+            {"username": {"$in": names}}
+        ]
+    }
+
+    total = 0
+
+    for doc in mongo.db.users.find(query, {"_id": 1}):
+        if str(doc['_id']) == str(exclude_id):
+            continue
+        total += 1
+
+    return total
+
+
+def staff_out(user):
+    return {
+        "username": user.get('username'),
+        "display_name": user.get('display_name') or user.get('username'),
+        "role": user.get('role') or 'user',
+        "banned": bool(user.get('banned')),
+        "verified": bool(user.get('verified')),
+        "is_env_admin": user.get('username') in admin_usernames_from_env(),
+    }
+
+
+@app.route('/api/admin/staff', methods=['GET'])
+def admin_staff_list():
+    """Every account that holds a role, plus anyone promoted by env."""
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    names = admin_usernames_from_env()
+    query = {
+        "$or": [
+            {"role": {"$in": list(STAFF_ROLE_NAMES)}},
+            {"username": {"$in": names}}
+        ]
+    }
+
+    rows = [
+        staff_out(doc)
+        for doc in mongo.db.users.find(query).sort('username', 1)
+    ]
+
+    return jsonify({
+        "status": "success",
+        "staff": rows,
+        "roles": list(STAFF_ROLE_NAMES),
+        "admin_count": admin_others(None)
+    }), 200
+
+
+@app.route('/api/admin/staff/<username>/role', methods=['POST'])
+def admin_staff_set_role(username):
+    """Give an account a role, or take it away, with the change on the record."""
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    data = request.get_json(silent=True) or {}
+    role = (data.get('role') or '').strip().lower()
+
+    if role not in STAFF_ROLE_NAMES and role != 'user':
+        return jsonify({
+            "status": "error",
+            "message": "Unknown role.",
+            "field": "role"
+        }), 400
+
+    target, error = member_by_username_or_error(username)
+    if error:
+        return error
+
+    was_admin = (target.get('role') == 'admin'
+                 or target.get('username') in admin_usernames_from_env())
+
+    if was_admin and role != 'admin' and admin_others(target['_id']) == 0:
+        return jsonify({
+            "status": "error",
+            "message": "This is the last admin. Give someone else the role first.",
+            "code": "last_admin"
+        }), 409
+
+    # A role change retires every session that account already holds, so a
+    # demoted admin loses their powers on the next request, not at logout.
+    mongo.db.users.update_one(
+        {"_id": target['_id']},
+        {
+            "$set": {"role": role},
+            "$inc": {"token_version": 1}
+        }
+    )
+
+    audit(admin, "staff.role", target, {
+        "from": target.get('role') or 'user',
+        "to": role
+    })
+
+    target = mongo.db.users.find_one({"_id": target['_id']})
+
+    return jsonify({
+        "status": "success",
+        "staff": staff_out(target)
+    }), 200
+
+
+@app.route('/api/admin/audit', methods=['GET'])
+def admin_audit_list():
+    """The newest sensitive actions, for the audit tab."""
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    try:
+        limit = int(request.args.get('limit', 50))
+    except (TypeError, ValueError):
+        limit = 50
+
+    limit = max(1, min(limit, 200))
+
+    rows = []
+
+    for doc in mongo.db[AUDIT_COLLECTION].find().sort('at', -1).limit(limit):
+        rows.append({
+            "action": doc.get('action'),
+            "actor": doc.get('actor_username'),
+            "target": doc.get('target_username'),
+            "detail": doc.get('detail') or {},
+            "at": iso_utc(doc.get('at')) if doc.get('at') else None,
+            "ip": doc.get('ip')
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "entries": rows
     }), 200
 
 
