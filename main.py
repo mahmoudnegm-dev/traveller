@@ -621,6 +621,18 @@ def create_indexes():
             "following"
         )
 
+        mongo.db[SAVED_COLLECTION].create_index(
+            [
+                ("username", 1),
+                ("post_id", 1)
+            ],
+            unique=True
+        )
+
+        mongo.db[SAVED_COLLECTION].create_index(
+            "username"
+        )
+
         mongo.db.community_notifications.create_index(
             [
                 ("user", 1),
@@ -3990,6 +4002,9 @@ def purge_account(user):
         {"username": username}
     ).deleted_count
     removed['replies_under_own_posts'] = replies_under_own_posts
+    removed['saved_posts'] = mongo.db[SAVED_COLLECTION].delete_many(
+        {"username": username}
+    ).deleted_count
 
     my_replies = list(mongo.db.community_post_comments.find(
         {"username": username}, {"post_id": 1}
@@ -4284,7 +4299,24 @@ def forum_reaction_summary(row, viewer):
     }
 
 
-def build_post_response(post, viewer=None):
+def saved_post_ids(username, posts):
+    """Which of these posts this viewer has saved, in one query."""
+
+    if not username or not posts:
+
+        return set()
+
+    ids = [str(post['_id']) for post in posts]
+
+    rows = mongo.db[SAVED_COLLECTION].find(
+        {"username": username, "post_id": {"$in": ids}},
+        {"post_id": 1}
+    )
+
+    return set(row['post_id'] for row in rows)
+
+
+def build_post_response(post, viewer=None, saved_ids=None):
     out = {
         "post_id": str(post['_id']),
         "kind": post.get('kind') or 'post',
@@ -4299,6 +4331,10 @@ def build_post_response(post, viewer=None):
     }
 
     out.update(forum_reaction_summary(post, viewer))
+
+    if saved_ids is not None:
+
+        out["saved"] = str(post['_id']) in saved_ids
 
     return out
 
@@ -4646,6 +4682,8 @@ def forum_delete_post(post_id):
         for item in (post.get('media') or []):
             files += delete_community_file((item or {}).get('url'))
 
+        mongo.db[SAVED_COLLECTION].delete_many({"post_id": str(post['_id'])})
+
         mongo.db.community_posts.delete_one({"_id": post['_id']})
 
         return jsonify({
@@ -4656,6 +4694,63 @@ def forum_delete_post(post_id):
                 "comments_removed": comments,
                 "media_removed": files
             }
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/posts/<post_id>/save',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
+def forum_save_post(post_id):
+    """Keep a post for later, or let it go. Private to the caller."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+            return error
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to use the community.",
+                "code": "auth_required"
+            }), 401
+
+        if request.method == 'POST':
+
+            # Saving twice is the same as saving once: the unique index makes
+            # that true even if two requests land together.
+            mongo.db[SAVED_COLLECTION].update_one(
+                {"username": me, "post_id": str(post['_id'])},
+                {"$setOnInsert": {"created_at": utc_now()}},
+                upsert=True
+            )
+
+            return jsonify({
+                "status": "success",
+                "saved": True,
+                "post_id": str(post['_id'])
+            }), 200
+
+        mongo.db[SAVED_COLLECTION].delete_one(
+            {"username": me, "post_id": str(post['_id'])}
+        )
+
+        return jsonify({
+            "status": "success",
+            "saved": False,
+            "post_id": str(post['_id'])
         }), 200
 
     except Exception as e:
@@ -4978,6 +5073,10 @@ MEDIA_URL_PATTERN = re.compile(r'^/api/community/media/([0-9a-fA-F]{24})$')
 FOLLOW_COLLECTION = 'community_follows'
 
 NOTIFICATION_COLLECTION = 'community_notifications'
+
+# A saved post is private to the account that saved it. One row per person per
+# post, enforced by a unique index rather than by hoping the page asks once.
+SAVED_COLLECTION = 'community_saved_posts'
 
 MAX_PREVIEW = 140
 
@@ -6063,7 +6162,7 @@ def community_feed():
 
         scope = (request.args.get('scope') or 'everyone').strip()
 
-        if scope not in ('everyone', 'following', 'mine'):
+        if scope not in ('everyone', 'following', 'mine', 'saved'):
 
             return jsonify({
                 "status": "error",
@@ -6097,6 +6196,25 @@ def community_feed():
         if scope == 'mine':
 
             query["username"] = me
+
+        # Saved: the posts this caller saved. Their own rows only, and the
+        # posts are still filtered by what the forum shows anyone.
+        if scope == 'saved':
+
+            saved_ids = [
+                row['post_id']
+                for row in mongo.db[SAVED_COLLECTION].find(
+                    {"username": me}, {"post_id": 1}
+                )
+            ]
+
+            object_ids = [
+                safe_object_id(value) for value in saved_ids
+            ]
+
+            query["_id"] = {
+                "$in": [value for value in object_ids if value]
+            }
 
         if scope == 'following':
 
@@ -6133,11 +6251,15 @@ def community_feed():
             .limit(limit)
         )
 
+        saved = saved_post_ids(me, rows)
+
         return jsonify({
             "status": "success",
             "scope": scope,
             "count": len(rows),
-            "data": [build_post_response(row, me) for row in rows]
+            "data": [
+                build_post_response(row, me, saved) for row in rows
+            ]
         }), 200
 
     except Exception as e:
