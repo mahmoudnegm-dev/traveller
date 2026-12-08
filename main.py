@@ -2790,13 +2790,34 @@ def reset_link(token):
     return f"{base}{path}?token={token}"
 
 
+# Every transport tried for the last reset mail, in order. The route writes
+# this to the log when nothing took the message: the person asking is told
+# only that it did not go, never why and never whether the address exists.
+MAIL_LAST_ATTEMPTS = []
+
+
+def note_mail_attempt(text):
+
+    MAIL_LAST_ATTEMPTS.append(str(text or '')[:200])
+
+
+def mail_failure_reason():
+
+    return '; '.join(MAIL_LAST_ATTEMPTS) or 'no transport tried'
+
+
 def send_reset_mail(to_address, username, token):
     """
     One plain message with the link. True when the server took it.
     """
     settings = mail_settings()
 
+    del MAIL_LAST_ATTEMPTS[:]
+
     if not mail_configured():
+
+        note_mail_attempt('no mail transport configured')
+
         return False
 
     body = (
@@ -2848,7 +2869,22 @@ def send_reset_mail(to_address, username, token):
 
             sent = answer.status_code in (200, 201, 202)
 
-        except Exception:
+            if sent:
+
+                note_mail_attempt('brevo accepted the message')
+
+            else:
+
+                note_mail_attempt(
+                    'brevo HTTP '
+                    + str(answer.status_code)
+                    + ' ' + str(answer.text or '')[:120]
+                )
+
+        except Exception as error:
+
+            note_mail_attempt('brevo error: ' + str(error))
+
             app.logger.exception('brevo reset mail failed')
 
     if not sent and settings['host']:
@@ -2886,7 +2922,12 @@ def send_reset_mail(to_address, username, token):
 
             sent = True
 
-        except Exception:
+            note_mail_attempt('smtp accepted the message')
+
+        except Exception as error:
+
+            note_mail_attempt('smtp error: ' + str(error))
+
             app.logger.exception('smtp reset mail failed')
 
     # Last resort: the same account the browser uses. It only works when the
@@ -2933,7 +2974,16 @@ def send_reset_via_emailjs(to_address, username, token, body):
         )
 
         if answer.status_code in (200, 201, 202):
+
+            note_mail_attempt('emailjs accepted the message')
+
             return True
+
+        note_mail_attempt(
+            'emailjs HTTP '
+            + str(answer.status_code)
+            + ' ' + str(answer.text or '')[:120]
+        )
 
         app.logger.warning(
             'emailjs reset mail refused: %s %s',
@@ -2941,7 +2991,10 @@ def send_reset_via_emailjs(to_address, username, token, body):
             (answer.text or '')[:200]
         )
 
-    except Exception:
+    except Exception as error:
+
+        note_mail_attempt('emailjs error: ' + str(error))
+
         app.logger.exception('emailjs reset mail failed')
 
     return False
@@ -3070,11 +3123,30 @@ def forgot_password():
 
         token = create_reset_token(user)
 
-        send_reset_mail(
+        sent = send_reset_mail(
             user['email'],
             user.get('username'),
             token
         )
+
+        # A transport that refused the message is not a success. The reason
+        # goes to the log; the person is told only that nothing was sent.
+        if not sent:
+
+            app.logger.error(
+                'reset mail to %s was not accepted: %s',
+                user['email'],
+                mail_failure_reason()
+            )
+
+            return jsonify({
+                "status": "error",
+                "message": (
+                    "We could not send the reset mail right now. "
+                    "Try again in a few minutes."
+                ),
+                "code": "mail_failed"
+            }), 502
 
     return jsonify(answer), 200
 

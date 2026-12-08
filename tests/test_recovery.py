@@ -236,3 +236,41 @@ def test_brevo_is_one_variable(monkeypatch):
     assert captured['headers']['api-key'] == 'test-key'
     assert captured['json']['to'][0]['email'] == 'someone@example.com'
     assert 'tok' in captured['json']['textContent']
+
+@pytest.fixture()
+def broken_mail(monkeypatch):
+    """Mail is configured, and the transport refuses the message."""
+    monkeypatch.setattr(main, 'mail_configured', lambda: True)
+    monkeypatch.setattr(
+        main,
+        'send_reset_mail',
+        lambda to, username, token: False
+    )
+
+
+def test_a_refused_mail_is_reported_not_swallowed(client, broken_mail, caplog):
+    """A transport that says no is not a success the caller never hears about."""
+    make_user('mailsad', email='mailsad@example.com')
+
+    with caplog.at_level('ERROR'):
+        response = client.post(
+            '/svc/auth/forgot-password',
+            json={'email': 'mailsad@example.com'}
+        )
+
+    body = response.get_json()
+
+    assert response.status_code == 502
+    assert body['code'] == 'mail_failed'
+    assert 'mailsad@example.com' not in body['message']
+    assert 'mailsad@example.com' in caplog.text
+
+
+def test_an_unknown_address_still_gets_the_plain_answer(client, broken_mail):
+    response = client.post(
+        '/svc/auth/forgot-password',
+        json={'email': 'nobody-here@example.com'}
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()['status'] == 'success'
