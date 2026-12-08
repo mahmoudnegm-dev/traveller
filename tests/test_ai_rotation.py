@@ -102,7 +102,8 @@ def test_every_key_spent_falls_over_to_the_fallback_model_once(client, keys, ups
 
     response = plan(client)
 
-    assert response.status_code == 429
+    # Both keys, both models, then the router has nothing left and says so.
+    assert response.status_code == 503
     assert upstream.calls == 4
     assert upstream.models == [PRIMARY, PRIMARY, FALLBACK, FALLBACK]
 

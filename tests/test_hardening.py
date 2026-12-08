@@ -239,7 +239,7 @@ class FakeRefusal:
         }}
 
 
-def test_an_upstream_error_never_carries_a_key(client, monkeypatch):
+def test_an_upstream_error_never_carries_a_key(client, monkeypatch, caplog):
     main.AI_RATE_BUCKETS.clear()
 
     monkeypatch.setattr(main.requests, 'post',
@@ -249,9 +249,16 @@ def test_an_upstream_error_never_carries_a_key(client, monkeypatch):
         'messages': [{'role': 'user', 'content': 'hi'}]
     })
 
-    assert response.status_code == 401
+    # The router answers for the chain, so a refused key is a busy assistant,
+    # not the provider's own 401 - and the provider's text never reaches the
+    # caller, which is what keeps the echoed key out of the response.
+    assert response.status_code == 503
     assert 'gsk_' not in response.get_data(as_text=True)
-    assert '[redacted]' in response.get_json()['error']['message']
+    assert 'Incorrect API key' not in response.get_data(as_text=True)
+    assert response.get_json()['error']['message'] == main.LLM_EXHAUSTED_MESSAGE
+
+    # The log still says a hop came back 401, so a bad key is diagnosable.
+    assert '401' in caplog.text
 
 
 # ------------------------------------------------------ every guarded route

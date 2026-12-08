@@ -10,6 +10,8 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import io
 import json
+import random
+import time
 import re
 import secrets
 import uuid
@@ -313,6 +315,786 @@ def groq_post(body, route, timeout):
     )
 
     return response, AI_FALLBACK_MODEL
+
+
+
+# ============================================================
+# 4c. FREE-MODEL ROUTER
+# ============================================================
+#
+# One request, one answer, whichever free model can carry it. The chain is
+# ordered by quality for this project; a model that is cooling down, out of
+# its own quota or behind an open breaker is skipped before it is called, so
+# the user sees one answer and never a provider error.
+#
+# Counters live in Mongo because a serverless function forgets everything
+# between requests.
+
+LLM_STATE = 'llm_router_state'
+
+LLM_EXHAUSTED_MESSAGE = (
+    'الخدمة مشغولة دلوقتي، جرّب تاني بعد شوية · '
+    'The assistant is busy right now, try again in a moment'
+)
+
+# Minutes and days are counted in UTC, the way the providers reset them.
+LLM_BREAKER_AFTER = 3
+
+LLM_BREAKER_MINUTES = 5
+
+
+def llm_registry():
+    """Every free model this deployment can reach, with its real free limits.
+
+    The numbers are the ones the providers publish (AI Studio for Gemini, the
+    console for the rest). A model with no key is simply not in the list, so a
+    missing key degrades the chain instead of breaking it.
+    """
+    chain = []
+
+    gemini_key = os.environ.get('GEMINI_API_KEY', '').strip()
+
+    if gemini_key:
+        # The workhorses: 500 a day each, and the ones normal traffic lands on.
+        chain.append({
+            'model': 'gemini-3.5-flash-lite', 'provider': 'gemini',
+            'rpm': 15, 'rpd': 500, 'long_ok': True
+        })
+        chain.append({
+            'model': 'gemini-3.1-flash-lite', 'provider': 'gemini',
+            'rpm': 15, 'rpd': 500, 'long_ok': True
+        })
+        # The quality tier: 20 a day each, kept for whole itineraries.
+        chain.append({
+            'model': 'gemini-3.6-flash', 'provider': 'gemini',
+            'rpm': 5, 'rpd': 20, 'long_ok': True
+        })
+        chain.append({
+            'model': 'gemini-3.8-flash', 'provider': 'gemini',
+            'rpm': 5, 'rpd': 20, 'long_ok': True
+        })
+        # 14,400 a day but only 16K tokens a minute: bulk and short answers.
+        chain.append({
+            'model': 'gemma-4-31b-it', 'provider': 'gemini',
+            'rpm': 30, 'rpd': 14400, 'long_ok': False
+        })
+
+    if (
+        os.environ.get('GROQ_API_KEY', '').strip()
+        or os.environ.get('GROQ_API_KEY_CHAT', '').strip()
+        or os.environ.get('GROQ_API_KEY_PLACES', '').strip()
+        or os.environ.get('GROQ_API_KEYS', '').strip()
+    ):
+        # Groq's free tier drops to 10 requests a minute and 100 a day per
+        # model on Dec 14, 2026, so the counters use those numbers already.
+        chain.append({
+            'model': 'openai/gpt-oss-120b', 'provider': 'groq',
+            'rpm': 10, 'rpd': 100, 'long_ok': False
+        })
+
+    if os.environ.get('OPENROUTER_API_KEY', '').strip():
+        chain.append({
+            'model': 'nvidia/nemotron-3-ultra-550b-a55b:free',
+            'provider': 'openrouter', 'rpm': 20, 'rpd': 50, 'long_ok': True
+        })
+
+    if (
+        os.environ.get('CLOUDFLARE_ACCOUNT_ID', '').strip()
+        and os.environ.get('CLOUDFLARE_AI_TOKEN', '').strip()
+    ):
+        chain.append({
+            'model': '@cf/openai/gpt-oss-120b', 'provider': 'cloudflare',
+            'rpm': 20, 'rpd': 200, 'long_ok': True
+        })
+
+    if os.environ.get('COHERE_API_KEY', '').strip():
+        chain.append({
+            'model': 'command-a', 'provider': 'cohere',
+            'rpm': 20, 'rpd': 33, 'long_ok': True
+        })
+
+    return chain
+
+
+# Which model goes first depends on what is being asked: the bubble wants the
+# cheap workhorse, a whole itinerary wants the quality tier while its 20 a day
+# last, and bulk classification wants the model with 14,400 a day.
+LLM_TASK_ORDER = {
+    'chat': [
+        'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite',
+        'openai/gpt-oss-120b', 'gemini-3.6-flash', 'gemini-3.8-flash',
+        'nvidia/nemotron-3-ultra-550b-a55b:free', '@cf/openai/gpt-oss-120b',
+        'command-a', 'gemma-4-31b-it'
+    ],
+    'plan': [
+        'gemini-3.8-flash', 'gemini-3.6-flash',
+        'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite',
+        'nvidia/nemotron-3-ultra-550b-a55b:free', '@cf/openai/gpt-oss-120b',
+        'command-a', 'openai/gpt-oss-120b', 'gemma-4-31b-it'
+    ],
+    'classify': [
+        'gemma-4-31b-it', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite',
+        'openai/gpt-oss-120b', 'gemini-3.6-flash', 'gemini-3.8-flash',
+        'nvidia/nemotron-3-ultra-550b-a55b:free', '@cf/openai/gpt-oss-120b',
+        'command-a'
+    ]
+}
+
+
+def llm_chain(task='chat'):
+    """The registry in the order this kind of request should try it."""
+    available = llm_registry()
+    by_model = {entry['model']: entry for entry in available}
+    order = LLM_TASK_ORDER.get(task) or LLM_TASK_ORDER['chat']
+
+    chain = [by_model[model] for model in order if model in by_model]
+
+    # Anything a future key adds that the order does not name yet still gets
+    # used, after the models this project ranked.
+    named = {entry['model'] for entry in chain}
+    chain.extend([entry for entry in available if entry['model'] not in named])
+
+    return chain
+
+
+def llm_buckets(now=None):
+    """(day key, minute key) in UTC, the way the providers count."""
+    now = now or utc_now()
+    return now.strftime('%Y-%m-%d'), now.strftime('%Y-%m-%dT%H:%M')
+
+
+def llm_state(model):
+    return mongo.db[LLM_STATE].find_one({'model': model}) or {}
+
+
+def llm_save_state(model, fields):
+    mongo.db[LLM_STATE].update_one(
+        {'model': model},
+        {'$set': fields},
+        upsert=True
+    )
+
+
+def llm_available(entry, budget, now=None):
+    """Whether this model may be called right now, and why not when it may not."""
+    now = now or utc_now()
+
+    state = llm_state(entry['model'])
+
+    for key in ('cooldown_until', 'breaker_until', 'disabled_until'):
+        until = state.get(key)
+        if isinstance(until, datetime) and until > now:
+            return False, key
+
+    day_key, minute_key = llm_buckets(now)
+
+    if state.get('day') == day_key and int(state.get('day_count') or 0) >= entry['rpd']:
+        return False, 'daily_quota'
+
+    if (
+        state.get('minute') == minute_key
+        and int(state.get('minute_count') or 0) >= entry['rpm']
+    ):
+        return False, 'minute_quota'
+
+    return True, ''
+
+
+def llm_count(entry, now=None):
+    """One call against this model's minute and day buckets."""
+    now = now or utc_now()
+    day_key, minute_key = llm_buckets(now)
+    state = llm_state(entry['model'])
+
+    day_count = int(state.get('day_count') or 0) if state.get('day') == day_key else 0
+    minute_count = (
+        int(state.get('minute_count') or 0)
+        if state.get('minute') == minute_key else 0
+    )
+
+    llm_save_state(entry['model'], {
+        'day': day_key, 'day_count': day_count + 1,
+        'minute': minute_key, 'minute_count': minute_count + 1
+    })
+
+
+def llm_fail(entry, kind, detail=''):
+    """Record a failed hop and open the breaker when it keeps failing."""
+    now = utc_now()
+    state = llm_state(entry['model'])
+    failures = int(state.get('consecutive_failures') or 0) + 1
+
+    fields = {
+        'consecutive_failures': failures,
+        'last_error': kind,
+        'last_error_at': now,
+        'last_error_detail': str(detail)[:200]
+    }
+
+    if failures >= LLM_BREAKER_AFTER:
+        fields['breaker_until'] = now + timedelta(minutes=LLM_BREAKER_MINUTES)
+
+    llm_save_state(entry['model'], fields)
+
+
+def llm_ok(entry):
+    llm_save_state(entry['model'], {
+        'consecutive_failures': 0,
+        'last_ok_at': utc_now()
+    })
+
+
+def llm_cool(entry, seconds=None, until=None, disable=False):
+    """Park a model: a short cooldown, a daily stop, or a provider that is out."""
+    now = utc_now()
+
+    if until is None:
+        until = now + timedelta(seconds=max(1, int(seconds or 60)))
+
+    key = 'disabled_until' if disable else 'cooldown_until'
+    llm_save_state(entry['model'], {key: until})
+
+
+def llm_next_midnight(now=None):
+    now = now or utc_now()
+    return (now + timedelta(days=1)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+
+
+def llm_retry_after(response):
+    """The seconds a provider asked us to wait, when it says so."""
+    raw = ''
+
+    try:
+        raw = response.headers.get('Retry-After', '') or ''
+    except Exception:
+        raw = ''
+
+    try:
+        return max(1, int(float(str(raw).strip())))
+    except (TypeError, ValueError):
+        return None
+
+
+def llm_reset_at(response):
+    """The moment a daily quota comes back, from the provider's own header."""
+    raw = ''
+
+    try:
+        raw = (
+            response.headers.get('X-RateLimit-Reset', '')
+            or response.headers.get('x-ratelimit-reset', '')
+        )
+    except Exception:
+        raw = ''
+
+    try:
+        stamp = int(float(str(raw).strip()))
+    except (TypeError, ValueError):
+        return None
+
+    # Either a unix stamp or a number of seconds from now.
+    if stamp > 1000000000:
+        return datetime.utcfromtimestamp(stamp)
+
+    return utc_now() + timedelta(seconds=max(1, stamp))
+
+
+def llm_is_daily_quota(response, detail):
+    text = ''
+
+    try:
+        text = (response.text or '')[:600]
+    except Exception:
+        text = ''
+
+    text = (text + ' ' + json.dumps(detail or {})[:600]).lower()
+
+    markers = (
+        'per day', 'per-day', 'daily', 'free-models-per-day',
+        'resource_exhausted', 'quota', 'exceeded your current quota'
+    )
+
+    return any(marker in text for marker in markers)
+
+
+class LLMResponse(object):
+    """The OpenAI-shaped answer every provider is translated into."""
+
+    def __init__(self, status_code, payload, text=''):
+        self.status_code = status_code
+        self._payload = payload
+        self.text = text
+
+    def json(self):
+        return self._payload
+
+
+def llm_openai_payload(text, model, usage=None):
+    return {
+        "id": "llm-" + str(int(time.time() * 1000)),
+        "object": "chat.completion",
+        "model": model,
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": text},
+                "finish_reason": "stop"
+            }
+        ],
+        "usage": usage or {}
+    }
+
+
+def llm_messages_text(messages):
+    """The whole conversation as one block, for providers without roles."""
+    lines = []
+
+    for message in messages or []:
+        role = str((message or {}).get('role') or 'user')
+        content = (message or {}).get('content')
+
+        if isinstance(content, list):
+            content = ' '.join(
+                str(part.get('text') or '')
+                for part in content
+                if isinstance(part, dict)
+            )
+
+        lines.append(role + ': ' + str(content or ''))
+
+    return '\n\n'.join(lines)
+
+
+def llm_gemini_parts(messages):
+    """Gemini keeps the system prompt apart from the turns."""
+    system = []
+    turns = []
+
+    for message in messages or []:
+        role = str((message or {}).get('role') or 'user')
+        content = (message or {}).get('content')
+
+        if isinstance(content, list):
+            content = ' '.join(
+                str(part.get('text') or '')
+                for part in content
+                if isinstance(part, dict)
+            )
+
+        content = str(content or '')
+
+        if role == 'system':
+            system.append(content)
+            continue
+
+        turns.append({
+            'role': 'model' if role == 'assistant' else 'user',
+            'parts': [{'text': content}]
+        })
+
+    return '\n\n'.join(system), turns
+
+
+def llm_call_gemini(entry, body, timeout):
+    key = os.environ.get('GEMINI_API_KEY', '').strip()
+    system, turns = llm_gemini_parts(body.get('messages'))
+
+    payload = {
+        'contents': turns or [{'role': 'user', 'parts': [{'text': 'Hello'}]}],
+        'generationConfig': {
+            'temperature': float(body.get('temperature', 0.3)),
+            'maxOutputTokens': int(body.get('max_tokens') or 2000)
+        }
+    }
+
+    if system:
+        payload['systemInstruction'] = {'parts': [{'text': system}]}
+
+    answer = requests.post(
+        'https://generativelanguage.googleapis.com/v1beta/models/'
+        + entry['model'] + ':generateContent',
+        headers={
+            'Content-Type': 'application/json',
+            'x-goog-api-key': key
+        },
+        json=payload,
+        timeout=timeout
+    )
+
+    if answer.status_code != 200:
+        return answer, ''
+
+    try:
+        detail = answer.json()
+    except Exception:
+        return answer, ''
+
+    candidates = detail.get('candidates') or []
+
+    if not candidates:
+        return answer, ''
+
+    parts = (
+        (candidates[0].get('content') or {}).get('parts') or []
+    )
+
+    text = ''.join(str(part.get('text') or '') for part in parts)
+
+    return answer, text.strip()
+
+
+def llm_call_openai_style(entry, body, timeout, url, headers):
+    payload = {
+        'model': entry['model'],
+        'messages': body.get('messages') or [],
+        'temperature': float(body.get('temperature', 0.3)),
+        'max_tokens': int(body.get('max_tokens') or 2000)
+    }
+
+    if entry['provider'] == 'groq' and body.get('reasoning_effort'):
+        payload['reasoning_effort'] = body['reasoning_effort']
+
+    if body.get('response_format'):
+        payload['response_format'] = body['response_format']
+
+    answer = requests.post(url, headers=headers, json=payload, timeout=timeout)
+
+    if answer.status_code != 200:
+        return answer, ''
+
+    try:
+        detail = answer.json()
+    except Exception:
+        return answer, ''
+
+    try:
+        text = detail['choices'][0]['message']['content']
+    except (KeyError, IndexError, TypeError):
+        return answer, ''
+
+    return answer, str(text or '').strip()
+
+
+def llm_call_cloudflare(entry, body, timeout):
+    account = os.environ.get('CLOUDFLARE_ACCOUNT_ID', '').strip()
+    token = os.environ.get('CLOUDFLARE_AI_TOKEN', '').strip()
+
+    answer = requests.post(
+        'https://api.cloudflare.com/client/v4/accounts/'
+        + account + '/ai/run/' + entry['model'],
+        headers={
+            'Authorization': 'Bearer ' + token,
+            'Content-Type': 'application/json'
+        },
+        json={
+            'messages': body.get('messages') or [],
+            'temperature': float(body.get('temperature', 0.3)),
+            'max_tokens': int(body.get('max_tokens') or 2000)
+        },
+        timeout=timeout
+    )
+
+    if answer.status_code != 200:
+        return answer, ''
+
+    try:
+        detail = answer.json()
+    except Exception:
+        return answer, ''
+
+    result = detail.get('result') or {}
+    text = result.get('response') or result.get('text') or ''
+
+    if isinstance(text, dict):
+        text = text.get('content') or ''
+
+    return answer, str(text or '').strip()
+
+
+def llm_call(entry, body, timeout, route='chat'):
+    """One provider call, translated into (response, text)."""
+    provider = entry['provider']
+
+    if provider == 'groq':
+        # The existing path already rotates keys and its own fallback model.
+        groq_body = dict(body)
+        groq_body['model'] = entry['model']
+        answer, served = groq_post(groq_body, route, timeout)
+
+        if answer.status_code != 200:
+            return answer, '', served
+
+        try:
+            detail = answer.json()
+        except Exception:
+            return answer, '', served
+
+        try:
+            return answer, str(
+                detail['choices'][0]['message']['content'] or ''
+            ).strip(), served
+        except (KeyError, IndexError, TypeError):
+            return answer, '', served
+
+    if provider == 'gemini':
+        answer, text = llm_call_gemini(entry, body, timeout)
+        return answer, text, entry['model']
+
+    if provider in ('openrouter', 'cohere', 'zai'):
+        urls = {
+            'openrouter': 'https://openrouter.ai/api/v1/chat/completions',
+            'cohere': 'https://api.cohere.ai/compatibility/v1/chat/completions',
+            'zai': 'https://api.z.ai/api/paas/v4/chat/completions'
+        }
+        keys = {
+            'openrouter': 'OPENROUTER_API_KEY',
+            'cohere': 'COHERE_API_KEY',
+            'zai': 'ZAI_API_KEY'
+        }
+        answer, text = llm_call_openai_style(
+            entry, body, timeout, urls[provider],
+            {
+                'Authorization': 'Bearer '
+                + os.environ.get(keys[provider], ''),
+                'Content-Type': 'application/json'
+            }
+        )
+        return answer, text, entry['model']
+
+    if provider == 'openrouter_removed':
+        return llm_call_openai_style(
+            entry, body, timeout,
+            'https://openrouter.ai/api/v1/chat/completions',
+            {
+                'Authorization': 'Bearer ' + os.environ.get('OPENROUTER_API_KEY', ''),
+                'Content-Type': 'application/json'
+            }
+        )
+
+    if provider == 'cohere':
+        return llm_call_openai_style(
+            entry, body, timeout,
+            'https://api.cohere.ai/compatibility/v1/chat/completions',
+            {
+                'Authorization': 'Bearer ' + os.environ.get('COHERE_API_KEY', ''),
+                'Content-Type': 'application/json'
+            }
+        )
+
+    if provider == 'zai':
+        return llm_call_openai_style(
+            entry, body, timeout,
+            'https://api.z.ai/api/paas/v4/chat/completions',
+            {
+                'Authorization': 'Bearer ' + os.environ.get('ZAI_API_KEY', ''),
+                'Content-Type': 'application/json'
+            }
+        )
+
+    if provider == 'cloudflare':
+        answer, text = llm_call_cloudflare(entry, body, timeout)
+        return answer, text, entry['model']
+
+    raise ValueError('unknown provider ' + str(provider))
+
+
+def llm_shrink(body):
+    """Drop the least useful context when a model says the prompt is too long.
+
+    The retrieved passages are the oldest long blocks, so the middle of a long
+    user turn and every system message stay; the tail of the conversation is
+    what the question is usually about.
+    """
+    messages = list(body.get('messages') or [])
+
+    if not messages:
+        return None
+
+    for index in range(len(messages) - 1, -1, -1):
+        content = messages[index].get('content')
+
+        if isinstance(content, str) and len(content) > 400:
+            messages[index] = dict(messages[index])
+            messages[index]['content'] = content[: int(len(content) * 0.5)]
+            return dict(body, messages=messages)
+
+    if len(messages) > 1:
+        return dict(body, messages=messages[1:])
+
+    return None
+
+
+def llm_is_context_error(response, detail):
+    text = ''
+
+    try:
+        text = (response.text or '')[:400]
+    except Exception:
+        text = ''
+
+    text = (text + ' ' + json.dumps(detail or {})[:400]).lower()
+
+    return any(
+        marker in text
+        for marker in ('context length', 'too long', 'maximum context',
+                       'context_length_exceeded', 'token limit')
+    )
+
+
+def llm_post(body, route, timeout):
+    """Ask the chain, in order, until one model answers.
+
+    Returns (response, model) with the same shape the Groq path returns, so
+    every caller keeps working. Failover happens only before an answer exists,
+    so the user never sees two half answers stitched together.
+    """
+    budget = 'long' if (
+        int(body.get('max_tokens') or 0) > 2000
+        or route == 'places'
+    ) else 'short'
+
+    messages = body.get('messages') or []
+
+    task = 'plan' if route == 'places' else 'chat'
+    candidates = llm_chain(task)
+
+    if budget == 'long':
+        # Long itineraries go to the models with room for them first; the
+        # short-turn models stay at the end of the chain rather than vanishing.
+        candidates = (
+            [e for e in candidates if e.get('long_ok')]
+            + [e for e in candidates if not e.get('long_ok')]
+        )
+
+    hop_notes = []
+
+    for entry in candidates:
+        ready, why = llm_available(entry, budget)
+
+        if not ready:
+            hop_notes.append(entry['model'] + ':' + str(why))
+            continue
+
+        attempt_body = dict(body)
+
+        # reasoning_effort belongs to the GPT-OSS family on Groq; every other
+        # provider rejects it.
+        if entry['provider'] != 'groq':
+            attempt_body.pop('reasoning_effort', None)
+
+        tried_after_5xx = False
+        shrunk = False
+
+        while True:
+            llm_count(entry)
+
+            try:
+                answer, text, served = llm_call(
+                    entry, attempt_body, timeout, route
+                )
+            except requests.Timeout:
+                llm_fail(entry, 'timeout')
+                break
+            except Exception as exc:
+                llm_fail(entry, 'network', exc)
+                break
+
+            status = answer.status_code
+
+            if status == 200 and text:
+                llm_ok(entry)
+
+                if entry['provider'] == 'groq':
+                    # Groq's own answer already has the shape the caller
+                    # reads, finish_reason included.
+                    return answer, served or entry['model']
+
+                return LLMResponse(
+                    200,
+                    llm_openai_payload(text, served or entry['model'])
+                ), served or entry['model']
+
+            if status == 200:
+                # A 200 with nothing usable in it is not an answer.
+                llm_fail(entry, 'empty_answer')
+                break
+
+            try:
+                detail = answer.json()
+            except Exception:
+                detail = {}
+
+            if status == 429:
+                seconds = llm_retry_after(answer)
+                reset = llm_reset_at(answer)
+
+                if reset and llm_is_daily_quota(answer, detail):
+                    llm_cool(entry, until=reset)
+                elif llm_is_daily_quota(answer, detail):
+                    llm_cool(entry, until=llm_next_midnight())
+                else:
+                    llm_cool(entry, seconds=seconds or 60)
+
+                llm_fail(entry, 'rate_limited', detail)
+                hop_notes.append(entry['model'] + ':429')
+                break
+
+            if status in (402, 403):
+                llm_cool(entry, until=llm_next_midnight(), disable=True)
+                llm_fail(entry, 'provider_disabled', detail)
+                hop_notes.append(entry['model'] + ':' + str(status))
+                break
+
+            if status == 400 and not llm_is_context_error(answer, detail):
+                return answer, served or entry['model']
+
+            if status == 400 and llm_is_context_error(answer, detail) and not shrunk:
+                smaller = llm_shrink(attempt_body)
+
+                if smaller is not None:
+                    attempt_body = smaller
+                    shrunk = True
+                    continue
+
+            if status == 503 and entry['provider'] == 'gemini':
+                llm_fail(entry, 'capacity', detail)
+                hop_notes.append(entry['model'] + ':503')
+                break
+
+            if 500 <= status < 600:
+                if not tried_after_5xx:
+                    tried_after_5xx = True
+                    time.sleep(0.4 + random.random() * 0.4)
+                    continue
+
+                llm_fail(entry, 'server_error', detail)
+                hop_notes.append(entry['model'] + ':5xx')
+                break
+
+            llm_fail(entry, 'http_' + str(status), detail)
+            hop_notes.append(entry['model'] + ':' + str(status))
+            break
+
+    # Nothing left: one short sentence a person can act on, never a trace.
+    app.logger.warning(
+        'llm router exhausted for route %s after %d hops: %s',
+        route,
+        len(hop_notes),
+        ', '.join(hop_notes) or 'nothing ready'
+    )
+
+    return LLMResponse(
+        503,
+        {
+            "error": {
+                "message": LLM_EXHAUSTED_MESSAGE,
+                "code": "all_models_busy"
+            }
+        },
+        text=LLM_EXHAUSTED_MESSAGE
+    ), 'none'
 
 
 # ============================================================
@@ -1925,11 +2707,12 @@ def emailjs_ready():
 
 def mail_configured():
     """
-    Whether this deployment can send anything at all.
-    """
-    if emailjs_ready():
-        return True
+    Whether this server can really send mail.
 
+    EmailJS is not counted on its own: its API refuses calls from a server
+    unless the account turns that on, so recovery stays off until a Brevo
+    key or an SMTP host is set rather than promising a link nobody sends.
+    """
     settings = mail_settings()
 
     if brevo_api_key():
@@ -1991,45 +2774,7 @@ def send_reset_mail(to_address, username, token):
         + body
     )
 
-    if emailjs_ready():
-
-        emailjs = emailjs_settings()
-
-        payload = {
-            "service_id": emailjs['service'],
-            "template_id": emailjs['template'],
-            "user_id": emailjs['public_key'],
-            "template_params": {
-                "to_email": to_address,
-                "to_name": str(username or ''),
-                "username": str(username or ''),
-                "reset_link": reset_link(token),
-                "message": body,
-                "subject": "Reset your Smart Traveller password"
-            }
-        }
-
-        if emailjs['private_key']:
-            payload['accessToken'] = emailjs['private_key']
-
-        try:
-            answer = requests.post(
-                'https://api.emailjs.com/api/v1.0/email/send',
-                json=payload,
-                timeout=20
-            )
-
-            if answer.status_code in (200, 201, 202):
-                return True
-
-            app.logger.warning(
-                'emailjs reset mail refused: %s %s',
-                answer.status_code,
-                (answer.text or '')[:200]
-            )
-
-        except Exception:
-            app.logger.exception('emailjs reset mail failed')
+    sent = False
 
     if brevo_api_key():
 
@@ -2056,49 +2801,105 @@ def send_reset_mail(to_address, username, token):
                 timeout=20
             )
 
-            return answer.status_code in (200, 201, 202)
+            sent = answer.status_code in (200, 201, 202)
 
         except Exception:
-            app.logger.exception('reset mail failed')
-            return False
+            app.logger.exception('brevo reset mail failed')
 
-    try:
-        server = smtplib.SMTP(
-            settings['host'],
-            settings['port'],
-            timeout=15
-        )
-
-        server.ehlo()
+    if not sent and settings['host']:
 
         try:
-            server.starttls()
-            server.ehlo()
-
-        except smtplib.SMTPException:
-            # A server that speaks TLS from the first byte.
-            pass
-
-        if settings['user']:
-            server.login(
-                settings['user'],
-                settings['password']
+            server = smtplib.SMTP(
+                settings['host'],
+                settings['port'],
+                timeout=15
             )
 
-        server.sendmail(
-            settings['sender'],
-            [to_address],
-            message.encode('utf-8')
+            server.ehlo()
+
+            try:
+                server.starttls()
+                server.ehlo()
+
+            except smtplib.SMTPException:
+                # A server that speaks TLS from the first byte.
+                pass
+
+            if settings['user']:
+                server.login(
+                    settings['user'],
+                    settings['password']
+                )
+
+            server.sendmail(
+                settings['sender'],
+                [to_address],
+                message.encode('utf-8')
+            )
+
+            server.quit()
+
+            sent = True
+
+        except Exception:
+            app.logger.exception('smtp reset mail failed')
+
+    # Last resort: the same account the browser uses. It only works when the
+    # EmailJS account allows server-side calls.
+    if not sent and emailjs_ready():
+        sent = send_reset_via_emailjs(
+            to_address,
+            username,
+            token,
+            body
         )
 
-        server.quit()
+    return sent
 
-        return True
+
+def send_reset_via_emailjs(to_address, username, token, body):
+    """
+    Hand the reset to EmailJS. True only when it took the message.
+    """
+    emailjs = emailjs_settings()
+
+    payload = {
+        "service_id": emailjs['service'],
+        "template_id": emailjs['template'],
+        "user_id": emailjs['public_key'],
+        "template_params": {
+            "to_email": to_address,
+            "to_name": str(username or ''),
+            "username": str(username or ''),
+            "reset_link": reset_link(token),
+            "message": body,
+            "subject": "Reset your Smart Traveller password"
+        }
+    }
+
+    if emailjs['private_key']:
+        payload['accessToken'] = emailjs['private_key']
+
+    try:
+        answer = requests.post(
+            'https://api.emailjs.com/api/v1.0/email/send',
+            json=payload,
+            timeout=20
+        )
+
+        if answer.status_code in (200, 201, 202):
+            return True
+
+        app.logger.warning(
+            'emailjs reset mail refused: %s %s',
+            answer.status_code,
+            (answer.text or '')[:200]
+        )
 
     except Exception:
-        app.logger.exception('reset mail failed')
-        return False
+        app.logger.exception('emailjs reset mail failed')
 
+    return False
 
 def hash_reset_token(token):
     """
@@ -9880,7 +10681,7 @@ def ai_forward(route):
 
     try:
 
-        upstream, served_by_model = groq_post(
+        upstream, served_by_model = llm_post(
             body,
             route,
             AI_UPSTREAM_TIMEOUT
