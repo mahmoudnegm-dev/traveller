@@ -20739,6 +20739,133 @@ def community_appeal_ban():
     }), 201
 
 
+# ============================================================
+# 43. STORAGE AND BACKUP
+#
+# Two questions an operator has to be able to answer without a dashboard
+# login: how much of the database is media, and can I take a copy of the
+# community out with me today. Both are admin only, and the export is one
+# gzipped file an admin downloads; nothing is written anywhere else.
+# ============================================================
+
+BACKUP_COLLECTIONS = (
+    'users',
+    'community_posts',
+    'community_post_comments',
+    'community_messages',
+    'community_notifications',
+    'community_reports',
+    'community_spam_flags',
+    'community_security_events',
+    'community_appeals',
+    'custom_rooms',
+    'community_contests',
+    'community_contest_entries',
+    'community_game_rounds',
+    'community_quiz_answers',
+    'community_follows',
+)
+
+BACKUP_DOC_LIMIT = 20000
+
+
+def json_ready(value):
+    """A document as something json can carry, without losing the id."""
+    if isinstance(value, dict):
+        return {str(key): json_ready(item) for key, item in value.items()}
+
+    if isinstance(value, (list, tuple)):
+        return [json_ready(item) for item in value]
+
+    if isinstance(value, datetime):
+        return value.isoformat()
+
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+
+    return str(value)
+
+
+@app.route('/api/admin/storage', methods=['GET'])
+def admin_storage():
+    """How much is data, how much is media, and how many rows there are."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    storage = {
+        "data_bytes": None,
+        "storage_bytes": None,
+        "index_bytes": None,
+        "media_bytes": 0,
+        "media_files": 0,
+        "collections": {}
+    }
+
+    try:
+        raw = mongo.db.command('dbStats')
+        storage['data_bytes'] = int(raw.get('dataSize') or 0)
+        storage['storage_bytes'] = int(raw.get('storageSize') or 0)
+        storage['index_bytes'] = int(raw.get('indexSize') or 0)
+    except Exception as problem:
+        storage['dbstats_error'] = type(problem).__name__
+
+    try:
+        for row in mongo.db['fs.files'].find({}, {"length": 1}):
+            storage['media_files'] += 1
+            storage['media_bytes'] += int(row.get('length') or 0)
+    except Exception as problem:
+        storage['media_error'] = type(problem).__name__
+
+    for name in BACKUP_COLLECTIONS:
+        try:
+            storage['collections'][name] = mongo.db[name].count_documents({})
+        except Exception as problem:
+            storage['collections'][name] = type(problem).__name__
+
+    return jsonify({"status": "success", "storage": storage}), 200
+
+
+@app.route('/api/admin/backup/export', methods=['GET'])
+def admin_backup_export():
+    """One gzipped file with the community's own rows in it."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    import gzip
+
+    taken_at = utc_now()
+    payload = {"taken_at": taken_at.isoformat(), "collections": {}}
+
+    for name in BACKUP_COLLECTIONS:
+        rows = list(
+            mongo.db[name].find({}).limit(BACKUP_DOC_LIMIT)
+        )
+        payload['collections'][name] = json_ready(rows)
+
+    raw = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+    packed = gzip.compress(raw)
+
+    audit(admin, 'backup.export', None, {
+        "bytes": len(packed),
+        "collections": len(BACKUP_COLLECTIONS)
+    })
+
+    response = make_response(packed)
+    response.headers['Content-Type'] = 'application/gzip'
+    response.headers['Content-Disposition'] = (
+        'attachment; filename=community-backup-%s.json.gz'
+        % taken_at.strftime('%Y%m%d-%H%M')
+    )
+
+    return response
+
+
 if __name__ == '__main__':
 
     app.run(
