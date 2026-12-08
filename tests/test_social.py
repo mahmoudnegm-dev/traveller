@@ -363,3 +363,43 @@ def test_closing_an_account_takes_its_social_rows(client):
         {'user': 'leaver'}) == 0
     assert not main.fs.exists(main.safe_object_id(uploaded['file_id']))
     assert main.mongo.db.users.find_one({'_id': other['_id']}) is not None
+
+
+# ------------------------------------------------------------------ stories
+
+def test_stories_come_back_in_one_strip_per_person(client):
+    guide = make_user('guide')
+    other = make_user('other')
+    reader = make_user('reader')
+
+    first = post(client, guide, kind='story', title=None,
+                 body='corniche tonight').get_json()['data']
+    second = post(client, guide, kind='story', title=None,
+                  body='felucca at dawn').get_json()['data']
+    third = post(client, other, kind='story', title=None,
+                 body='museum day').get_json()['data']
+
+    # A normal post is not a story.
+    post(client, guide, title='not a story', body='x')
+
+    view = client.get('/api/community/stories', headers=auth(reader))
+
+    assert view.status_code == 200
+
+    payload = view.get_json()
+
+    assert payload['count'] == 3
+    assert [strip['author']['username'] for strip in payload['authors']] == [
+        'other', 'guide']
+    assert payload['authors'][1]['count'] == 2
+    assert [story['post_id'] for story in payload['authors'][1]['stories']] == [
+        second['post_id'], first['post_id']]
+    assert payload['authors'][1]['latest_at'] == payload['authors'][1]['stories'][0]['created_at']
+
+    one_person = client.get('/api/community/stories?author=guide',
+                            headers=auth(reader)).get_json()
+
+    assert one_person['count'] == 2
+    assert len(one_person['authors']) == 1
+
+    assert client.get('/api/community/stories').status_code == 401

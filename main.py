@@ -4794,6 +4794,84 @@ def member_or_error(username):
 
 
 @app.route(
+    '/api/community/stories',
+    methods=['GET', 'OPTIONS']
+)
+def community_stories():
+    """
+    Stories, newest first, grouped by the person who posted them.
+
+    A story is a post with kind "story", so it carries the same author badge,
+    the same media and the same routes for replying and reacting. This is only
+    the read the page needs: one strip per person rather than a flat list.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        limit = normalize_limit(
+            request.args.get('limit', 30),
+            default=30,
+            maximum=100
+        )
+
+        query = visible_post_query()
+
+        query["kind"] = 'story'
+
+        author = (request.args.get('author') or '').strip()
+
+        if author:
+            query["username"] = author
+
+        before = parse_iso_datetime(request.args.get('before'))
+
+        if before:
+            query["created_at"] = {"$lt": before}
+
+        rows = list(
+            mongo.db.community_posts
+            .find(query)
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(limit)
+        )
+
+        strips = {}
+        order = []
+
+        for row in rows:
+
+            name = row.get('username')
+
+            if name not in strips:
+                strips[name] = []
+                order.append(name)
+
+            strips[name].append(build_post_response(row, me))
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "authors": [
+                {
+                    "author": forum_author(name),
+                    "count": len(strips[name]),
+                    "latest_at": strips[name][0]['created_at'],
+                    "stories": strips[name]
+                }
+                for name in order
+            ]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
     '/api/community/follow/<username>',
     methods=['POST', 'DELETE', 'OPTIONS']
 )
@@ -7114,6 +7192,14 @@ AI_MAX_BODY_BYTES = 32 * 1024
 
 AI_UPSTREAM_TIMEOUT = 35
 
+# A full itinerary with reasoning in front of it does not fit in 1000 tokens.
+# The cap is high enough that the answer, not the thinking, is what ends.
+AI_MAX_TOKENS_DEFAULT = 8000
+
+AI_MAX_TOKENS_CAP = 16000
+
+AI_REASONING_EFFORTS = {'low', 'medium', 'high'}
+
 AI_RATE_LIMIT = 30
 
 AI_RATE_WINDOW = 600
@@ -7243,11 +7329,77 @@ def ai_forward(route):
     if 'temperature' in data:
         body['temperature'] = data['temperature']
 
-    if 'max_tokens' in data:
-        body['max_tokens'] = min(
-            int(data['max_tokens']),
-            1000
-        )
+    # The caller's own ceiling, raised only as far as the cap allows. Without
+    # one, a default big enough for a whole itinerary after reasoning.
+    requested = data.get('max_tokens')
+
+    if requested is None:
+
+        body['max_tokens'] = AI_MAX_TOKENS_DEFAULT
+
+    else:
+
+        try:
+            requested = int(requested)
+        except (TypeError, ValueError):
+
+            return jsonify({
+                "error": {
+                    "message": "max_tokens must be a number"
+                },
+                "field": "max_tokens"
+            }), 400
+
+        if requested < 1:
+
+            return jsonify({
+                "error": {
+                    "message": "max_tokens must be positive"
+                },
+                "field": "max_tokens"
+            }), 400
+
+        body['max_tokens'] = min(requested, AI_MAX_TOKENS_CAP)
+
+    # JSON mode, when the page asks for it.
+    response_format = data.get('response_format')
+
+    if response_format is not None:
+
+        allowed_formats = ('json_object', 'json_schema', 'text')
+
+        if (
+            not isinstance(response_format, dict)
+            or response_format.get('type') not in allowed_formats
+        ):
+
+            return jsonify({
+                "error": {
+                    "message": "response_format.type not allowed"
+                },
+                "field": "response_format"
+            }), 400
+
+        body['response_format'] = response_format
+
+    # Reasoning tokens are spent out of the same budget as the answer, so the
+    # default is the cheapest thinking this model offers. A caller that wants
+    # more can say so.
+    effort = data.get('reasoning_effort')
+
+    if effort is None:
+        effort = 'low'
+
+    if effort not in AI_REASONING_EFFORTS:
+
+        return jsonify({
+            "error": {
+                "message": "reasoning_effort not allowed"
+            },
+            "field": "reasoning_effort"
+        }), 400
+
+    body['reasoning_effort'] = effort
 
     if route == 'places':
         body['response_format'] = {
@@ -7306,7 +7458,29 @@ def ai_forward(route):
             }
         }), upstream.status_code
 
-    return jsonify(upstream.json()), 200
+    payload = upstream.json()
+
+    # Say out loud what the upstream said about how it ended, so a page can
+    # tell "the model was cut off" from "the model failed".
+    try:
+
+        choice = (payload.get('choices') or [{}])[0]
+
+        payload['finish_reason'] = choice.get('finish_reason')
+
+        payload['content_length'] = len(
+            (choice.get('message') or {}).get('content') or ''
+        )
+
+        payload['max_tokens'] = body['max_tokens']
+
+        payload['reasoning_effort'] = body['reasoning_effort']
+
+    except Exception:
+
+        pass
+
+    return jsonify(payload), 200
 
 
 @app.route(
