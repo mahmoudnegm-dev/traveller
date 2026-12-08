@@ -1693,6 +1693,24 @@ def create_indexes():
             [("status", 1), ("created_at", -1)]
         )
 
+        # Retention. A notification a year old, a security line half a year
+        # old and a story past its own expiry are not worth the space or the
+        # exposure: Mongo removes them itself.
+        mongo.db.community_notifications.create_index(
+            "created_at",
+            expireAfterSeconds=365 * 24 * 60 * 60
+        )
+
+        mongo.db[SECURITY_EVENTS_COLLECTION].create_index(
+            "created_at",
+            expireAfterSeconds=180 * 24 * 60 * 60
+        )
+
+        mongo.db[HIGHLIGHTS_COLLECTION].create_index(
+            "expires_at",
+            expireAfterSeconds=0
+        )
+
     except Exception:
         # Never prevent the application from starting
         # because an index already exists or MongoDB temporarily
@@ -18299,6 +18317,35 @@ def admin_groups():
         .limit(200)
     )
 
+    # Three counts per row would be three queries per group. One pass each,
+    # grouped by the key the list already holds, answers all of them.
+    rooms = [row.get('room_id') for row in rows if row.get('room_id')]
+    room_keys = [str(room) for room in rooms]
+
+    message_counts = {}
+    post_counts = {}
+    report_counts = {}
+
+    if rooms:
+
+        for row in mongo.db.community_messages.aggregate([
+            {"$match": {"room": {"$in": rooms}}},
+            {"$group": {"_id": "$room", "n": {"$sum": 1}}}
+        ]):
+            message_counts[row['_id']] = row['n']
+
+        for row in mongo.db.community_posts.aggregate([
+            {"$match": {"room": {"$in": rooms}}},
+            {"$group": {"_id": "$room", "n": {"$sum": 1}}}
+        ]):
+            post_counts[row['_id']] = row['n']
+
+        for row in mongo.db[REPORTS_COLLECTION].aggregate([
+            {"$match": {"target_id": {"$in": room_keys}}},
+            {"$group": {"_id": "$target_id", "n": {"$sum": 1}}}
+        ]):
+            report_counts[row['_id']] = row['n']
+
     groups = []
 
     for row in rows:
@@ -18313,16 +18360,11 @@ def admin_groups():
             "privacy": group_privacy(row),
             "creator": row.get('creator'),
             "member_count": len(members),
-            "post_count": group_post_count(row.get('room_id')),
-            "message_count": admin_count(
-                'community_messages',
-                {"room": row.get('room_id')}
-            ),
+            "post_count": post_counts.get(row.get('room_id'), 0),
+            "message_count": message_counts.get(row.get('room_id'), 0),
             "closed": bool(row.get('closed')),
             "hidden": bool(row.get('hidden')),
-            "reports": mongo.db[REPORTS_COLLECTION].count_documents({
-                "target_id": str(row.get('room_id') or '')
-            }),
+            "reports": report_counts.get(str(row.get('room_id') or ''), 0),
             "moderators": moderators,
             "created_at": iso_utc(row['created_at'])
             if row.get('created_at') else None
