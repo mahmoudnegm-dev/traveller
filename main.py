@@ -3861,6 +3861,7 @@ MAX_DISPLAY_NAME = 40
 
 # The page puts this straight into an <img src>.
 MAX_PROFILE_PIC_URL = 500
+MAX_LIST_LABEL = 40
 MAX_COUNTRY = 80
 MAX_HISTORY_ENTRIES = 20
 MAX_HISTORY_PLACE = 80
@@ -3939,6 +3940,11 @@ def profile_payload(user):
         "bio": user.get('bio') or '',
         "country": user.get('country') or '',
         "egypt_history": list(user.get('egypt_history') or []),
+        "cover_image": user.get('cover_image') or '',
+        "interests": list(user.get('interests') or []),
+        "favorite_destinations": list(user.get('favorite_destinations') or []),
+        "visited_places": list(user.get('visited_places') or []),
+        "privacy": (user.get('privacy') or 'public'),
         "verified": bool(user.get('verified')),
         "verification": {
             "granted_by": verification.get('granted_by_username'),
@@ -3997,6 +4003,54 @@ def member_profile(username):
         "status": "success",
         "profile": profile_payload(target)
     }), 200
+
+
+def clean_text_list(value, limit, field):
+    """
+    A short list of short labels, or a problem to report back.
+
+    Each entry is trimmed, length-capped and de-duplicated case-insensitively,
+    so the profile shows what the owner typed and nothing else.
+    """
+    if value is None:
+        return [], None
+
+    if not isinstance(value, list):
+        return None, "The %s must be a list of short labels." % field
+
+    cleaned = []
+    seen = set()
+
+    for entry in value:
+
+        if not isinstance(entry, str):
+            return None, "The %s must be a list of short labels." % field
+
+        label = entry.strip()
+
+        if not label:
+            continue
+
+        if len(label) > MAX_LIST_LABEL:
+            return None, (
+                "Each entry in the %s must be %d characters or fewer."
+                % (field, MAX_LIST_LABEL)
+            )
+
+        key = label.lower()
+
+        if key in seen:
+            continue
+
+        seen.add(key)
+        cleaned.append(label)
+
+        if len(cleaned) > limit:
+            return None, (
+                "The %s can hold at most %d entries." % (field, limit)
+            )
+
+    return cleaned, None
 
 
 @app.route(
@@ -4201,6 +4255,76 @@ def update_profile():
                 }), 400
 
             update_fields['egypt_history'] = entries
+
+        if 'cover_image' in data:
+
+            cover = data.get('cover_image')
+
+            if cover is not None and not isinstance(cover, str):
+                return jsonify({
+                    "status": "error",
+                    "message": "The cover must be a picture address.",
+                    "field": "cover_image"
+                }), 400
+
+            cover = (cover or '').strip()
+
+            if (
+                len(cover) > MAX_PROFILE_PIC_URL
+                or (
+                    cover
+                    and not (
+                        cover.startswith('http://')
+                        or cover.startswith('https://')
+                        or cover.startswith('/')
+                    )
+                )
+            ):
+                return jsonify({
+                    "status": "error",
+                    "message": "The cover must be a picture address.",
+                    "field": "cover_image"
+                }), 400
+
+            update_fields['cover_image'] = cover
+
+        for field, limit in (
+            ('interests', 12),
+            ('favorite_destinations', 12),
+            ('visited_places', 40)
+        ):
+
+            if field in data:
+
+                cleaned, problem = clean_text_list(
+                    data.get(field),
+                    limit,
+                    field.replace('_', ' ')
+                )
+
+                if problem:
+                    return jsonify({
+                        "status": "error",
+                        "message": problem,
+                        "field": field
+                    }), 400
+
+                update_fields[field] = cleaned
+
+        if 'privacy' in data:
+
+            privacy = str(
+                data.get('privacy') or 'public'
+            ).strip().lower()
+
+            if privacy not in ('public', 'private'):
+                return jsonify({
+                    "status": "error",
+                    "message": "Privacy is either public or private.",
+                    "field": "privacy"
+                }), 400
+
+            update_fields['privacy'] = privacy
 
         if update_fields:
 
