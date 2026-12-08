@@ -3844,6 +3844,23 @@ def purge_account(user):
         {"user": username}
     ).deleted_count
 
+    # Every file this account ever uploaded, attached or not. An upload that
+    # was never put in a message or a post is still theirs, and its URL is a
+    # capability: while the bytes are there the media route keeps serving them
+    # to anyone holding the link, after the account is gone.
+    # This runs last, so it only picks up what the deletions above left.
+    unattached_files = 0
+
+    for leftover in mongo.db.fs.files.find({"metadata.username": username}):
+
+        try:
+            fs.delete(leftover['_id'])
+            unattached_files += 1
+        except Exception:
+            continue
+
+    removed['unattached_files'] = unattached_files
+
     # Rooms the account opened stay: other people are still in them, and
     # closing a room is a moderation decision, not an account one.
     removed['account'] = mongo.db.users.delete_one(
