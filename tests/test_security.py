@@ -107,6 +107,10 @@ def test_no_route_was_renamed_or_removed(app):
     ('get', '/api/admin/reports'),
     ('post', '/api/admin/reports/507f1f77bcf86cd799439011/resolve'),
     ('post', '/api/admin/posts/507f1f77bcf86cd799439011/hide'),
+    ('get', '/api/community/users/mona'),
+    ('get', '/api/community/highlights/mona'),
+    ('post', '/api/community/highlights'),
+    ('delete', '/api/community/highlights/507f1f77bcf86cd799439011'),
 ])
 def test_anonymous_caller_is_refused(client, method, path):
     response = getattr(client, method)(path, json={})

@@ -6922,6 +6922,14 @@ def community_feed():
 
             query["username"] = {"$in": authors}
 
+        # One account's posts, newest first, with the same paging and the same
+        # shape as the whole feed. A hidden post still obeys the viewer rule,
+        # so it stays out of a stranger's copy of this feed.
+        author = (request.args.get('author') or '').strip()
+
+        if author:
+            query["username"] = author
+
         before = parse_iso_datetime(request.args.get('before'))
 
         after = parse_iso_datetime(request.args.get('after'))
@@ -10184,6 +10192,309 @@ def admin_hide_post(post_id):
             "hidden": hidden,
             "hidden_by": admin.get('username') if hidden else None,
             "hidden_at": iso_utc(now) if hidden else None
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+# ============================================================
+# 39. MEMBER PROFILE AND HIGHLIGHTS
+# ============================================================
+
+# A highlight is a titled group of someone's own stories, kept by id. Nothing
+# is copied: the story stays the story, so editing one changes it everywhere,
+# and a deleted story simply stops being found by the read below.
+
+HIGHLIGHTS_COLLECTION = 'community_highlights'
+
+MAX_HIGHLIGHT_TITLE = 40
+
+MAX_HIGHLIGHT_STORIES = 30
+
+
+def live_stories(username, story_ids):
+    """The caller's own stories among these ids, in the order given."""
+    wanted = []
+
+    for value in story_ids or []:
+
+        text = str(value or '').strip()
+
+        if text and text not in wanted:
+
+            wanted.append(text)
+
+    objects = [
+        object_id for object_id in (safe_object_id(value) for value in wanted)
+        if object_id
+    ]
+
+    if not objects:
+
+        return []
+
+    rows = mongo.db.community_posts.find({
+        "_id": {"$in": objects},
+        "kind": "story",
+        "username": username,
+        "hidden": {"$ne": True}
+    })
+
+    found = {str(row['_id']): row for row in rows}
+
+    return [found[value] for value in wanted if value in found]
+
+
+def story_cover(stories):
+    """The first picture in the newest story, which is the strip's cover."""
+    for story in stories:
+
+        for item in (story.get('media') or []):
+
+            url = (item or {}).get('url')
+
+            if url:
+                return url
+
+    return None
+
+
+@app.route(
+    '/api/community/users/<username>',
+    methods=['GET']
+)
+def community_member_profile(username):
+    """One account's card: who they are, and how much they have written."""
+    try:
+
+        target, error = member_or_error(username)
+
+        if error:
+            return error
+
+        name = target.get('username')
+
+        me = actor_username()
+
+        joined = target.get('community_joined_at') or target.get('created_at')
+
+        counts = follow_counts(name)
+
+        counts["posts"] = mongo.db.community_posts.count_documents({
+            "username": name,
+            "room": None,
+            "hidden": {"$ne": True}
+        })
+
+        return jsonify({
+            "status": "success",
+            "username": name,
+            "profile_pic": target.get('profile_pic') or DEFAULT_PROFILE_PIC,
+            "verified": bool(target.get('verified')),
+            "joined_at": forum_time(joined),
+            "counts": {
+                "posts": counts["posts"],
+                "followers": counts["followers"],
+                "following": counts["following"]
+            },
+            "you_follow": is_following(me, name),
+            "follows_you": is_following(name, me)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/highlights/<username>',
+    methods=['GET']
+)
+def community_highlights(username):
+    """Someone's highlights, newest first, with the stories they still hold."""
+    try:
+
+        target, error = member_or_error(username)
+
+        if error:
+            return error
+
+        name = target.get('username')
+
+        me = actor_username()
+
+        rows = list(
+            mongo.db[HIGHLIGHTS_COLLECTION]
+            .find({"username": name})
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(50)
+        )
+
+        data = []
+
+        for row in rows:
+
+            stories = live_stories(name, row.get('story_ids'))
+
+            # A highlight whose stories are all gone has nothing to show, so
+            # it drops out of the strip rather than opening on an empty page.
+            if not stories:
+                continue
+
+            saved = saved_post_ids(me, stories)
+
+            data.append({
+                "highlight_id": str(row['_id']),
+                "title": row.get('title'),
+                "cover_url": story_cover(stories),
+                "count": len(stories),
+                "stories": [
+                    build_post_response(story, me, saved) for story in stories
+                ]
+            })
+
+        return jsonify(data), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/highlights',
+    methods=['POST', 'OPTIONS']
+)
+def community_create_highlight():
+    """Group some of your own stories under a title."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        user = getattr(g, 'current_user', None)
+
+        data = request.get_json(silent=True) or {}
+
+        title = data.get('title')
+
+        if not isinstance(title, str) or not title.strip():
+
+            return jsonify({
+                "status": "error",
+                "message": "Give the highlight a title.",
+                "field": "title"
+            }), 400
+
+        title = title.strip()
+
+        if len(title) > MAX_HIGHLIGHT_TITLE:
+
+            return jsonify({
+                "status": "error",
+                "message": "That title is too long.",
+                "field": "title"
+            }), 400
+
+        story_ids = data.get('story_ids')
+
+        if not isinstance(story_ids, list) or not story_ids:
+
+            return jsonify({
+                "status": "error",
+                "message": "Pick at least one story.",
+                "field": "story_ids"
+            }), 400
+
+        if len(story_ids) > MAX_HIGHLIGHT_STORIES:
+
+            return jsonify({
+                "status": "error",
+                "message": "That is too many stories for one highlight.",
+                "field": "story_ids"
+            }), 400
+
+        name = user.get('username')
+
+        stories = live_stories(name, story_ids)
+
+        asked = {str(value or '').strip() for value in story_ids}
+
+        # An id that is missing, is not a story, is hidden, or belongs to
+        # someone else is not the caller's to collect.
+        if len(stories) != len(asked):
+
+            return jsonify({
+                "status": "error",
+                "message": "story_ids must be your own stories.",
+                "field": "story_ids"
+            }), 400
+
+        row = {
+            "username": name,
+            "title": title,
+            "story_ids": [str(story['_id']) for story in stories],
+            "created_at": utc_now()
+        }
+
+        result = mongo.db[HIGHLIGHTS_COLLECTION].insert_one(row)
+
+        row['_id'] = result.inserted_id
+
+        return jsonify({
+            "status": "success",
+            "highlight_id": str(row['_id']),
+            "title": title,
+            "count": len(stories),
+            "cover_url": story_cover(stories)
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/highlights/<highlight_id>',
+    methods=['DELETE']
+)
+def community_delete_highlight(highlight_id):
+    """The owner takes their own highlight down. The stories stay."""
+    try:
+
+        user = getattr(g, 'current_user', None)
+
+        object_id = safe_object_id(highlight_id)
+
+        if not object_id:
+
+            return jsonify({
+                "status": "error",
+                "message": "Highlight not found"
+            }), 404
+
+        row = mongo.db[HIGHLIGHTS_COLLECTION].find_one({"_id": object_id})
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "Highlight not found"
+            }), 404
+
+        if row.get('username') != user.get('username'):
+
+            return jsonify({
+                "status": "error",
+                "message": "You can only delete your own highlights."
+            }), 403
+
+        mongo.db[HIGHLIGHTS_COLLECTION].delete_one({"_id": row['_id']})
+
+        return jsonify({
+            "status": "success",
+            "highlight_id": str(row['_id']),
+            "deleted": True
         }), 200
 
     except Exception as e:
