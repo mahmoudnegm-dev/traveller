@@ -4185,6 +4185,23 @@ def delete_my_account():
 
 FORUM_KINDS = ('post', 'story', 'tip')
 
+# The kinds a feed post can carry. A story is deliberately not one of them: it
+# lives in the strip, once per person, and a card that repeats it only pushes
+# what people wrote down the page. A tip stays verified-only (see the create
+# path), the rest are open to anyone signed in.
+FEED_KINDS = (
+    'post',
+    'tip',
+    'experience',
+    'recommendation',
+    'question',
+    'itinerary',
+    'review'
+)
+
+# Everything the create path accepts: the feed kinds plus the story.
+POST_KINDS = FORUM_KINDS + tuple(k for k in FEED_KINDS if k not in FORUM_KINDS)
+
 MAX_POST_TITLE = 140
 
 MAX_POST_BODY = 5000
@@ -4359,7 +4376,7 @@ def forum_create_post():
 
         kind = (data.get('kind') or 'post')
 
-        if kind not in FORUM_KINDS:
+        if kind not in POST_KINDS:
 
             return jsonify({
                 "status": "error",
@@ -4515,7 +4532,7 @@ def forum_list_posts():
 
         if kind:
 
-            if kind not in FORUM_KINDS:
+            if kind not in POST_KINDS:
 
                 return jsonify({
                     "status": "error",
@@ -6046,7 +6063,7 @@ def community_feed():
 
         scope = (request.args.get('scope') or 'everyone').strip()
 
-        if scope not in ('everyone', 'following'):
+        if scope not in ('everyone', 'following', 'mine'):
 
             return jsonify({
                 "status": "error",
@@ -6055,6 +6072,31 @@ def community_feed():
             }), 400
 
         query = visible_post_query()
+
+        # A story belongs in the strip, not in the feed: the strip already
+        # shows it once per person, and a card here would repeat it and push
+        # what people actually wrote down the page.
+        query["kind"] = {"$ne": "story"}
+
+        kind = (request.args.get('kind') or '').strip()
+
+        if kind:
+
+            if kind not in FEED_KINDS:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Unknown post kind.",
+                    "field": "kind"
+                }), 400
+
+            query["kind"] = kind
+
+        # My Posts: the caller's own, resolved from the token like everything
+        # else, so there is no way to ask for someone else's by accident.
+        if scope == 'mine':
+
+            query["username"] = me
 
         if scope == 'following':
 

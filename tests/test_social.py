@@ -441,3 +441,106 @@ def test_a_post_with_no_text_at_all_is_still_refused(client):
 
     assert response.status_code == 400
     assert response.get_json()['field'] == 'body'
+
+
+# --------------------------------------------- feed scopes and post kinds
+
+def test_the_feed_leaves_stories_to_the_strip(client):
+    """A story is shown once, in the strip, and not again as a feed card."""
+
+    writer = make_user('storyteller')
+
+    story = post(client, writer, body='a ring, not a card',
+                 title=None, kind='story')
+
+    assert story.status_code == 201
+
+    written = post(client, writer, body='a card worth reading')
+
+    assert written.status_code == 201
+
+    feed = client.get('/api/community/feed',
+                      headers=auth(writer)).get_json()
+
+    ids = [row['post_id'] for row in feed['data']]
+
+    assert written.get_json()['data']['post_id'] in ids
+    assert story.get_json()['data']['post_id'] not in ids
+
+    # The strip still has it, so nothing was lost by leaving it out.
+    strip = client.get('/api/community/stories',
+                       headers=auth(writer)).get_json()
+
+    assert any(
+        row['post_id'] == story.get_json()['data']['post_id']
+        for author in strip['authors']
+        for row in author['stories']
+    )
+
+
+def test_my_posts_scope_is_the_callers_own_and_nothing_else(client):
+    me = make_user('mine_owner')
+    other = make_user('mine_other')
+
+    mine = post(client, me, body='mine').get_json()['data']
+    theirs = post(client, other, body='theirs').get_json()['data']
+
+    rows = client.get('/api/community/feed?scope=mine',
+                      headers=auth(me)).get_json()['data']
+
+    ids = [row['post_id'] for row in rows]
+
+    assert mine['post_id'] in ids
+    assert theirs['post_id'] not in ids
+
+    # The scope is the token's, not a parameter's: asking for someone else's
+    # name changes nothing.
+    snooped = client.get(
+        '/api/community/feed?scope=mine&username=mine_other',
+        headers=auth(me)
+    ).get_json()
+
+    assert [row['post_id'] for row in snooped['data']] == [mine['post_id']]
+
+
+def test_the_feed_can_be_narrowed_to_one_kind(client):
+    writer = make_user('kinds')
+
+    question = post(client, writer, body='Where is the ferry?',
+                    kind='question')
+
+    assert question.status_code == 201
+    assert question.get_json()['data']['kind'] == 'question'
+
+    plain = post(client, writer, body='Just a note')
+
+    rows = client.get('/api/community/feed?kind=question',
+                      headers=auth(writer)).get_json()['data']
+
+    assert [row['post_id'] for row in rows] == [
+        question.get_json()['data']['post_id']
+    ]
+    assert plain.get_json()['data']['post_id'] not in [
+        row['post_id'] for row in rows
+    ]
+
+
+def test_every_composer_kind_is_accepted_and_story_is_not_a_feed_kind(client):
+    writer = make_user('composer')
+
+    for kind in ('experience', 'recommendation', 'itinerary', 'review'):
+
+        made = post(client, writer, body='written as ' + kind, kind=kind)
+
+        assert made.status_code == 201, kind
+        assert made.get_json()['data']['kind'] == kind
+
+    # A tip is advice other people act on, so it stays verified-only.
+    assert post(client, writer, body='a tip', kind='tip').status_code == 403
+
+    # The feed filter does not take a story: the strip owns it.
+    assert client.get('/api/community/feed?kind=story',
+                      headers=auth(writer)).status_code == 400
+
+    # And nothing invents a kind the app never wrote.
+    assert post(client, writer, body='x', kind='announcement').status_code == 400
