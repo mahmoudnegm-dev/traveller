@@ -8,3 +8,4 @@ pymongo
 dnspython
 werkzeug
 requests
+pywebpush

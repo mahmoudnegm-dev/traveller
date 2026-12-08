@@ -19,7 +19,9 @@ staff, site settings), data retention, daily backup with admin download.
 
 - Super admin is not a separate role; admins and moderators are the two levels.
 - Badges exist as points and levels, not as a badge catalogue with awards.
-- Group creation has no approval queue; a moderator can close a group instead.
+- Group creation passes staff review: a member's new group waits as `pending`
+  until an admin approves it (`POST /api/admin/groups/<room_id>/review`), and
+  the decision is audited and the creator notified.
 - Real-time is polling, not websockets (a Hobby-plan constraint).
 - Mobile layout is verified by hand, not by an automated test.
 
@@ -36,3 +38,27 @@ staff, site settings), data retention, daily backup with admin download.
   about 100 bytes.
 - Vercel Hobby: one cron run a day, no websockets, function time limits.
 - MonsterASP: static hosting only.
+
+
+## Added since the first review
+
+- Hashtags: a post keeps up to ten tags, extracted when it is written and again
+  when it is edited, in any script. Trending (last 30 days), a tag page, and
+  staff can switch a tag off or back on without touching what anybody wrote.
+- Badges: a catalogue of eight, each earned by a count (posts, stories,
+  comments, contests, wins, quiz answers, game rounds). The day is kept, a badge
+  is never taken back when the count falls, the profile shows the earned ones
+  with progress on the rest, and the admin panel counts holders per badge.
+- Push notifications (Web Push, VAPID): a browser can subscribe, the server
+  sends the kinds that concern one person, dead subscriptions are cleaned up,
+  and with no keys set the site behaves exactly as before. Needs
+  VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT in the environment.
+
+## Blocked, waiting on a decision
+
+- Off-site backup. The daily copy lives in the same Atlas cluster as the data,
+  so a lost cluster loses the copies with it. An off-site destination needs a
+  paid or third-party account, which is the owner's call.
+- A separate Super Admin account. Today the admin role and ADMIN_USERNAMES both
+  grant the full panel; splitting a super-admin tier changes who can do what,
+  and that is the owner's decision, not a build step.

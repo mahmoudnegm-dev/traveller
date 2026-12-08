@@ -7,6 +7,20 @@ from bson.objectid import ObjectId
 from bson import json_util
 from gridfs import GridFS
 from datetime import datetime, timedelta, timezone
+
+# Web Push is optional: without the library or the keys the site runs
+# exactly as before and the endpoints say push is not configured.
+try:
+
+    from pywebpush import webpush, WebPushException
+
+except Exception:
+
+    webpush = None
+
+    class WebPushException(Exception):
+
+        response = None
 import base64
 import hashlib
 import io
@@ -6301,6 +6315,10 @@ def purge_account(user):
         {"username": username}
     ).deleted_count
 
+    removed['push_devices'] = mongo.db[PUSH_COLLECTION].delete_many(
+        {"username": username}
+    ).deleted_count
+
     # The forum: the posts go, and the replies under them go with them. A
     # reply left on someone else's post is removed and that post's counter is
     # corrected, so no post ends up claiming replies that are not there.
@@ -8371,6 +8389,14 @@ def notify(user, kind, actor, **extra):
     row.update(extra)
 
     mongo.db[NOTIFICATION_COLLECTION].insert_one(row)
+
+    try:
+
+        push_for_notification(user, kind, actor, extra)
+
+    except Exception as push_error:
+
+        print('[push] could not send', repr(push_error)[:120])
 
     return row
 
@@ -20207,6 +20233,136 @@ MAX_LEVELS = 10
 # 59b. BADGES
 # ============================================================
 
+
+# ============================================================
+# 59c. PUSH NOTIFICATIONS
+# ============================================================
+
+PUSH_COLLECTION = 'community_push_subscriptions'
+
+# Five devices is a person, not a fleet.
+MAX_PUSH_DEVICES = 5
+
+# The kinds worth a buzz on the phone: things done to you, not the whole
+# room talking.
+PUSH_KINDS = (
+    'follow',
+    'comment',
+    'reply',
+    'mention',
+    'message',
+    'friend_request',
+    'friend_accepted',
+    'group_added',
+    'group_review',
+    'appeal_result',
+    'contest_result',
+    'contest_announcement',
+    'announcement'
+)
+
+
+def push_settings():
+    """The VAPID keys, read from the environment. No key, no push."""
+    public = (os.environ.get('VAPID_PUBLIC_KEY') or '').strip()
+    private = (os.environ.get('VAPID_PRIVATE_KEY') or '').strip()
+    subject = (
+        os.environ.get('VAPID_SUBJECT')
+        or 'mailto:admin@smart-traveller.app'
+    ).strip()
+
+    return {
+        "enabled": bool(webpush and public and private),
+        "public": public,
+        "private": private,
+        "subject": subject
+    }
+
+
+def push_send(username, title, body, url='/community.html'):
+    """One push per device this account has, and the dead ones cleared.
+
+    Never raises: a push that fails must not take the notification down with
+    it, because the notification itself is already saved.
+    """
+    settings = push_settings()
+
+    if not settings['enabled'] or not username:
+
+        return 0
+
+    rows = list(
+        mongo.db[PUSH_COLLECTION].find({"username": username})
+    )
+
+    sent = 0
+    dead = []
+
+    for row in rows:
+
+        subscription = row.get('subscription') or {}
+
+        try:
+
+            webpush(
+                subscription_info=subscription,
+                data=json.dumps({
+                    "title": title,
+                    "body": body,
+                    "url": url
+                }),
+                vapid_private_key=settings['private'],
+                vapid_claims={"sub": settings['subject']},
+                timeout=5
+            )
+
+            sent += 1
+
+        except WebPushException as push_error:
+
+            status = getattr(
+                getattr(push_error, 'response', None),
+                'status_code',
+                None
+            )
+
+            # 404 and 410 mean the browser threw the subscription away.
+            if status in (404, 410):
+
+                dead.append(row['_id'])
+
+            else:
+
+                print('[push] refused', status)
+
+        except Exception as push_error:
+
+            print('[push] failed', repr(push_error)[:120])
+
+    if dead:
+
+        mongo.db[PUSH_COLLECTION].delete_many({"_id": {"$in": dead}})
+
+    return sent
+
+
+def push_for_notification(user, kind, actor, extra):
+    """The line a phone shows for one saved notification."""
+    if kind not in PUSH_KINDS:
+
+        return 0
+
+    preview = (extra or {}).get('preview') or (extra or {}).get('text') or ''
+
+    body = ('%s: %s' % (actor, kind))
+
+    if preview:
+
+        body = '%s: %s' % (actor, str(preview)[:120])
+
+    return push_send(user, 'Smart Traveller', body)
+
+
 BADGE_COLLECTION = 'community_badges'
 
 # A badge is earned by a count, never handed out by hand: the rule is the
@@ -20392,6 +20548,177 @@ def xp_level(points, rules):
             name = level.get('name') or name
 
     return name
+
+
+@app.route('/api/community/push/key', methods=['GET'])
+def push_key():
+    """The public key the browser subscribes with, and whether push is on."""
+    if not actor_username():
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in first.",
+            "code": "auth_required"
+        }), 401
+
+    settings = push_settings()
+
+    return jsonify({
+        "status": "success",
+        "enabled": settings["enabled"],
+        "public_key": settings["public"]
+    }), 200
+
+
+@app.route(
+    '/api/community/push/subscribe',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
+def push_subscribe():
+    """Remember one browser, or forget it."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+        subscription = data.get('subscription') or {}
+        endpoint = (subscription.get('endpoint') or '').strip()
+
+        if request.method == 'DELETE':
+
+            if not endpoint:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "endpoint is required.",
+                    "field": "endpoint"
+                }), 400
+
+            removed = mongo.db[PUSH_COLLECTION].delete_many({
+                "username": me,
+                "subscription.endpoint": endpoint
+            }).deleted_count
+
+            return jsonify({
+                "status": "success",
+                "removed": removed
+            }), 200
+
+        keys = subscription.get('keys') or {}
+
+        if (
+            not endpoint.startswith('https://')
+            or not keys.get('p256dh')
+            or not keys.get('auth')
+            or len(endpoint) > 500
+        ):
+
+            return jsonify({
+                "status": "error",
+                "message": "That is not a push subscription.",
+                "field": "subscription"
+            }), 400
+
+        clean = {
+            "endpoint": endpoint,
+            "keys": {
+                "p256dh": str(keys.get("p256dh")),
+                "auth": str(keys.get("auth"))
+            }
+        }
+
+        existing = mongo.db[PUSH_COLLECTION].find_one({
+            "subscription.endpoint": endpoint
+        })
+
+        if not existing:
+
+            devices = mongo.db[PUSH_COLLECTION].count_documents(
+                {"username": me}
+            )
+
+            if devices >= MAX_PUSH_DEVICES:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That is as many devices as one account may have.",
+                    "code": "too_many_devices"
+                }), 400
+
+        mongo.db[PUSH_COLLECTION].update_one(
+            {"subscription.endpoint": endpoint},
+            {"$set": {
+                "username": me,
+                "subscription": clean,
+                "user_agent": (request.headers.get('User-Agent') or '')[:200],
+                "created_at": utc_now()
+            }},
+            upsert=True
+        )
+
+        return jsonify({
+            "status": "success",
+            "subscribed": True
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route('/api/community/push/test', methods=['POST', 'OPTIONS'])
+def push_test():
+    """A line to your own devices, to prove the phone is listening."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        if not push_settings()['enabled']:
+
+            return jsonify({
+                "status": "error",
+                "message": "Push is not configured on this server.",
+                "code": "push_not_configured"
+            }), 503
+
+        sent = push_send(
+            me,
+            'Smart Traveller',
+            'Push is on for this device.'
+        )
+
+        return jsonify({
+            "status": "success",
+            "sent": sent
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
 
 
 @app.route('/api/community/badges/<username>', methods=['GET'])
