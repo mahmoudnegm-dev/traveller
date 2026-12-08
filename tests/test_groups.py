@@ -6,14 +6,28 @@ the door: a private group is invisible to people who are not in it, joining a
 private one takes the owner, and a room post never leaks into the public feed.
 """
 
-from conftest import auth, make_user
+from conftest import auth, main, make_user
+
+
+def review_group(client, room_id, decision='approve'):
+    """Staff decide. A member's group is not live until they do."""
+    staff = main.mongo.db.users.find_one({"username": 'staffer'})
+    if not staff:
+        staff = make_user('staffer', role='admin')
+    return client.post('/api/admin/groups/' + room_id + '/review',
+                       json={"decision": decision}, headers=auth(staff))
 
 
 def create_group(client, user, name='Nile sailors', description='', privacy=None):
     body = {"room_name": name, "description": description}
     if privacy:
         body["privacy"] = privacy
-    return client.post('/api/community/groups', json=body, headers=auth(user))
+    response = client.post('/api/community/groups', json=body, headers=auth(user))
+    # A member's new group waits for staff review; these tests are about a
+    # group that is already live, so approve it here.
+    if response.status_code == 201 and not user.get('role'):
+        review_group(client, response.get_json()['data']['room_id'])
+    return response
 
 
 def group_id(client, user, **kwargs):

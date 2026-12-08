@@ -1725,6 +1725,36 @@ ROOM_KIND_DM = 'dm'
 ROOM_KIND_SUPPORT = 'support'
 ROOM_KINDS = (ROOM_KIND_GROUP, ROOM_KIND_DM, ROOM_KIND_SUPPORT)
 
+GROUP_STATUS_PENDING = 'pending'
+GROUP_STATUS_APPROVED = 'approved'
+GROUP_STATUS_REJECTED = 'rejected'
+GROUP_STATUSES = (
+    GROUP_STATUS_PENDING,
+    GROUP_STATUS_APPROVED,
+    GROUP_STATUS_REJECTED
+)
+
+
+def group_status(room):
+    """A group is live unless it says otherwise.
+
+    Rows written before the review queue existed have no status, and they
+    were already live, so a missing status reads as approved.
+    """
+    status = (room.get('status') or '').strip()
+
+    return status if status in GROUP_STATUSES else GROUP_STATUS_APPROVED
+
+
+def backfill_group_status():
+    """Every group that existed before the queue was already live."""
+    result = mongo.db.custom_rooms.update_many(
+        {"kind": ROOM_KIND_GROUP, "status": {"$exists": False}},
+        {"$set": {"status": GROUP_STATUS_APPROVED}}
+    )
+
+    return result.modified_count
+
 
 def room_kind_of(row):
     """What a room is, from the row itself.
@@ -1775,6 +1805,7 @@ def backfill_room_kinds():
 try:
     create_indexes()
     backfill_room_kinds()
+    backfill_group_status()
 except Exception:
     pass
 
@@ -8071,6 +8102,7 @@ NOTIFICATION_KINDS = (
     'message',
     'group_added',
     'group_joined',
+    'group_review',
     'friend_request',
     'friend_accepted',
     'appeal_result',
@@ -8485,6 +8517,7 @@ def build_group_response(room, viewer, full=True):
         "post_count": group_post_count(room.get('room_id')),
         "is_member": group_member(room, viewer),
         "is_owner": room.get('creator') == viewer,
+        "status": group_status(room),
         "created_at": forum_time(room.get('created_at'))
     }
 
@@ -8547,9 +8580,20 @@ def community_groups():
 
             rows = list(
                 mongo.db.custom_rooms.find({
-                    "$or": [
-                        {"privacy": "open"},
-                        {"members": me}
+                    "$and": [
+                        {"$or": [
+                            {"privacy": "open"},
+                            {"members": me}
+                        ]},
+                        {"$or": [
+                            {"status": {
+                                "$nin": [
+                                    GROUP_STATUS_PENDING,
+                                    GROUP_STATUS_REJECTED
+                                ]
+                            }},
+                            {"creator": me}
+                        ]}
                     ]
                 }).sort([("created_at", -1), ("_id", -1)]).limit(100)
             )
@@ -8621,6 +8665,13 @@ def community_groups():
             "description": description,
             "kind": ROOM_KIND_GROUP,
             "privacy": privacy,
+            "status": (
+                GROUP_STATUS_APPROVED
+                if is_staff(
+                    mongo.db.users.find_one({"username": me})
+                )
+                else GROUP_STATUS_PENDING
+            ),
             "creator": me,
             "members": [me],
             "created_at": now,
@@ -8824,6 +8875,20 @@ def community_group_join(room_id):
                 "status": "error",
                 "message": "This group is closed by the admins.",
                 "code": "group_closed"
+            }), 403
+
+        waiting = group_status(room)
+
+        if waiting != GROUP_STATUS_APPROVED and room.get('creator') != me:
+
+            return jsonify({
+                "status": "error",
+                "message": "This group is waiting for review.",
+                "code": (
+                    "group_pending"
+                    if waiting == GROUP_STATUS_PENDING
+                    else "group_rejected"
+                )
             }), 403
 
         if group_privacy(room) != 'open' and not group_member(room, me):
@@ -10835,6 +10900,7 @@ def get_custom_rooms():
                     []
                 ),
                 "is_group": bool(room.get("is_group")),
+                "status": group_status(room),
                 "created_at": serialize_datetime(
                     room.get(
                         "created_at"
@@ -16402,7 +16468,13 @@ def public_groups():
         rows = list(
             mongo.db.custom_rooms.find({
                 "is_public": True,
-                "closed": {"$ne": True}
+                "closed": {"$ne": True},
+                "status": {
+                    "$nin": [
+                        GROUP_STATUS_PENDING,
+                        GROUP_STATUS_REJECTED
+                    ]
+                }
             }).limit(100)
         )
 
@@ -16542,6 +16614,14 @@ def join_public_group(room_id):
                 "room_name": row.get('room_name'),
                 "member_count": len(members)
             }), 200
+
+        if group_status(row) != GROUP_STATUS_APPROVED:
+
+            return jsonify({
+                "status": "error",
+                "message": "This group is waiting for review.",
+                "code": "group_pending"
+            }), 403
 
         members.append(username)
 
@@ -18298,6 +18378,83 @@ def admin_stories():
     }), 200
 
 
+@app.route(
+    '/api/admin/groups/<room_id>/review',
+    methods=['POST', 'OPTIONS']
+)
+def admin_group_review(room_id):
+    """Approve a group that was waiting, or turn it down with a reason."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    row = room_row_or_none(room_id)
+
+    if not row:
+
+        return jsonify({
+            "status": "error",
+            "message": "That group does not exist."
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+    decision = (data.get('decision') or '').strip()
+
+    if decision not in ('approve', 'reject'):
+
+        return jsonify({
+            "status": "error",
+            "message": "decision is approve or reject.",
+            "field": "decision"
+        }), 400
+
+    note = (data.get('note') or '').strip()[:400]
+    status = (
+        GROUP_STATUS_APPROVED
+        if decision == 'approve'
+        else GROUP_STATUS_REJECTED
+    )
+
+    mongo.db.custom_rooms.update_one(
+        {"room_id": room_id},
+        {"$set": {
+            "status": status,
+            "reviewed_by": admin.get('username'),
+            "reviewed_at": utc_now(),
+            "review_note": note
+        }}
+    )
+
+    notify(
+        row.get('creator'),
+        'group_review',
+        admin.get('username'),
+        room_id=room_id,
+        room_name=row.get('room_name') or '',
+        decision=decision,
+        note=note,
+        preview=note
+    )
+
+    audit(admin, 'groups.review', row, {
+        "decision": decision,
+        "note": note
+    })
+
+    updated = mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+    return jsonify({
+        "status": "success",
+        "data": build_group_response(updated, admin.get('username'))
+    }), 200
+
+
 @app.route('/api/admin/groups', methods=['GET'])
 def admin_groups():
     """Every group with what a moderator needs: who runs it and who is in it."""
@@ -18364,6 +18521,7 @@ def admin_groups():
             "message_count": message_counts.get(row.get('room_id'), 0),
             "closed": bool(row.get('closed')),
             "hidden": bool(row.get('hidden')),
+            "status": group_status(row),
             "reports": report_counts.get(str(row.get('room_id') or ''), 0),
             "moderators": moderators,
             "created_at": iso_utc(row['created_at'])
