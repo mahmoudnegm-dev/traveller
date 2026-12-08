@@ -9475,6 +9475,7 @@ def get_custom_rooms():
                     "members",
                     []
                 ),
+                "is_group": bool(room.get("is_group")),
                 "created_at": serialize_datetime(
                     room.get(
                         "created_at"

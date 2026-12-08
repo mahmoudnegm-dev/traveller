@@ -637,3 +637,23 @@ def test_a_private_group_cannot_be_joined_and_only_its_owner_opens_it(client):
                          json={'public': False},
                          headers=auth(creator))
     assert closed.get_json()['public'] is False
+
+
+def test_the_room_list_says_which_chats_are_groups(client):
+    owner = make_user('owner')
+    mate = make_user('mate')
+
+    made = client.post('/api/community/create-room',
+                       json={'room_name': 'two of us', 'members': ['mate']},
+                       headers=auth(owner))
+    room_id = made.get_json()['room_id']
+
+    rooms = client.get('/api/community/rooms', headers=auth(owner)).get_json()
+    row = [r for r in rooms if r['room_id'] == room_id][0]
+    # A named group of two is still a group: the sidebar must not hide it.
+    assert row['is_group'] is True
+
+    solo = make_room(client, owner, 'just me')
+    rooms = client.get('/api/community/rooms', headers=auth(owner)).get_json()
+    solo_row = [r for r in rooms if r['room_id'] == solo][0]
+    assert solo_row['is_group'] is False
