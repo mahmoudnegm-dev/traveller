@@ -15708,6 +15708,31 @@ POINTS_PER_COMMENT = 2
 POINTS_PER_CONTEST_ENTRY = 3
 
 
+def _grouped_counts(collection, match=None, points=False):
+    """How many rows each person owns, grouped by the database.
+
+    Counting in Python meant loading every row of five collections over the
+    wire to add up a handful of numbers, which is why the leaderboard took
+    about a second on an empty community and would only get worse. The
+    database now returns one row per person instead.
+    """
+    pipeline = []
+
+    if match:
+
+        pipeline.append({"$match": match})
+
+    group = {"_id": "$username", "n": {"$sum": 1}}
+
+    if points:
+
+        group["points"] = {"$sum": {"$ifNull": ["$points", 0]}}
+
+    pipeline.append({"$group": group})
+
+    return list(mongo.db[collection].aggregate(pipeline))
+
+
 def _leaderboard_scores():
     """One row per person, counted from the rows they own.
 
@@ -15717,14 +15742,14 @@ def _leaderboard_scores():
 
     scores = {}
 
-    def bump(username, field, points):
+    def bump(name, field, count, points):
 
-        if not username:
+        if not name:
 
             return
 
-        row = scores.setdefault(username, {
-            "username": username,
+        row = scores.setdefault(name, {
+            "username": name,
             "posts": 0,
             "comments": 0,
             "contests": 0,
@@ -15733,47 +15758,28 @@ def _leaderboard_scores():
             "points": 0
         })
 
-        row[field] += 1
+        row[field] += count
         row["points"] += points
 
-    for post in mongo.db.community_posts.find(
-        {"hidden": {"$ne": True}},
-        {"username": 1}
-    ):
+    for row in _grouped_counts('community_posts', {"hidden": {"$ne": True}}):
 
-        bump(post.get("username"), "posts", POINTS_PER_POST)
+        bump(row.get("_id"), "posts", row.get("n") or 0, POINTS_PER_POST * (row.get("n") or 0))
 
-    for comment in mongo.db.community_post_comments.find(
-        {"hidden": {"$ne": True}},
-        {"username": 1}
-    ):
+    for row in _grouped_counts('community_post_comments', {"hidden": {"$ne": True}}):
 
-        bump(comment.get("username"), "comments", POINTS_PER_COMMENT)
+        bump(row.get("_id"), "comments", row.get("n") or 0, POINTS_PER_COMMENT * (row.get("n") or 0))
 
-    for entry in mongo.db.community_contest_entries.find(
-        {},
-        {"username": 1}
-    ):
+    for row in _grouped_counts('community_contest_entries'):
 
-        bump(entry.get("username"), "contests", POINTS_PER_CONTEST_ENTRY)
+        bump(row.get("_id"), "contests", row.get("n") or 0, POINTS_PER_CONTEST_ENTRY * (row.get("n") or 0))
 
-    for played in mongo.db[QUIZ_ANSWERS_COLLECTION].find(
-        {"correct": True},
-        {"username": 1}
-    ):
+    for row in _grouped_counts(QUIZ_ANSWERS_COLLECTION, {"correct": True}):
 
-        bump(played.get("username"), "quizzes", QUIZ_POINTS)
+        bump(row.get("_id"), "quizzes", row.get("n") or 0, QUIZ_POINTS * (row.get("n") or 0))
 
-    for round_row in mongo.db[GAMES_COLLECTION].find(
-        {},
-        {"username": 1, "points": 1}
-    ):
+    for row in _grouped_counts(GAMES_COLLECTION, None, points=True):
 
-        bump(
-            round_row.get("username"),
-            "games",
-            int(round_row.get("points") or 0)
-        )
+        bump(row.get("_id"), "games", row.get("n") or 0, int(row.get("points") or 0))
 
     rows = sorted(
         scores.values(),
