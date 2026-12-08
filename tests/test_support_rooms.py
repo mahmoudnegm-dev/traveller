@@ -10,6 +10,7 @@ def seed_group(room_id='grp_one', creator='nour'):
         'room_name': 'Aswan by night',
         'creator': creator,
         'members': [creator],
+        'kind': 'group',
         'is_group': True,
         'is_public': True,
         'created_at': main.utc_now()

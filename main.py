@@ -1673,9 +1673,63 @@ def create_indexes():
         pass
 
 
+# What a room is. Kept beside is_group, which older rows and older readers
+# still carry: nothing here reads is_group to decide what a room is.
+ROOM_KIND_GROUP = 'group'
+ROOM_KIND_DM = 'dm'
+ROOM_KIND_SUPPORT = 'support'
+ROOM_KINDS = (ROOM_KIND_GROUP, ROOM_KIND_DM, ROOM_KIND_SUPPORT)
+
+
+def room_kind_of(row):
+    """What a room is, from the row itself.
+
+    A row written since the kind went in says it. An older row is read from
+    what it carries: a support thread is support, a room with no privacy
+    setting and at most two people is a one-to-one chat, and anything else
+    is a group.
+    """
+    row = row or {}
+    kind = row.get('kind')
+
+    if kind in ROOM_KINDS:
+        return kind
+
+    if row.get('is_support'):
+        return ROOM_KIND_SUPPORT
+
+    members = [name for name in (row.get('members') or []) if name]
+
+    if not row.get('privacy') and len(members) <= 2:
+        return ROOM_KIND_DM
+
+    return ROOM_KIND_GROUP
+
+
+def backfill_room_kinds():
+    """Write the kind onto every room that predates it. Safe to re-run."""
+    changed = 0
+
+    rows = list(mongo.db.custom_rooms.find(
+        {"kind": {"$nin": list(ROOM_KINDS)}}
+    ))
+
+    for row in rows:
+
+        result = mongo.db.custom_rooms.update_one(
+            {"_id": row['_id']},
+            {"$set": {"kind": room_kind_of(row)}}
+        )
+
+        changed += result.modified_count
+
+    return changed
+
+
 # Try creating indexes without breaking startup.
 try:
     create_indexes()
+    backfill_room_kinds()
 except Exception:
     pass
 
@@ -8520,6 +8574,7 @@ def community_groups():
             "room_id": room_id,
             "room_name": name,
             "description": description,
+            "kind": ROOM_KIND_GROUP,
             "privacy": privacy,
             "creator": me,
             "members": [me],
@@ -10583,6 +10638,8 @@ def create_custom_room():
             "members": members,
 
             "is_group": len(members) > 1,
+
+            "kind": ROOM_KIND_DM if len(members) <= 2 else ROOM_KIND_GROUP,
 
             "created_at": now,
 
@@ -13851,6 +13908,7 @@ def support_room_for(username):
             "members": [SUPPORT_USERNAME, username],
             "is_private": True,
             "is_support": True,
+            "kind": ROOM_KIND_SUPPORT,
             "created_at": now,
             "created_at_text": now.strftime('%Y-%m-%d %H:%M')
         }},
@@ -18209,7 +18267,7 @@ def admin_groups():
     # moderator reading this list must not see them as groups they can shut.
     rows = list(
         mongo.db.custom_rooms
-        .find({"is_group": True, "is_support": {"$ne": True}})
+        .find({"kind": ROOM_KIND_GROUP})
         .sort([("created_at", -1)])
         .limit(200)
     )
