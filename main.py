@@ -4670,15 +4670,61 @@ def forum_post_or_error(post_id):
             "message": "Post not found"
         }), 404)
 
+    # A hidden post answers "not found" to everyone who should not see it, so
+    # a takedown looks the same as a deletion from the outside.
+    if hidden_from_viewer(post):
+        return None, (jsonify({
+            "status": "error",
+            "message": "Post not found"
+        }), 404)
+
     return post, None
 
 
 def visible_post_query():
-    # A hidden post is not in the forum. Moderation arrives in its own slice;
-    # until then nothing writes the flag, and a read path that already honours
-    # it is one less thing to remember later.
+    # A hidden post is not in the forum for anyone else. Its author still sees
+    # it, and so does an admin, so a takedown stays reviewable and can be
+    # undone without a second query.
     # Room posts live in their room, not in the public feed.
-    return {"hidden": {"$ne": True}, "room": None}
+    query = {"room": None}
+
+    viewer = getattr(g, 'current_user', None)
+
+    if not viewer:
+
+        query["hidden"] = {"$ne": True}
+
+        return query
+
+    if is_admin(viewer):
+
+        return query
+
+    query["$or"] = [
+        {"hidden": {"$ne": True}},
+        {"username": viewer.get('username')}
+    ]
+
+    return query
+
+
+def hidden_from_viewer(post):
+    """True when this post has to look missing to whoever is reading."""
+    if not post.get('hidden'):
+
+        return False
+
+    viewer = getattr(g, 'current_user', None)
+
+    if not viewer:
+
+        return True
+
+    if is_admin(viewer):
+
+        return False
+
+    return post.get('username') != viewer.get('username')
 
 
 @app.route(
@@ -9582,6 +9628,567 @@ def ai_places():
         return make_response('', 204)
 
     return ai_forward('places')
+
+# ============================================================
+# 38. MODERATION
+# ============================================================
+
+# A report is one person's claim that something is wrong. It is not a
+# decision, so it sits in its own row until an admin answers it. Hiding is a
+# flag on the row that already existed: nothing is deleted, so an admin can
+# put back what they took down, and the audit log is append-only so the
+# history of who did what stays answerable.
+REPORTS_COLLECTION = 'community_reports'
+
+MODERATION_LOG_COLLECTION = 'moderation_log'
+
+REPORT_TARGET_TYPES = ('post', 'comment')
+
+REPORT_STATUSES = ('open', 'resolved', 'dismissed')
+
+REPORT_ACTIONS = ('hide', 'dismiss')
+
+MAX_REPORT_REASON = 80
+
+MAX_REPORT_NOTE = 500
+
+# The excerpt is what an admin reads in the list to decide what to open.
+REPORT_EXCERPT = 140
+
+
+def report_target(target_type, target_id):
+    """(row, None) or (None, response) for the thing a report points at."""
+    object_id = safe_object_id(target_id)
+
+    if not object_id:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Invalid target ID",
+            "field": "target_id"
+        }), 400)
+
+    if target_type == 'post':
+
+        row = mongo.db.community_posts.find_one({"_id": object_id})
+
+    else:
+
+        row = mongo.db.community_post_comments.find_one({"_id": object_id})
+
+    if not row:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That target does not exist.",
+            "field": "target_id"
+        }), 404)
+
+    return row, None
+
+
+def moderation_note(value, field='note'):
+    """(text, None) or (None, response): the short note on a decision."""
+    if value is None:
+
+        return '', None
+
+    if not isinstance(value, str):
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "note must be text.",
+            "field": field
+        }), 400)
+
+    note = value.strip()
+
+    if len(note) > MAX_REPORT_NOTE:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That note is too long.",
+            "field": field
+        }), 400)
+
+    return note, None
+
+
+def write_moderation_log(action, actor, target_type, target_id, note=None,
+                         extra=None):
+    """Append one row. The log is never edited, so it stays a history."""
+    row = {
+        "action": action,
+        "target_type": target_type,
+        "target_id": str(target_id),
+        "actor_id": str(actor['_id']) if actor else None,
+        "actor_username": (actor or {}).get('username'),
+        "note": note,
+        "at": utc_now(),
+        "ip": client_ip()
+    }
+
+    if extra:
+
+        row.update(extra)
+
+    mongo.db[MODERATION_LOG_COLLECTION].insert_one(row)
+
+    return row
+
+
+def report_response(row):
+    """One report as the admin queue reads it."""
+    return {
+        "report_id": str(row['_id']),
+        "target_type": row.get('target_type'),
+        "target_id": row.get('target_id'),
+        "reason": row.get('reason'),
+        "note": row.get('note'),
+        "reporter": row.get('reporter'),
+        "status": row.get('status'),
+        "created_at": iso_utc(row.get('created_at')),
+        "resolved_at": (
+            iso_utc(row.get('resolved_at'))
+            if row.get('resolved_at')
+            else None
+        ),
+        "resolved_by": row.get('resolved_by'),
+        "action": row.get('action')
+    }
+
+
+def report_target_card(row):
+    """The little bit of the reported thing an admin needs to judge it."""
+    if not row:
+
+        return {
+            "author": None,
+            "excerpt": None,
+            "hidden": True
+        }
+
+    body = (row.get('body') or '').strip()
+
+    return {
+        "author": row.get('username'),
+        "excerpt": body[:REPORT_EXCERPT],
+        "hidden": bool(row.get('hidden'))
+    }
+
+
+@app.route(
+    '/api/community/reports',
+    methods=['POST', 'OPTIONS']
+)
+def community_report():
+    """Flag a post or a comment. One open report per person per target."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        user = getattr(g, 'current_user', None)
+
+        data = request.get_json(silent=True) or {}
+
+        target_type = (data.get('target_type') or '').strip().lower()
+
+        if target_type not in REPORT_TARGET_TYPES:
+
+            return jsonify({
+                "status": "error",
+                "message": "target_type must be post or comment.",
+                "field": "target_type"
+            }), 400
+
+        target, error = report_target(target_type, data.get('target_id'))
+
+        if error:
+            return error
+
+        reason = data.get('reason')
+
+        if not isinstance(reason, str) or not reason.strip():
+
+            return jsonify({
+                "status": "error",
+                "message": "Say why you are reporting it.",
+                "field": "reason"
+            }), 400
+
+        reason = reason.strip()
+
+        if len(reason) > MAX_REPORT_REASON:
+
+            return jsonify({
+                "status": "error",
+                "message": "That reason is too long.",
+                "field": "reason"
+            }), 400
+
+        note, error = moderation_note(data.get('note'))
+
+        if error:
+            return error
+
+        target_id = str(target['_id'])
+
+        # Reporting the same thing twice is not a second complaint: the first
+        # one is still open, so the answer is the report they already made.
+        existing = mongo.db[REPORTS_COLLECTION].find_one({
+            "target_type": target_type,
+            "target_id": target_id,
+            "reporter": user.get('username'),
+            "status": "open"
+        })
+
+        if existing:
+
+            return jsonify({
+                "status": "success",
+                "report_id": str(existing['_id']),
+                "already_reported": True
+            }), 200
+
+        row = {
+            "target_type": target_type,
+            "target_id": target_id,
+            "reason": reason,
+            "note": note,
+            "reporter": user.get('username'),
+            "reporter_id": str(user['_id']),
+            "status": "open",
+            "created_at": utc_now(),
+            "resolved_at": None,
+            "resolved_by": None,
+            "action": None
+        }
+
+        result = mongo.db[REPORTS_COLLECTION].insert_one(row)
+
+        row['_id'] = result.inserted_id
+
+        write_moderation_log(
+            'report.create',
+            user,
+            target_type,
+            target_id,
+            note=reason,
+            extra={"report_id": str(row['_id'])}
+        )
+
+        return jsonify({
+            "status": "success",
+            "report_id": str(row['_id'])
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/admin/reports',
+    methods=['GET']
+)
+def admin_report_list():
+    """The queue an admin works from, open reports by default."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    try:
+
+        status = (request.args.get('status') or 'open').strip().lower()
+
+        if status != 'all' and status not in REPORT_STATUSES:
+
+            return jsonify({
+                "status": "error",
+                "message": "status must be open, resolved, dismissed or all.",
+                "field": "status"
+            }), 400
+
+        query = {} if status == 'all' else {"status": status}
+
+        rows = list(
+            mongo.db[REPORTS_COLLECTION]
+            .find(query)
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(200)
+        )
+
+        reports = []
+
+        for row in rows:
+
+            card = report_response(row)
+
+            target = None
+
+            object_id = safe_object_id(row.get('target_id'))
+
+            if object_id:
+
+                if row.get('target_type') == 'post':
+
+                    target = mongo.db.community_posts.find_one({
+                        "_id": object_id
+                    })
+
+                else:
+
+                    target = mongo.db.community_post_comments.find_one({
+                        "_id": object_id
+                    })
+
+            card["target"] = report_target_card(target)
+
+            reports.append(card)
+
+        return jsonify({
+            "status": "success",
+            "count": len(reports),
+            "reports": reports
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/admin/reports/<report_id>/resolve',
+    methods=['POST']
+)
+def admin_resolve_report(report_id):
+    """Hide what was reported, or close the report and leave it alone."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    try:
+
+        object_id = safe_object_id(report_id)
+
+        if not object_id:
+
+            return jsonify({
+                "status": "error",
+                "message": "Invalid report ID"
+            }), 400
+
+        report = mongo.db[REPORTS_COLLECTION].find_one({"_id": object_id})
+
+        if not report:
+
+            return jsonify({
+                "status": "error",
+                "message": "Report not found"
+            }), 404
+
+        if report.get('status') != 'open':
+
+            return jsonify({
+                "status": "error",
+                "message": "That report is already closed."
+            }), 409
+
+        data = request.get_json(silent=True) or {}
+
+        action = (data.get('action') or '').strip().lower()
+
+        if action not in REPORT_ACTIONS:
+
+            return jsonify({
+                "status": "error",
+                "message": "action must be hide or dismiss.",
+                "field": "action"
+            }), 400
+
+        note, error = moderation_note(data.get('note'))
+
+        if error:
+            return error
+
+        now = utc_now()
+
+        target_type = report.get('target_type')
+
+        target = None
+
+        object_target = safe_object_id(report.get('target_id'))
+
+        if object_target:
+
+            if target_type == 'post':
+
+                target = mongo.db.community_posts.find_one({
+                    "_id": object_target
+                })
+
+            else:
+
+                target = mongo.db.community_post_comments.find_one({
+                    "_id": object_target
+                })
+
+        if action == 'hide':
+
+            if not target:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "The reported row is gone."
+                }), 404
+
+            if target_type == 'post':
+
+                mongo.db.community_posts.update_one(
+                    {"_id": target['_id']},
+                    {"$set": {
+                        "hidden": True,
+                        "hidden_at": now,
+                        "hidden_by": admin.get('username')
+                    }}
+                )
+
+            else:
+
+                mongo.db.community_post_comments.update_one(
+                    {"_id": target['_id']},
+                    {"$set": {
+                        "hidden": True,
+                        "hidden_at": now,
+                        "hidden_by": admin.get('username')
+                    }}
+                )
+
+            write_moderation_log(
+                'target.hide',
+                admin,
+                target_type,
+                report.get('target_id'),
+                note=note,
+                extra={"report_id": str(report['_id'])}
+            )
+
+        mongo.db[REPORTS_COLLECTION].update_one(
+            {"_id": report['_id']},
+            {"$set": {
+                "status": 'resolved' if action == 'hide' else 'dismissed',
+                "action": action,
+                "resolution_note": note,
+                "resolved_at": now,
+                "resolved_by": admin.get('username')
+            }}
+        )
+
+        write_moderation_log(
+            'report.resolve',
+            admin,
+            target_type,
+            report.get('target_id'),
+            note=note,
+            extra={
+                "report_id": str(report['_id']),
+                "decision": action
+            }
+        )
+
+        closed = mongo.db[REPORTS_COLLECTION].find_one({"_id": report['_id']})
+
+        return jsonify({
+            "status": "success",
+            "report": report_response(closed)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/admin/posts/<post_id>/hide',
+    methods=['POST']
+)
+def admin_hide_post(post_id):
+    """Take a post out of the forum, or put it back. The row is kept."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    try:
+
+        object_id = safe_object_id(post_id)
+
+        if not object_id:
+
+            return jsonify({
+                "status": "error",
+                "message": "Invalid post ID"
+            }), 400
+
+        post = mongo.db.community_posts.find_one({"_id": object_id})
+
+        if not post:
+
+            return jsonify({
+                "status": "error",
+                "message": "Post not found"
+            }), 404
+
+        data = request.get_json(silent=True) or {}
+
+        hidden = data.get('hidden')
+
+        if not isinstance(hidden, bool):
+
+            return jsonify({
+                "status": "error",
+                "message": "hidden must be true or false.",
+                "field": "hidden"
+            }), 400
+
+        note, error = moderation_note(data.get('note'))
+
+        if error:
+            return error
+
+        now = utc_now()
+
+        mongo.db.community_posts.update_one(
+            {"_id": post['_id']},
+            {"$set": {
+                "hidden": hidden,
+                "hidden_at": now if hidden else None,
+                "hidden_by": admin.get('username') if hidden else None
+            }}
+        )
+
+        write_moderation_log(
+            'post.hide' if hidden else 'post.unhide',
+            admin,
+            'post',
+            str(post['_id']),
+            note=note
+        )
+
+        return jsonify({
+            "status": "success",
+            "post_id": str(post['_id']),
+            "hidden": hidden,
+            "hidden_by": admin.get('username') if hidden else None,
+            "hidden_at": iso_utc(now) if hidden else None
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
 
 # ============================================================
 # 35. START APP

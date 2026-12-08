@@ -206,14 +206,20 @@ def test_the_list_is_newest_first_and_filters(client):
 
 def test_a_hidden_post_is_not_in_the_forum(client):
     writer = make_user('writer')
+    reader = make_user('reader')
     made = post(client, writer).get_json()['data']
 
     main.mongo.db.community_posts.update_one(
         {'_id': main.safe_object_id(made['post_id'])},
         {'$set': {'hidden': True}})
 
+    # Gone for everyone else, still there for the person who wrote it.
     assert client.get('/api/community/posts',
-                      headers=auth(writer)).get_json()['data'] == []
+                      headers=auth(reader)).get_json()['data'] == []
+
+    assert client.get('/api/community/posts',
+                      headers=auth(writer)).get_json()['data'][0]['post_id'] \
+        == made['post_id']
 
 
 def test_one_post_can_be_opened_by_id(client):

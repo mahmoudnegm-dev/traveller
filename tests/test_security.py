@@ -103,6 +103,10 @@ def test_no_route_was_renamed_or_removed(app):
     ('post', '/api/community/share-destination'),
     ('post', '/api/community/share-trip-plan'),
     ('post', '/api/update-profile'),
+    ('post', '/api/community/reports'),
+    ('get', '/api/admin/reports'),
+    ('post', '/api/admin/reports/507f1f77bcf86cd799439011/resolve'),
+    ('post', '/api/admin/posts/507f1f77bcf86cd799439011/hide'),
 ])
 def test_anonymous_caller_is_refused(client, method, path):
     response = getattr(client, method)(path, json={})
