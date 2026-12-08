@@ -11147,6 +11147,34 @@ GROUP_MAX_MEMBERS = 50
 SUPPORT_USERNAME = os.environ.get('SUPPORT_USERNAME', 'support')
 SUPPORT_NAME = os.environ.get('SUPPORT_NAME', 'Smart Traveller Support')
 SUPPORT_PHONE = os.environ.get('SUPPORT_PHONE', '+201551352658')
+SUPPORT_EMAIL_DEFAULT = os.environ.get(
+    'SUPPORT_EMAIL',
+    'Yasineabosalam2@gmail.com'
+)
+
+SITE_SETTINGS_ID = 'site'
+
+
+def site_settings():
+    """
+    The settings an admin can change from the panel, with the environment as
+    the starting point.
+
+    Read on every request instead of cached at import: a number changed in the
+    panel has to show up in the chat straight away, not after the next deploy.
+    """
+    doc = mongo.db.settings.find_one({"_id": SITE_SETTINGS_ID}) or {}
+
+    return {
+        "support_phone": doc.get('support_phone') or SUPPORT_PHONE,
+        "support_email": doc.get('support_email') or SUPPORT_EMAIL_DEFAULT,
+    }
+
+
+def support_phone():
+    return site_settings()['support_phone']
+
+
 SUPPORT_EMAIL = os.environ.get('SUPPORT_EMAIL', 'Yasineabosalam2@gmail.com')
 # Set on the server, never in the code: with it the support account can sign
 # in; without it the account stays a mailbox nobody can log into.
@@ -11244,7 +11272,7 @@ def ensure_support_account():
             "$set": {
                 "display_name": SUPPORT_NAME,
                 "role": "service",
-                "phone": SUPPORT_PHONE,
+                "phone": support_phone(),
                 "email": SUPPORT_EMAIL
             },
             "$setOnInsert": {
@@ -11341,7 +11369,7 @@ def support_open():
         "support": {
             "username": SUPPORT_USERNAME,
             "name": SUPPORT_NAME,
-            "phone": SUPPORT_PHONE
+            "phone": support_phone()
         }
     }), 200
 
@@ -11392,7 +11420,7 @@ def admin_support_threads():
         "support": {
             "username": SUPPORT_USERNAME,
             "name": SUPPORT_NAME,
-            "phone": SUPPORT_PHONE
+            "phone": support_phone()
         },
         "threads": threads
     }), 200
@@ -11955,6 +11983,74 @@ def admin_audit_list():
         "count": len(rows),
         "entries": rows
     }), 200
+
+
+@app.route('/api/admin/settings', methods=['GET', 'POST', 'OPTIONS'])
+def admin_site_settings():
+    """Read or change the site settings, with the change on the record."""
+    if request.method == 'OPTIONS':
+        return ('', 204)
+
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    if request.method == 'GET':
+        current = site_settings()
+        current['status'] = 'success'
+        return jsonify(current), 200
+
+    data = request.get_json(silent=True) or {}
+    update = {}
+
+    if 'support_phone' in data:
+        phone = str(data.get('support_phone') or '').strip()
+        digits = phone.replace('+', '').replace(' ', '').replace('-', '')
+
+        if phone and (not digits.isdigit() or len(digits) < 8 or len(digits) > 15):
+            return jsonify({
+                "status": "error",
+                "message": "That does not look like a phone number.",
+                "field": "support_phone"
+            }), 400
+
+        update['support_phone'] = phone or SUPPORT_PHONE
+
+    if 'support_email' in data:
+        email = str(data.get('support_email') or '').strip()
+
+        if email and not re.match(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$', email):
+            return jsonify({
+                "status": "error",
+                "message": "That does not look like an email address.",
+                "field": "support_email"
+            }), 400
+
+        update['support_email'] = email or SUPPORT_EMAIL_DEFAULT
+
+    if not update:
+        return jsonify({
+            "status": "error",
+            "message": "Nothing to change."
+        }), 400
+
+    update['updated_at'] = utc_now()
+    update['updated_by'] = admin.get('username')
+
+    mongo.db.settings.update_one(
+        {"_id": SITE_SETTINGS_ID},
+        {"$set": update},
+        upsert=True
+    )
+
+    audit(admin, "settings.update", None, {
+        key: value for key, value in update.items()
+        if key not in ('updated_at', 'updated_by')
+    })
+
+    current = site_settings()
+    current['status'] = 'success'
+    return jsonify(current), 200
 
 
 if __name__ == '__main__':
