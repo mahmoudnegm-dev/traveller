@@ -1,0 +1,108 @@
+# Database
+
+MongoDB (Atlas M0). The tourism dataset stays in its own store; the community keeps its own collections.
+
+## Collections the code names
+
+- `admin_audit`
+- `ai_usage`
+- `backups`
+- `chat_history`
+- `community_ai_usage`
+- `community_appeals`
+- `community_blocks`
+- `community_bot_threads`
+- `community_bots`
+- `community_chat_flags`
+- `community_chat_reports`
+- `community_contest_entries`
+- `community_contests`
+- `community_follows`
+- `community_friends`
+- `community_game_questions`
+- `community_game_rounds`
+- `community_highlights`
+- `community_messages`
+- `community_notifications`
+- `community_plans`
+- `community_poll_votes`
+- `community_post_comments`
+- `community_posts`
+- `community_presence`
+- `community_quiz_answers`
+- `community_reports`
+- `community_saved_posts`
+- `community_security_events`
+- `community_spam_flags`
+- `community_starred_messages`
+- `community_typing`
+- `cron_calls`
+- `custom_rooms`
+- `feedbacks`
+- `fs.files`
+- `moderation_log`
+- `password_resets`
+- `settings`
+- `users`
+- `verification_grants`
+- `verification_requests`
+
+Count: 42 named collections, plus the GridFS buckets `fs.files` and `fs.chunks`.
+
+## Indexes
+
+39 `create_index` calls in `main.py`, made at startup.
+
+| Index call |
+| --- |
+| `"username",` |
+| `"email",` |
+| `[` |
+| `[` |
+| `[` |
+| `[` |
+| `[("username", 1), ("msg_id", 1)],` |
+| `"room_id",` |
+| `"username",` |
+| `"token_hash",` |
+| `"expires_at",` |
+| `[` |
+| `[` |
+| `"username"` |
+| `"repost_key",` |
+| `[("created_at", -1)]` |
+| `[("contest_id", 1), ("username", 1)],` |
+| `[("username", 1), ("game", 1), ("day", 1)],` |
+| `[("game", 1), ("day", 1)]` |
+| `[` |
+| `"username"` |
+| `[` |
+| `"following"` |
+| `[` |
+| `"username"` |
+| `[` |
+| `[` |
+| `[` |
+| `"metadata.username"` |
+| `"updated_at",` |
+| `[("status", 1), ("created_at", -1)]` |
+| `[("username", 1), ("created_at", -1)]` |
+| `[("status", 1), ("created_at", -1)]` |
+| `[("created_at", -1)]` |
+| `[("target_id", 1)]` |
+| `[("status", 1), ("created_at", -1)]` |
+| `"created_at",` |
+| `"created_at",` |
+| `"expires_at",` |
+
+## Retention
+
+- Notifications: one year, by a TTL index.
+- Security events: 180 days.
+- Highlights and stories: `expires_at`.
+- Cron call rows: pruned to the last two hours on every cron call.
+- Backup copies: the newest 14 stay, older ones are deleted when a new copy lands.
+
+## Consistency
+
+Atlas M0 is a single-node replica set, so multi-document transactions are not available. Writes that must not half-happen use single-document atomic updates instead.
