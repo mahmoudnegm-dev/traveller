@@ -20,20 +20,6 @@ os.environ.setdefault('MONGO_URI', 'mongodb://127.0.0.1:1/traveller_test'
 os.environ.setdefault('SECRET_KEY', 'test-secret-key')
 os.environ.setdefault('GROQ_API_KEY', 'gsk_test')
 
-# The repository needs Python 3.12 for one f-string that spans lines. This
-# sandbox runs 3.10, so the module is loaded from a copy with that single
-# expression rewritten. Nothing else in the source differs.
-PY312_ONLY = '''        room_id = (
-            f"room_{int(
-                utc_now().timestamp()
-            )}"
-        )'''
-
-PY310_EQUIVALENT = '''        room_id = "room_%d" % int(
-            utc_now().timestamp()
-        )'''
-
-
 class FakeMongo(object):
     """Stands in for the PyMongo handle: same .db, an in-memory database."""
 
@@ -43,13 +29,6 @@ class FakeMongo(object):
 
 def load_main():
     source = io.open(SOURCE, encoding='utf-8').read()
-
-    if PY312_ONLY not in source:
-        raise RuntimeError(
-            'the python 3.12 f-string moved; update this shim'
-        )
-
-    source = source.replace(PY312_ONLY, PY310_EQUIVALENT)
 
     module = types.ModuleType('traveller_main')
     module.__file__ = SOURCE

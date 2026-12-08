@@ -1060,6 +1060,124 @@ def clean_room(value):
     return value.strip()[:64] or GLOBAL_ROOM
 
 
+# Every room is public today, and his page opens one without a join step, so
+# this stays off and the check below answers "allowed" for everyone. The day a
+# room can be private this is the one switch: set ROOMS_REQUIRE_MEMBERSHIP and
+# the room routes start refusing a caller who is not in the room, with a code
+# the page can act on.
+ROOMS_REQUIRE_MEMBERSHIP = os.environ.get(
+    'ROOMS_REQUIRE_MEMBERSHIP',
+    ''
+).strip().lower() in ('1', 'true', 'yes')
+
+# The routes that name a room. Everything else reaches a room through a
+# message id, which cannot be guessed.
+ROOM_ROUTES = (
+    '/api/community/history',
+    '/api/community/search',
+    '/api/community/send',
+    '/api/community/messages/new',
+    '/api/community/unread',
+    '/api/community/read',
+    '/api/community/typing',
+    '/api/community/poll/create',
+    '/api/community/share-location',
+    '/api/community/share-destination',
+    '/api/community/share-trip-plan'
+)
+
+
+def room_member_names(room):
+    """Who counts as being in this room.
+
+    The member list, the creator, and anybody who has posted in it: a person
+    who has talked in a room is in it, so turning the rule on never cuts off
+    somebody who was already there.
+    """
+    row = mongo.db.custom_rooms.find_one({"room_id": room})
+
+    names = set(row.get('members') or []) if row else set()
+
+    if row and row.get('creator'):
+        names.add(row['creator'])
+
+    for posted in mongo.db.community_messages.find(
+        {"room": room},
+        {"username": 1}
+    ):
+
+        if posted.get('username'):
+            names.add(posted['username'])
+
+    return names
+
+
+def room_access_error(room):
+    """None when the caller may use this room, else the response to send.
+
+    The code is stable so the page can act on it without reading the message:
+    403 with code "not_a_member" means join the room first, and 404 with
+    "no_such_room" means there is nothing to join.
+    """
+    if room == GLOBAL_ROOM or not ROOMS_REQUIRE_MEMBERSHIP:
+        return None
+
+    username = actor_username()
+
+    if not username:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    row = mongo.db.custom_rooms.find_one({"room_id": room})
+
+    if not row:
+
+        return jsonify({
+            "status": "error",
+            "message": "That room does not exist.",
+            "code": "no_such_room",
+            "room": room
+        }), 404
+
+    if username in room_member_names(room):
+        return None
+
+    return jsonify({
+        "status": "error",
+        "message": "Join this room to read it.",
+        "code": "not_a_member",
+        "room": room
+    }), 403
+
+
+@app.before_request
+def enforce_room_membership():
+    """One place that decides whether the caller may use the room it names.
+
+    Runs after the sign-in guard, so the caller is already resolved. Off by
+    default while every room is public.
+    """
+    if not ROOMS_REQUIRE_MEMBERSHIP:
+        return None
+
+    if request.method == 'OPTIONS':
+        return None
+
+    if request.path not in ROOM_ROUTES:
+        return None
+
+    room = clean_room(
+        request.args.get('room')
+        or (request.get_json(silent=True) or {}).get('room')
+    )
+
+    return room_access_error(room)
+
+
 def clean_optional_room(value):
     """
     A room name that may be absent. Anything that is not a plain string
@@ -6613,10 +6731,11 @@ def create_custom_room():
                 "message": "Missing room info"
             }), 400
 
-        room_id = (
-            f"room_{int(
-                utc_now().timestamp()
-            )}"
+        # A room id is a name, not a clock: counting seconds must not find a
+        # room nobody invited you to.
+        room_id = "room_%d_%s" % (
+            int(utc_now().timestamp()),
+            secrets.token_hex(6)
         )
 
         now = utc_now()
