@@ -478,3 +478,139 @@ def test_a_hidden_comment_drops_out_of_the_thread(client):
 
     assert stored['hidden'] is True
     assert stored['body'] == 'something rude'
+
+
+# ------------------------------------------------------------------ closing an account
+
+def test_closing_an_account_takes_its_reports_and_highlights(client):
+    writer = make_user('writer')
+    leaver = make_user('leaver')
+    boss = make_admin()
+
+    post_id = write_post(client, writer, body='a post')
+
+    # The leaver files one report, and someone reports the leaver's own story.
+    send_report(client, leaver, 'post', post_id, reason='spam')
+
+    story = client.post(
+        '/api/community/posts',
+        json={'kind': 'story', 'body': 'a day out'},
+        headers=auth(leaver)
+    ).get_json()['data']['post_id']
+
+    client.post(
+        '/api/community/highlights',
+        json={'title': 'Mine', 'story_ids': [story]},
+        headers=auth(leaver)
+    )
+
+    send_report(client, writer, 'post', story, reason='not a story')
+
+    assert main.mongo.db.community_reports.count_documents({}) == 2
+    assert main.mongo.db.community_highlights.count_documents({}) == 1
+
+    response = client.delete('/api/account', headers=auth(leaver))
+
+    assert response.status_code == 200
+
+    removed = response.get_json()['removed']
+
+    assert removed['reports'] == 2
+    assert removed['highlights'] == 1
+    assert removed['moderation_log_entries_anonymised'] == 1
+
+    assert main.mongo.db.community_reports.count_documents({}) == 0
+    assert main.mongo.db.community_highlights.count_documents({}) == 0
+
+    queue = client.get('/api/admin/reports', headers=auth(boss)).get_json()
+
+    assert queue['count'] == 0
+
+
+def test_the_log_keeps_the_decision_and_drops_the_name(client):
+    writer = make_user('writer')
+    leaver = make_user('leaver')
+    boss = make_admin()
+
+    post_id = write_post(client, writer)
+
+    report_id = send_report(
+        client, leaver, 'post', post_id, reason='spam'
+    ).get_json()['report_id']
+
+    assert client.post(
+        '/api/admin/reports/%s/resolve' % report_id,
+        json={'action': 'hide', 'note': 'spam'},
+        headers=auth(boss)
+    ).status_code == 200
+
+    assert main.mongo.db.moderation_log.count_documents({}) == 3
+
+    response = client.delete('/api/account', headers=auth(leaver))
+
+    assert response.get_json()['removed'][
+        'moderation_log_entries_anonymised'
+    ] == 1
+
+    entries = list(main.mongo.db.moderation_log.find({}))
+
+    assert [entry['action'] for entry in entries] == [
+        'report.create', 'target.hide', 'report.resolve'
+    ]
+
+    # The row the closed account acted in keeps the action and the time, and
+    # loses the name and the address.
+    assert entries[0]['actor_username'] is None
+    assert entries[0]['actor_id'] is None
+    assert entries[0]['ip'] is None
+    assert entries[0]['at']
+
+    # The admin's own decisions are untouched.
+    assert entries[1]['actor_username'] == 'boss'
+    assert entries[2]['actor_username'] == 'boss'
+
+
+def test_deleting_a_row_takes_the_reports_about_it(client):
+    writer = make_user('writer')
+    reader = make_user('reader')
+
+    post_id = write_post(client, writer)
+
+    send_report(client, reader, 'post', post_id, reason='spam')
+
+    assert client.delete(
+        '/api/community/posts/%s' % post_id, headers=auth(writer)
+    ).status_code == 200
+
+    assert main.mongo.db.community_reports.count_documents({}) == 0
+
+
+def test_an_open_report_about_a_row_that_is_gone_leaves_the_queue(client):
+    boss = make_admin()
+
+    # The shape of a row left behind when both ends went away: written here the
+    # way an old row sits in the collection.
+    main.mongo.db.community_reports.insert_one({
+        'target_type': 'post',
+        'target_id': '507f1f77bcf86cd799439011',
+        'reason': 'spam',
+        'note': '',
+        'reporter': 'gone',
+        'reporter_id': 'gone',
+        'status': 'open',
+        'created_at': main.utc_now(),
+        'resolved_at': None,
+        'resolved_by': None,
+        'action': None
+    })
+
+    assert client.get(
+        '/api/admin/reports', headers=auth(boss)
+    ).get_json()['count'] == 0
+
+    assert client.get(
+        '/api/admin/reports?status=all', headers=auth(boss)
+    ).get_json()['count'] == 0
+
+    # The row is still in the collection; the queue simply has nothing to show.
+    assert main.mongo.db.community_reports.count_documents({}) == 1

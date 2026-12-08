@@ -4210,6 +4210,46 @@ def purge_account(user):
     # The pictures on those posts go with them.
     removed['post_media_files'] = media_files
 
+    # A report is one person's claim about a row. Closing the account takes the
+    # claims it filed, and takes the claims about the rows it took with it: a
+    # report with nothing behind it is not something an admin can act on.
+    gone_targets = [str(post['_id']) for post in own_posts]
+
+    gone_targets += [str(reply['_id']) for reply in my_replies]
+
+    removed['reports'] = mongo.db[REPORTS_COLLECTION].delete_many(
+        {"reporter": username}
+    ).deleted_count
+
+    if gone_targets:
+
+        removed['reports'] += mongo.db[REPORTS_COLLECTION].delete_many(
+            {"target_id": {"$in": gone_targets}}
+        ).deleted_count
+
+    # A highlight is a title over the account's own stories, so it goes with
+    # them; the stories themselves went above.
+    removed['highlights'] = mongo.db[HIGHLIGHTS_COLLECTION].delete_many(
+        {"username": username}
+    ).deleted_count
+
+    # The moderation log records what happened to other people's content, so
+    # the decisions stay: a takedown is still explainable after the account
+    # that was taken down has gone, and deleting the row would let closing an
+    # account erase the reason something vanished. The name does not stay.
+    # Every row the closed account acted in loses the actor and the address and
+    # keeps the action, the target and the time.
+    removed['moderation_log_entries_anonymised'] = mongo.db[
+        MODERATION_LOG_COLLECTION
+    ].update_many(
+        {"actor_username": username},
+        {"$set": {
+            "actor_username": None,
+            "actor_id": None,
+            "ip": None
+        }}
+    ).modified_count
+
     # The social graph: the account stops following and stops being followed,
     # and its notifications go. What it did to other people stays with them.
     removed['follows_made'] = mongo.db[FOLLOW_COLLECTION].delete_many(
@@ -5183,6 +5223,11 @@ def forum_delete_post(post_id):
 
         mongo.db[SAVED_COLLECTION].delete_many({"post_id": str(post['_id'])})
 
+        # A report about this post has nothing left to point at.
+        mongo.db[REPORTS_COLLECTION].delete_many(
+            {"target_id": str(post['_id'])}
+        )
+
         mongo.db[POLL_VOTES_COLLECTION].delete_many(
             {"post_id": str(post['_id'])}
         )
@@ -5634,6 +5679,11 @@ def forum_delete_comment(post_id, comment_id):
                 "post_id": str(post['_id']),
                 "parent_id": str(object_id)
             }).deleted_count
+
+        # A report about this reply has nothing left to point at.
+        mongo.db[REPORTS_COLLECTION].delete_many(
+            {"target_id": str(comment['_id'])}
+        )
 
         mongo.db.community_post_comments.delete_one({"_id": object_id})
 
@@ -9951,6 +10001,12 @@ def admin_report_list():
                     target = mongo.db.community_post_comments.find_one({
                         "_id": object_id
                     })
+
+            # A report about a row that no longer exists is not something an
+            # admin can act on, so an open one drops out of the queue. A closed
+            # one stays, because it is the history of a decision.
+            if target is None and row.get('status') == 'open':
+                continue
 
             card["target"] = report_target_card(target)
 
