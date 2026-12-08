@@ -12,6 +12,7 @@ import io
 import json
 import re
 import secrets
+import uuid
 import smtplib
 import requests
 from flask import g
@@ -4275,6 +4276,7 @@ def build_post_response(post, viewer=None):
         "author": forum_author(post.get('username')),
         "comment_count": int(post.get('comment_count') or 0),
         "media": post.get('media') or [],
+        "room": post.get('room'),
         "created_at": forum_time(post.get('created_at')),
         "edited_at": forum_time(post.get('edited_at'))
     }
@@ -4324,7 +4326,8 @@ def visible_post_query():
     # A hidden post is not in the forum. Moderation arrives in its own slice;
     # until then nothing writes the flag, and a read path that already honours
     # it is one less thing to remember later.
-    return {"hidden": {"$ne": True}}
+    # Room posts live in their room, not in the public feed.
+    return {"hidden": {"$ne": True}, "room": None}
 
 
 @app.route(
@@ -4418,6 +4421,30 @@ def forum_create_post():
                 "code": "auth_required"
             }), 401
 
+        # A post can belong to one of his rooms. Membership is checked from
+        # the room itself, never from anything the body claims.
+        room_id = (data.get('room') or '').strip()
+
+        if room_id:
+
+            room = mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+            if not room:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That group does not exist.",
+                    "field": "room"
+                }), 404
+
+            if not group_member(room, user.get('username')):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Join this group to post in it.",
+                    "field": "room"
+                }), 403
+
         media, problem = clean_post_media(data.get('media'))
 
         if problem:
@@ -4445,6 +4472,7 @@ def forum_create_post():
             "username": user.get('username'),
             "user_id": str(user['_id']),
             "kind": kind,
+            "room": room_id or None,
             "title": title,
             "body": body,
             "created_at": now,
@@ -5208,6 +5236,463 @@ def owned_plan_or_error(plan_id):
         }), 404)
 
     return plan, None
+
+
+# ============================================================
+# 16f. GROUPS: HIS ROOMS, WITH A DOOR
+# ============================================================
+#
+# A group is one of his existing rooms (custom_rooms), not a second kind of
+# group. What a group adds is a description, a door (open or private) and posts
+# that live inside the room instead of the public feed. A room with no
+# description is private: nothing opens itself by default.
+
+GROUP_PRIVACY = ('open', 'private')
+
+MAX_GROUP_NAME = 80
+
+MAX_GROUP_DESCRIPTION = 500
+
+
+def group_privacy(room):
+    privacy = (room or {}).get('privacy')
+
+    if privacy in GROUP_PRIVACY:
+        return privacy
+
+    return 'private'
+
+
+def group_member(room, username):
+    if not username:
+        return False
+
+    return username in ((room or {}).get('members') or [])
+
+
+def group_post_count(room_id):
+    return mongo.db.community_posts.count_documents({"room": room_id})
+
+
+def build_group_response(room, viewer, full=True):
+    members = [name for name in (room.get('members') or []) if name]
+
+    out = {
+        "room_id": room.get('room_id'),
+        "name": room.get('room_name') or '',
+        "description": room.get('description') or '',
+        "privacy": group_privacy(room),
+        "creator": room.get('creator'),
+        "member_count": len(members),
+        "post_count": group_post_count(room.get('room_id')),
+        "is_member": group_member(room, viewer),
+        "is_owner": room.get('creator') == viewer,
+        "created_at": forum_time(room.get('created_at'))
+    }
+
+    if full:
+        out["members"] = members
+
+    return out
+
+
+def room_or_error(room_id, need_owner=False, need_member=False, must_read=False):
+    """(room, None) or (None, response)."""
+
+    room = mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+    me = actor_username()
+
+    if not room:
+        return None, (jsonify({
+            "status": "error",
+            "message": "That group does not exist."
+        }), 404)
+
+    if need_owner and room.get('creator') != me:
+        return None, (jsonify({
+            "status": "error",
+            "message": "Only the group's owner can do that."
+        }), 403)
+
+    if must_read and group_privacy(room) != 'open' and not group_member(room, me):
+        # A private room that is not mine looks the same as one that is not
+        # there, so a stranger cannot map his private groups by id.
+        return None, (jsonify({
+            "status": "error",
+            "message": "That group does not exist."
+        }), 404)
+
+    if need_member and not group_member(room, me):
+        return None, (jsonify({
+            "status": "error",
+            "message": "Join this group to see what is inside."
+        }), 403)
+
+    return room, None
+
+
+@app.route(
+    '/api/community/groups',
+    methods=['GET', 'POST', 'OPTIONS']
+)
+def community_groups():
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        if request.method == 'GET':
+
+            rows = list(
+                mongo.db.custom_rooms.find({
+                    "$or": [
+                        {"privacy": "open"},
+                        {"members": me}
+                    ]
+                }).sort([("created_at", -1), ("_id", -1)]).limit(100)
+            )
+
+            return jsonify({
+                "status": "success",
+                "count": len(rows),
+                "data": [build_group_response(row, me, full=False) for row in rows]
+            }), 200
+
+        data = request.get_json(silent=True) or {}
+
+        name = (data.get('room_name') or '').strip()
+
+        if not name:
+
+            return jsonify({
+                "status": "error",
+                "message": "A group needs a name.",
+                "field": "room_name"
+            }), 400
+
+        if len(name) > MAX_GROUP_NAME:
+
+            return jsonify({
+                "status": "error",
+                "message": "That name is too long.",
+                "field": "room_name"
+            }), 400
+
+        description = (data.get('description') or '').strip()
+
+        if len(description) > MAX_GROUP_DESCRIPTION:
+
+            return jsonify({
+                "status": "error",
+                "message": "That description is too long.",
+                "field": "description"
+            }), 400
+
+        privacy = (data.get('privacy') or 'private').strip()
+
+        if privacy not in GROUP_PRIVACY:
+
+            return jsonify({
+                "status": "error",
+                "message": "privacy must be open or private.",
+                "field": "privacy"
+            }), 400
+
+        if privacy == 'open' and not description:
+
+            return jsonify({
+                "status": "error",
+                "message": "An open group needs a description, so people know what they are joining.",
+                "field": "description"
+            }), 400
+
+        now = utc_now()
+
+        room_id = "room_%d_%s" % (
+            int(now.timestamp()),
+            uuid.uuid4().hex[:6]
+        )
+
+        document = {
+            "room_id": room_id,
+            "room_name": name,
+            "description": description,
+            "privacy": privacy,
+            "creator": me,
+            "members": [me],
+            "created_at": now,
+            "created_at_text": now.strftime('%Y-%m-%d %H:%M')
+        }
+
+        mongo.db.custom_rooms.insert_one(document)
+
+        return jsonify({
+            "status": "success",
+            "data": build_group_response(document, me)
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/groups/<room_id>',
+    methods=['GET', 'PATCH', 'DELETE', 'OPTIONS']
+)
+def community_group(room_id):
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        if request.method == 'GET':
+
+            room, error = room_or_error(room_id, must_read=True)
+
+            if error:
+                return error
+
+            return jsonify({
+                "status": "success",
+                "data": build_group_response(room, me)
+            }), 200
+
+        if request.method == 'DELETE':
+
+            room, error = room_or_error(room_id, need_owner=True)
+
+            if error:
+                return error
+
+            posts = list(mongo.db.community_posts.find(
+                {"room": room_id}, {"_id": 1, "media": 1}
+            ))
+
+            files = 0
+
+            for post in posts:
+                for item in (post.get('media') or []):
+                    files += delete_community_file((item or {}).get('url'))
+                mongo.db.community_post_comments.delete_many(
+                    {"post_id": str(post['_id'])}
+                )
+
+            removed_posts = mongo.db.community_posts.delete_many(
+                {"room": room_id}
+            ).deleted_count
+
+            mongo.db.custom_rooms.delete_one({"room_id": room_id})
+
+            return jsonify({
+                "status": "success",
+                "data": {
+                    "room_id": room_id,
+                    "deleted": True,
+                    "posts_removed": removed_posts,
+                    "media_removed": files
+                }
+            }), 200
+
+        room, error = room_or_error(room_id, need_owner=True)
+
+        if error:
+            return error
+
+        data = request.get_json(silent=True) or {}
+
+        changes = {}
+
+        if 'room_name' in data:
+
+            name = (data.get('room_name') or '').strip()
+
+            if not name or len(name) > MAX_GROUP_NAME:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That name is not usable.",
+                    "field": "room_name"
+                }), 400
+
+            changes['room_name'] = name
+
+        if 'description' in data:
+
+            description = (data.get('description') or '').strip()
+
+            if len(description) > MAX_GROUP_DESCRIPTION:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That description is too long.",
+                    "field": "description"
+                }), 400
+
+            changes['description'] = description
+
+        if 'privacy' in data:
+
+            privacy = (data.get('privacy') or '').strip()
+
+            if privacy not in GROUP_PRIVACY:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "privacy must be open or private.",
+                    "field": "privacy"
+                }), 400
+
+            description = changes.get('description', room.get('description') or '')
+
+            if privacy == 'open' and not description:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "An open group needs a description, so people know what they are joining.",
+                    "field": "description"
+                }), 400
+
+            changes['privacy'] = privacy
+
+        if not changes:
+
+            return jsonify({
+                "status": "error",
+                "message": "Nothing to change.",
+                "field": "body"
+            }), 400
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": changes}
+        )
+
+        updated = mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+        return jsonify({
+            "status": "success",
+            "data": build_group_response(updated, me)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/groups/<room_id>/join',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
+def community_group_join(room_id):
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        room, error = room_or_error(room_id, must_read=True)
+
+        if error:
+            return error
+
+        if request.method == 'DELETE':
+
+            mongo.db.custom_rooms.update_one(
+                {"room_id": room_id},
+                {"$pull": {"members": me}}
+            )
+
+            updated = mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+            return jsonify({
+                "status": "success",
+                "data": build_group_response(updated, me)
+            }), 200
+
+        if group_privacy(room) != 'open' and not group_member(room, me):
+
+            return jsonify({
+                "status": "error",
+                "message": "This group is private. Ask its owner to add you."
+            }), 403
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$addToSet": {"members": me}}
+        )
+
+        updated = mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+        return jsonify({
+            "status": "success",
+            "data": build_group_response(updated, me)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/groups/<room_id>/posts',
+    methods=['GET', 'OPTIONS']
+)
+def community_group_posts(room_id):
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        room, error = room_or_error(room_id, must_read=True)
+
+        if error:
+            return error
+
+        limit = normalize_limit(
+            request.args.get('limit', 20),
+            default=20,
+            maximum=50
+        )
+
+        query = visible_post_query()
+
+        query["room"] = room_id
+
+        before = parse_iso_datetime(request.args.get('before'))
+
+        if before:
+            query["created_at"] = {"$lt": before}
+
+        rows = list(
+            mongo.db.community_posts
+            .find(query)
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(limit)
+        )
+
+        return jsonify({
+            "status": "success",
+            "group": build_group_response(room, me, full=False),
+            "count": len(rows),
+            "data": [build_post_response(row, me) for row in rows]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
 
 
 @app.route(
