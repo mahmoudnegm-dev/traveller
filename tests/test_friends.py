@@ -96,3 +96,31 @@ def test_purging_an_account_takes_its_friendships(client):
                       headers=auth(sam)).get_json()['friends'] == []
     assert client.get('/api/community/friends',
                       headers=auth(omar)).get_json()['incoming'] == []
+
+
+def test_the_person_asked_hears_about_it(client):
+    mona = make_user('mona')
+    sam = make_user('sam')
+
+    ask(client, mona, 'sam')
+
+    rows = list(main.mongo.db.community_notifications.find({'user': 'sam'}))
+    assert [row['kind'] for row in rows] == ['friend_request']
+    assert rows[0]['actor'] == 'mona'
+
+    answer(client, sam, 'mona', True)
+
+    heard = list(main.mongo.db.community_notifications.find({'user': 'mona'}))
+    assert [row['kind'] for row in heard] == ['friend_accepted']
+
+
+def test_a_blocked_pair_cannot_ask(client):
+    mona = make_user('mona')
+    sam = make_user('sam')
+
+    assert client.post('/api/community/block/sam',
+                       headers=auth(mona)).status_code in (200, 201)
+
+    refused = ask(client, sam, 'mona')
+    assert refused.status_code == 403
+    assert main.mongo.db.community_friends.count_documents({}) == 0

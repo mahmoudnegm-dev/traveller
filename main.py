@@ -15115,6 +15115,14 @@ def ask_to_be_friends():
             "decided_at": None
         })
 
+        notify(
+            other,
+            'friend_request',
+            me,
+            text='%s asked to be friends.' % me,
+            target=me
+        )
+
         return jsonify({
             "status": "success",
             "already": False,
@@ -15177,6 +15185,14 @@ def answer_a_friend_request():
             mongo.db[FRIENDS_COLLECTION].update_one(
                 {"_id": row['_id']},
                 {"$set": {"status": "accepted", "decided_at": utc_now()}}
+            )
+
+            notify(
+                row.get('requested_by'),
+                'friend_accepted',
+                me,
+                text='%s accepted your friend request.' % me,
+                target=me
             )
 
             return jsonify({
