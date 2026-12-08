@@ -460,3 +460,59 @@ def test_a_group_page_is_closed_to_people_outside_it(client):
 
     anonymous = client.get('/api/community/room/%s' % room)
     assert anonymous.status_code == 401
+
+
+def test_archiving_and_muting_belong_to_one_account(client):
+    maya = make_user('maya')
+    omar = make_user('omar')
+
+    archived = client.post('/api/community/chat-flags',
+                           json={'room': 'global_group', 'archived': True},
+                           headers=auth(maya))
+    assert archived.status_code == 200
+    assert archived.get_json()['archived'] is True
+
+    muted = client.post('/api/community/chat-flags',
+                        json={'room': 'global_group', 'muted': True},
+                        headers=auth(maya))
+    assert muted.get_json()['muted'] is True
+    # Muting did not quietly undo the archive.
+    assert muted.get_json()['archived'] is True
+
+    mine = client.get('/api/community/chat-flags', headers=auth(maya)).get_json()
+    assert mine['archived'] == ['global_group']
+    assert mine['muted'] == ['global_group']
+
+    theirs = client.get('/api/community/chat-flags', headers=auth(omar)).get_json()
+    assert theirs['archived'] == []
+    assert theirs['muted'] == []
+
+    back = client.post('/api/community/chat-flags',
+                       json={'room': 'global_group', 'archived': False},
+                       headers=auth(maya))
+    assert back.get_json()['archived'] is False
+    assert client.get('/api/community/chat-flags',
+                      headers=auth(maya)).get_json()['archived'] == []
+
+
+def test_a_muted_chat_does_not_ring_for_a_mention(client):
+    maya = make_user('maya')
+    omar = make_user('omar')
+
+    room = make_room(client, maya)
+    main.mongo.db.custom_rooms.update_one(
+        {'room_id': room},
+        {'$set': {'members': ['maya', 'omar'], 'is_group': True}}
+    )
+
+    client.post('/api/community/chat-flags',
+                json={'room': room, 'muted': True},
+                headers=auth(omar))
+
+    sent = client.post('/api/community/send',
+                       json={'room': room, 'message': '@omar quiet please'},
+                       headers=auth(maya))
+
+    assert sent.status_code == 201
+    assert sent.get_json()['data']['mentions'] == ['omar']
+    assert main.mongo.db.community_notifications.count_documents({'user': 'omar'}) == 0

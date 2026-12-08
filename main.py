@@ -4526,14 +4526,16 @@ def send_community_msg():
 
             mentions.append(name)
 
-            notify(
-                name,
-                'mention',
-                username,
-                room=room,
-                message_id=str(result.inserted_id),
-                preview=str(new_msg.get('message') or '')[:120]
-            )
+            if not chat_flag(name, room, 'muted'):
+
+                notify(
+                    name,
+                    'mention',
+                    username,
+                    room=room,
+                    message_id=str(result.inserted_id),
+                    preview=str(new_msg.get('message') or '')[:120]
+                )
 
         if mentions:
 
@@ -14406,6 +14408,124 @@ def set_room_info(room_id):
         return jsonify({
             "status": "success",
             "description": description
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# ARCHIVE AND MUTE: a chat this account keeps out of the way
+# ============================================================
+
+CHAT_FLAGS_COLLECTION = 'community_chat_flags'
+
+
+def chat_flag(username, room, field):
+    """Whether this account archived or muted one chat."""
+    row = mongo.db[CHAT_FLAGS_COLLECTION].find_one({
+        "username": username,
+        "room": room
+    })
+
+    return bool(row and row.get(field))
+
+
+@app.route(
+    '/api/community/chat-flags',
+    methods=['GET']
+)
+def get_chat_flags():
+    """Every chat this account has put away or quietened."""
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        rows = list(
+            mongo.db[CHAT_FLAGS_COLLECTION].find({"username": username})
+        )
+
+        return jsonify({
+            "status": "success",
+            "archived": [row['room'] for row in rows if row.get('archived')],
+            "muted": [row['room'] for row in rows if row.get('muted')]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/chat-flags',
+    methods=['POST', 'OPTIONS']
+)
+def set_chat_flag():
+    """Archive or mute one chat for this account only."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        room = clean_room(data.get('room'))
+
+        if not room:
+
+            return jsonify({
+                "status": "error",
+                "message": "Name the chat.",
+                "code": "no_room"
+            }), 400
+
+        fields = {}
+
+        for field in ('archived', 'muted'):
+
+            if field in data:
+                fields[field] = bool(data.get(field))
+
+        if not fields:
+
+            return jsonify({
+                "status": "error",
+                "message": "Say whether to archive or mute.",
+                "code": "nothing_to_set"
+            }), 400
+
+        mongo.db[CHAT_FLAGS_COLLECTION].update_one(
+            {"username": username, "room": room},
+            {"$set": fields},
+            upsert=True
+        )
+
+        return jsonify({
+            "status": "success",
+            "room": room,
+            "archived": chat_flag(username, room, 'archived'),
+            "muted": chat_flag(username, room, 'muted')
         }), 200
 
     except Exception as e:
