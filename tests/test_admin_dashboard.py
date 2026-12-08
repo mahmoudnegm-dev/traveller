@@ -158,6 +158,7 @@ def test_closing_a_group_stops_new_members(client):
 
     main.mongo.db.custom_rooms.insert_one({
         "room_id": 'r1', "room_name": 'Cairo walkers', "creator": 'mona',
+        "kind": "group",
         "members": ['mona'], "is_public": True, "privacy": 'open',
         "created_at": main.utc_now()
     })

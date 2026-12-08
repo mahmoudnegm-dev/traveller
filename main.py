@@ -18421,7 +18421,12 @@ def admin_group_closed(room_id):
 
     mongo.db.custom_rooms.update_one({"room_id": room_id}, {"$set": changes})
 
-    audit(admin, "groups.close" if closed else "groups.open", room_id, {})
+    audit(
+        admin,
+        "groups.close" if closed else "groups.open",
+        {"_id": room_id},
+        {"closed": bool(closed)}
+    )
 
     return jsonify({
         "status": "success",
