@@ -2718,7 +2718,7 @@ def emailjs_settings():
         "template": (
             os.environ.get('EMAILJS_RESET_TEMPLATE_ID', '')
             or os.environ.get('EMAILJS_TEMPLATE_ID', '')
-            or 'template_2d6taeq'
+            or 'template_din5e95'
         ),
         "public_key": (
             os.environ.get('EMAILJS_PUBLIC_KEY', '')
@@ -2736,6 +2736,7 @@ def emailjs_ready():
         settings['service']
         and settings['template']
         and settings['public_key']
+        and settings['private_key']
     )
 
 
@@ -2743,14 +2744,17 @@ def mail_configured():
     """
     Whether this server can really send mail.
 
-    EmailJS is not counted on its own: its API refuses calls from a server
-    unless the account turns that on, so recovery stays off until a Brevo
-    key or an SMTP host is set rather than promising a link nobody sends.
+    EmailJS counts only when this server holds the private key that the
+    account's server-side mode requires: without it the API refuses the
+    call, so recovery stays off rather than promising a link nobody sends.
     """
     settings = mail_settings()
 
     if brevo_api_key():
         return bool(settings['sender'])
+
+    if emailjs_ready():
+        return True
 
     return bool(
         settings['host']

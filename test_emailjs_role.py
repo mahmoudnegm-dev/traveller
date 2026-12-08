@@ -8,6 +8,7 @@ os.environ.setdefault('SECRET_KEY','local-secret')
 os.environ.setdefault('GROQ_API_KEY','gsk_test')
 os.environ.setdefault('ADMIN_USERNAMES','local_admin')
 os.environ.pop('SMTP_HOST',None); os.environ.pop('BREVO_API_KEY',None)
+os.environ['EMAILJS_PRIVATE_KEY']='test-private-key'
 HERE=os.path.dirname(os.path.abspath(__file__)); SOURCE=os.path.join(HERE,'main.py')
 module=types.ModuleType('traveller_main'); module.__file__=SOURCE
 exec(compile(io.open(SOURCE,encoding='utf-8').read(),SOURCE,'exec'),module.__dict__)
@@ -56,6 +57,8 @@ if posts:
     check('posted to api.emailjs.com',url.startswith('https://api.emailjs.com'),url)
     check('service id',payload.get('service_id')=='service_2iqruip',payload.get('service_id'))
     check('public key',payload.get('user_id')=='QDJfboXBljO5dFA7P',payload.get('user_id'))
+    check('the reset template that exists',payload.get('template_id')=='template_din5e95',payload.get('template_id'))
+    check('private key travels as accessToken',payload.get('accessToken')=='test-private-key',bool(payload.get('accessToken')))
     link=(payload.get('template_params') or {}).get('reset_link','')
     check('reset link in the template params','token=' in link,link[:80])
     check('to_email is the account',(payload.get('template_params') or {}).get('to_email')=='local_admin@example.com')
