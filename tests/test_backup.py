@@ -56,6 +56,14 @@ def test_the_export_is_one_gzipped_file_with_the_rows(client):
     assert 'Sunset over the Nile.' in bodies
 
 
+def cron(client, headers=None, **kwargs):
+    """A call the way Vercel's scheduler makes it."""
+    sent = {'x-vercel-cron': '1'}
+    if headers:
+        sent.update(headers)
+    return client.get('/api/cron/backup', headers=sent, **kwargs)
+
+
 def seed_a_post(body='Sunset over the Nile.'):
     main.mongo.db.community_posts.insert_one({
         'username': 'nour',
@@ -68,8 +76,8 @@ def seed_a_post(body='Sunset over the Nile.'):
 def test_the_daily_cron_takes_one_copy_a_day(client):
     seed_a_post()
 
-    first = client.get('/api/cron/backup')
-    second = client.get('/api/cron/backup')
+    first = cron(client)
+    second = cron(client)
 
     assert first.status_code == 201
     assert first.get_json()['skipped'] is False
@@ -89,7 +97,7 @@ def test_only_the_newest_fourteen_copies_are_kept(client):
             'gz': b'x'
         })
 
-    response = client.get('/api/cron/backup')
+    response = cron(client)
 
     assert response.status_code == 201
     kept = list(main.mongo.db['backups'].find({}, {'day': 1}).sort('taken_at', -1))
@@ -102,7 +110,7 @@ def test_only_the_newest_fourteen_copies_are_kept(client):
 def test_an_admin_can_list_and_download_a_kept_copy(client):
     admin = make_user('boss', role='admin')
     seed_a_post()
-    client.get('/api/cron/backup')
+    cron(client)
 
     listing = client.get('/api/admin/backups', headers=auth(admin)).get_json()
 
@@ -121,7 +129,7 @@ def test_an_admin_can_list_and_download_a_kept_copy(client):
 def test_a_member_cannot_read_the_kept_copies(client):
     member = make_user('nour')
     seed_a_post()
-    client.get('/api/cron/backup')
+    cron(client)
 
     assert client.get('/api/admin/backups', headers=auth(member)).status_code == 403
     assert client.get('/api/admin/backups/6b186a810ba7694a329190a7', headers=auth(member)).status_code == 403
@@ -130,8 +138,36 @@ def test_a_member_cannot_read_the_kept_copies(client):
 def test_the_cron_closes_when_a_secret_is_set(client, monkeypatch):
     monkeypatch.setenv('CRON_SECRET', 'a-long-random-secret')
 
-    closed = client.get('/api/cron/backup')
-    opened = client.get('/api/cron/backup', headers={'Authorization': 'Bearer a-long-random-secret'})
+    plain = client.get('/api/cron/backup')
+    wrong = cron(client, headers={'Authorization': 'Bearer not-the-secret'})
+    right = client.get('/api/cron/backup', headers={'Authorization': 'Bearer a-long-random-secret'})
 
-    assert closed.status_code == 403
-    assert opened.status_code == 201
+    assert plain.status_code == 401
+    assert wrong.status_code == 401
+    assert right.status_code == 201
+
+
+def test_a_plain_request_cannot_take_the_copy(client):
+    refused = client.get('/api/cron/backup')
+
+    assert refused.status_code == 401
+    assert main.mongo.db['backups'].count_documents({}) == 0
+
+    logged = list(main.mongo.db[main.AUDIT_COLLECTION].find({'action': 'backup.cron_rejected'}))
+    assert len(logged) == 1
+
+
+def test_the_scheduler_header_is_enough_without_a_secret(client, monkeypatch):
+    monkeypatch.delenv('CRON_SECRET', raising=False)
+
+    took = cron(client)
+
+    assert took.status_code == 201
+    assert took.get_json()['skipped'] is False
+
+
+def test_one_address_cannot_hammer_the_cron(client):
+    answers = [client.get('/api/cron/backup') for _ in range(main.CRON_CALLS_PER_HOUR + 1)]
+
+    assert answers[-1].status_code == 429
+    assert main.mongo.db['backups'].count_documents({}) == 0

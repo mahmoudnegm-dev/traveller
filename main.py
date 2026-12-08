@@ -20870,20 +20870,80 @@ def prune_backups(keep=BACKUP_KEEP):
     return dropped
 
 
+CRON_CALL_STORE = 'cron_calls'
+CRON_CALLS_PER_HOUR = 10
+
+
+def cron_caller_ip():
+    """The address the hourly limit is counted against."""
+    try:
+        return client_ip() or 'unknown'
+    except Exception:
+        return 'unknown'
+
+
+def cron_calls_this_hour(ip):
+    """How many times this address called the cron in the last hour."""
+    mongo.db[CRON_CALL_STORE].delete_many({
+        "at": {"$lt": utc_now() - timedelta(hours=2)}
+    })
+
+    return mongo.db[CRON_CALL_STORE].count_documents({
+        "ip": ip,
+        "at": {"$gte": utc_now() - timedelta(hours=1)}
+    })
+
+
+def note_cron_call(ip):
+    """One row per call, kept for two hours and then dropped."""
+    mongo.db[CRON_CALL_STORE].insert_one({"ip": ip, "at": utc_now()})
+
+
 @app.route('/api/cron/backup', methods=['GET'])
 def cron_backup():
-    """Vercel's daily cron takes one copy a day and keeps the last 14."""
+    """Vercel's daily cron takes one copy a day and keeps the last 14.
+
+    Closed by default: with CRON_SECRET set only the bearer Vercel sends gets
+    through, and without it only the scheduler's own x-vercel-cron header does.
+    Every refusal is written to the audit trail, and one address cannot hammer
+    the route.
+    """
+    ip = cron_caller_ip()
+
+    if cron_calls_this_hour(ip) >= CRON_CALLS_PER_HOUR:
+
+        audit(None, 'backup.cron_throttled', {"_id": ip}, {
+            "limit": CRON_CALLS_PER_HOUR
+        })
+
+        return jsonify({
+            "status": "error",
+            "message": "too many requests"
+        }), 429
+
+    note_cron_call(ip)
+
     secret = (os.environ.get('CRON_SECRET') or '').strip()
+    sent = (request.headers.get('Authorization') or '').strip()
+    from_scheduler = bool((request.headers.get('x-vercel-cron') or '').strip())
 
     if secret:
-        sent = (request.headers.get('Authorization') or '').strip()
+        allowed = sent == 'Bearer ' + secret
+    else:
+        allowed = from_scheduler
 
-        if sent != 'Bearer ' + secret:
+    if not allowed:
 
-            return jsonify({
-                "status": "error",
-                "message": "forbidden"
-            }), 403
+        audit(None, 'backup.cron_rejected', {"_id": ip}, {
+            "secret_configured": bool(secret),
+            "had_bearer": bool(sent),
+            "had_cron_header": from_scheduler
+        })
+
+        return jsonify({
+            "status": "error",
+            "message": "unauthorized"
+        }), 401
 
     day = utc_now().strftime('%Y-%m-%d')
 
