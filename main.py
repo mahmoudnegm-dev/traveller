@@ -12053,6 +12053,62 @@ def admin_site_settings():
     return jsonify(current), 200
 
 
+@app.route('/api/admin/accounts', methods=['GET'])
+def admin_accounts():
+    """
+    Every account, newest first, with the facts an admin needs to decide.
+
+    Searching is a plain case-insensitive match on the username and the email,
+    which is what someone types when a person writes in about their account.
+    """
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    query_text = (request.args.get('q') or '').strip()
+    try:
+        limit = int(request.args.get('limit', 50))
+    except (TypeError, ValueError):
+        limit = 50
+
+    limit = max(1, min(limit, 200))
+
+    query = {}
+
+    if query_text:
+        pattern = re.compile(re.escape(query_text), re.IGNORECASE)
+        query = {
+            "$or": [
+                {"username": pattern},
+                {"email": pattern},
+                {"display_name": pattern}
+            ]
+        }
+
+    names = admin_usernames_from_env()
+    rows = []
+
+    for doc in mongo.db.users.find(query).sort('created_at', -1).limit(limit):
+        rows.append({
+            "username": doc.get('username'),
+            "display_name": doc.get('display_name') or doc.get('username'),
+            "email": doc.get('email'),
+            "role": doc.get('role') or 'user',
+            "is_env_admin": doc.get('username') in names,
+            "verified": bool(doc.get('verified')),
+            "banned": bool(doc.get('banned')),
+            "banned_reason": doc.get('banned_reason'),
+            "created_at": iso_utc(doc['created_at'])
+            if doc.get('created_at') else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "accounts": rows
+    }), 200
+
+
 if __name__ == '__main__':
 
     app.run(
