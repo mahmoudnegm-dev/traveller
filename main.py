@@ -4277,6 +4277,33 @@ def admin_or_forbidden():
     return user, None
 
 
+def moderator_or_forbidden():
+    """(user, None) for an admin or a moderator, else (None, response).
+
+    Reviewing content is the moderator's job, so the reading and removing
+    routes take either role; changing who holds a role stays admin-only.
+    """
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401)
+
+    if is_admin(user) or (user.get('role') or '') == 'moderator':
+
+        return user, None
+
+    return None, (jsonify({
+        "status": "error",
+        "message": "Only staff can do that.",
+        "code": "staff_required"
+    }), 403)
+
+
 def member_by_username_or_error(username):
     """(user, None) or (None, response) for a username in the URL."""
     name = (username or '').strip()
@@ -16390,6 +16417,8 @@ def _leaderboard_scores():
     counter can drift away from the record it is supposed to summarise.
     """
 
+    rules = xp_rules()
+
     scores = {}
 
     def bump(name, field, count, points):
@@ -16413,19 +16442,19 @@ def _leaderboard_scores():
 
     for row in _grouped_counts('community_posts', {"hidden": {"$ne": True}, "kind": {"$ne": "repost"}}):
 
-        bump(row.get("_id"), "posts", row.get("n") or 0, POINTS_PER_POST * (row.get("n") or 0))
+        bump(row.get("_id"), "posts", row.get("n") or 0, rules['post'] * (row.get("n") or 0))
 
     for row in _grouped_counts('community_post_comments', {"hidden": {"$ne": True}}):
 
-        bump(row.get("_id"), "comments", row.get("n") or 0, POINTS_PER_COMMENT * (row.get("n") or 0))
+        bump(row.get("_id"), "comments", row.get("n") or 0, rules['comment'] * (row.get("n") or 0))
 
     for row in _grouped_counts('community_contest_entries'):
 
-        bump(row.get("_id"), "contests", row.get("n") or 0, POINTS_PER_CONTEST_ENTRY * (row.get("n") or 0))
+        bump(row.get("_id"), "contests", row.get("n") or 0, rules['contest_entry'] * (row.get("n") or 0))
 
     for row in _grouped_counts(QUIZ_ANSWERS_COLLECTION, {"correct": True}):
 
-        bump(row.get("_id"), "quizzes", row.get("n") or 0, QUIZ_POINTS * (row.get("n") or 0))
+        bump(row.get("_id"), "quizzes", row.get("n") or 0, rules['quiz'] * (row.get("n") or 0))
 
     for row in _grouped_counts(GAMES_COLLECTION, None, points=True):
 
@@ -16467,6 +16496,8 @@ def community_leaderboard():
 
         rows = _leaderboard_scores()
 
+        rules = xp_rules()
+
         me = actor_username()
 
         mine = next(
@@ -16488,11 +16519,7 @@ def community_leaderboard():
             "data": rows[:limit],
             "me": mine,
             "count": min(len(rows), limit),
-            "rules": {
-                "post": POINTS_PER_POST,
-                "comment": POINTS_PER_COMMENT,
-                "contest_entry": POINTS_PER_CONTEST_ENTRY
-            }
+            "rules": rules
         }), 200
 
     except Exception as e:
@@ -17065,7 +17092,7 @@ def game_rules():
 
     if isinstance(points, bool) or not isinstance(points, int):
 
-        points = GAME_POINTS_PER_CORRECT
+        points = xp_rules()['game_correct']
 
     if isinstance(per_round, bool) or not isinstance(per_round, int):
 
@@ -17434,6 +17461,8 @@ def _my_counts(username):
 
         game_points = int(row.get("points") or 0)
 
+    rules = xp_rules()
+
     return {
         "username": username,
         "posts": posts,
@@ -17442,10 +17471,10 @@ def _my_counts(username):
         "quizzes": quizzes,
         "games": games,
         "points": (
-            POINTS_PER_POST * posts
-            + POINTS_PER_COMMENT * comments
-            + POINTS_PER_CONTEST_ENTRY * contests
-            + QUIZ_POINTS * quizzes
+            rules['post'] * posts
+            + rules['comment'] * comments
+            + rules['contest_entry'] * contests
+            + rules['quiz'] * quizzes
             + game_points
         ),
         "rank": None
@@ -18110,6 +18139,10 @@ def admin_groups():
                 {"room": row.get('room_id')}
             ),
             "closed": bool(row.get('closed')),
+            "hidden": bool(row.get('hidden')),
+            "reports": mongo.db[REPORTS_COLLECTION].count_documents({
+                "target_id": str(row.get('room_id') or '')
+            }),
             "moderators": moderators,
             "created_at": iso_utc(row['created_at'])
             if row.get('created_at') else None
@@ -19352,6 +19385,383 @@ def admin_announcement():
     return jsonify({
         "status": "success",
         "sent": sent
+    }), 200
+
+
+# ============================================================
+# 41. ADMIN DESK: COMMENTS, XP RULES AND A GROUP TAKEDOWN
+# ============================================================
+#
+# Three gaps the dashboard still had: comments were only ever counted, never
+# reviewed; the points the leaderboard pays were constants in the source, so
+# "manage badges and XP rules" was not possible; and a group could be closed
+# to new members but not taken down. All three are on the record.
+
+XP_RULES_ID = 'xp_rules'
+
+XP_DEFAULT_RULES = {
+    "post": POINTS_PER_POST,
+    "comment": POINTS_PER_COMMENT,
+    "contest_entry": POINTS_PER_CONTEST_ENTRY,
+    "quiz": QUIZ_POINTS,
+    "game_correct": GAME_POINTS_PER_CORRECT,
+    "levels": [
+        {"name": "Newcomer", "points": 0},
+        {"name": "Explorer", "points": 25},
+        {"name": "Guide", "points": 100},
+        {"name": "Pathfinder", "points": 250},
+        {"name": "Legend", "points": 600}
+    ]
+}
+
+XP_RULE_KEYS = ('post', 'comment', 'contest_entry', 'quiz', 'game_correct')
+
+MAX_LEVELS = 10
+
+
+def xp_rules():
+    """The points and level names the community counts with.
+
+    Read from one settings row, so a change in the panel reaches the
+    leaderboard on the next request instead of waiting for a deploy.
+    """
+    doc = mongo.db.settings.find_one({"_id": XP_RULES_ID}) or {}
+
+    rules = dict(XP_DEFAULT_RULES)
+
+    for key in XP_RULE_KEYS:
+
+        value = doc.get(key)
+
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+
+            rules[key] = value
+
+    levels = doc.get('levels')
+
+    if isinstance(levels, list) and levels:
+
+        rules['levels'] = levels
+
+    return rules
+
+
+def xp_level(points, rules):
+    """The level a total earns: the last one whose floor it has passed."""
+    name = ''
+
+    for level in rules.get('levels') or []:
+
+        if points >= int(level.get('points') or 0):
+
+            name = level.get('name') or name
+
+    return name
+
+
+@app.route('/api/admin/comments', methods=['GET'])
+def admin_comments():
+    """Comments, newest first, with the post each one sits on."""
+    staff, error = moderator_or_forbidden()
+
+    if error:
+
+        return error
+
+    try:
+
+        limit = int(request.args.get('limit', 50))
+
+    except (TypeError, ValueError):
+
+        limit = 50
+
+    limit = max(1, min(limit, 200))
+
+    wanted = (request.args.get('q') or '').strip()
+
+    query = {}
+
+    if wanted:
+
+        pattern = re.compile(re.escape(wanted), re.IGNORECASE)
+
+        query = {"$or": [{"body": pattern}, {"username": pattern}]}
+
+    rows = []
+
+    for doc in mongo.db.community_post_comments.find(query).sort('created_at', -1).limit(limit):
+
+        post = None
+
+        if doc.get('post_id'):
+
+            post = mongo.db.community_posts.find_one({
+                "_id": safe_object_id(doc.get('post_id'))
+            })
+
+        rows.append({
+            "comment_id": str(doc['_id']),
+            "post_id": doc.get('post_id'),
+            "post_excerpt": ((post or {}).get('body') or '')[:120],
+            "author": doc.get('username'),
+            "body": (doc.get('body') or '')[:240],
+            "reply_to": doc.get('reply_to'),
+            "hidden": bool(doc.get('hidden')),
+            "reports": mongo.db[REPORTS_COLLECTION].count_documents({
+                "target_id": str(doc['_id'])
+            }),
+            "created_at": iso_utc(doc['created_at'])
+            if doc.get('created_at') else None
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "comments": rows
+    }), 200
+
+
+@app.route('/api/admin/comments/<comment_id>/delete', methods=['POST'])
+def admin_delete_comment(comment_id):
+    """Take a comment down, with the reason on the record."""
+    staff, error = moderator_or_forbidden()
+
+    if error:
+
+        return error
+
+    oid = safe_object_id(comment_id)
+
+    comment = mongo.db.community_post_comments.find_one({"_id": oid}) if oid else None
+
+    if not comment:
+
+        return jsonify({
+            "status": "error",
+            "message": "That comment does not exist.",
+            "code": "no_such_comment"
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+    reason = str(data.get('reason') or '').strip()[:300]
+
+    mongo.db.community_post_comments.delete_one({"_id": oid})
+
+    post_oid = safe_object_id(comment.get('post_id'))
+
+    if post_oid:
+
+        mongo.db.community_posts.update_one(
+            {"_id": post_oid, "comment_count": {"$gt": 0}},
+            {"$inc": {"comment_count": -1}}
+        )
+
+    mongo.db[REPORTS_COLLECTION].delete_many({"target_id": str(oid)})
+
+    mongo.db[MODERATION_LOG_COLLECTION].insert_one({
+        "action": "comment.delete",
+        "comment_id": str(oid),
+        "post_id": comment.get('post_id'),
+        "author": comment.get('username'),
+        "reason": reason,
+        "actor_id": str(staff['_id']),
+        "actor_username": staff.get('username'),
+        "at": utc_now(),
+        "ip": client_ip()
+    })
+
+    audit(staff, "comment.delete", None, {
+        "comment_id": str(oid),
+        "author": comment.get('username'),
+        "reason": reason
+    })
+
+    return jsonify({
+        "status": "success",
+        "deleted": True,
+        "comment_id": str(oid)
+    }), 200
+
+
+@app.route('/api/admin/xp', methods=['GET', 'POST', 'OPTIONS'])
+def admin_xp():
+    """Read or change what the community pays for, and the levels it names."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    if request.method == 'GET':
+
+        return jsonify({
+            "status": "success",
+            "rules": xp_rules(),
+            "defaults": XP_DEFAULT_RULES
+        }), 200
+
+    data = request.get_json(silent=True) or {}
+    update = {}
+
+    for key in XP_RULE_KEYS:
+
+        if key not in data:
+
+            continue
+
+        value = data.get(key)
+
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0 or value > 1000:
+
+            return jsonify({
+                "status": "error",
+                "message": "Each rule is a whole number between 0 and 1000.",
+                "field": key
+            }), 400
+
+        update[key] = value
+
+    if 'levels' in data:
+
+        levels = data.get('levels')
+
+        if not isinstance(levels, list) or not levels or len(levels) > MAX_LEVELS:
+
+            return jsonify({
+                "status": "error",
+                "message": "Send between 1 and %d levels." % MAX_LEVELS,
+                "field": "levels"
+            }), 400
+
+        cleaned = []
+        last = -1
+
+        for row in levels:
+
+            if not isinstance(row, dict):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Each level is a name and a number of points.",
+                    "field": "levels"
+                }), 400
+
+            name = str(row.get('name') or '').strip()[:40]
+            floor = row.get('points')
+
+            if not name:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Every level needs a name.",
+                    "field": "levels"
+                }), 400
+
+            if isinstance(floor, bool) or not isinstance(floor, int) or floor < 0:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Every level needs a whole number of points.",
+                    "field": "levels"
+                }), 400
+
+            if floor <= last:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Each level starts higher than the one before it.",
+                    "field": "levels"
+                }), 400
+
+            last = floor
+            cleaned.append({"name": name, "points": floor})
+
+        update['levels'] = cleaned
+
+    if not update:
+
+        return jsonify({
+            "status": "error",
+            "message": "Nothing to change."
+        }), 400
+
+    update['updated_at'] = utc_now()
+    update['updated_by'] = admin.get('username')
+
+    mongo.db.settings.update_one(
+        {"_id": XP_RULES_ID},
+        {"$set": update},
+        upsert=True
+    )
+
+    audit(admin, "xp.update", None, {
+        key: value for key, value in update.items()
+        if key not in ('updated_at', 'updated_by')
+    })
+
+    return jsonify({
+        "status": "success",
+        "rules": xp_rules()
+    }), 200
+
+
+@app.route('/api/admin/groups/<room_id>/hidden', methods=['POST', 'OPTIONS'])
+def admin_group_hidden(room_id):
+    """Take a group down, or put it back, with the reason on the record."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    row = room_row_or_none(room_id)
+
+    if not row:
+
+        return jsonify({
+            "status": "error",
+            "message": "That group does not exist."
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+    hidden = data.get('hidden')
+
+    if not isinstance(hidden, bool):
+
+        return jsonify({
+            "status": "error",
+            "message": "hidden is true or false.",
+            "field": "hidden"
+        }), 400
+
+    reason = str(data.get('reason') or '').strip()[:300]
+
+    changes = {"hidden": hidden}
+
+    if hidden:
+
+        changes['is_public'] = False
+
+    mongo.db.custom_rooms.update_one({"room_id": room_id}, {"$set": changes})
+
+    audit(admin, "groups.hide" if hidden else "groups.unhide", None, {
+        "room_id": room_id,
+        "reason": reason
+    })
+
+    return jsonify({
+        "status": "success",
+        "room_id": room_id,
+        "hidden": hidden
     }), 200
 
 

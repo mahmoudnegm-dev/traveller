@@ -272,7 +272,8 @@ def test_a_reply_and_a_reaction_notify_the_author_but_never_themselves(client):
     mine = client.get('/api/community/notifications',
                       headers=auth(writer)).get_json()
 
-    assert [row['kind'] for row in mine['data']] == ['reaction', 'reply']
+    # A comment on the post is a comment; a reply to a comment is a reply.
+    assert [row['kind'] for row in mine['data']] == ['reaction', 'comment']
     assert all(row['actor']['username'] == 'reader' for row in mine['data'])
     assert mine['data'][1]['preview'] == 'a reply'
     assert mine['data'][0]['post_id'] == made['post_id']
