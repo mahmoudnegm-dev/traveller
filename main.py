@@ -1577,6 +1577,12 @@ def create_indexes():
             "username"
         )
 
+        mongo.db.community_posts.create_index(
+            "repost_key",
+            unique=True,
+            sparse=True
+        )
+
         mongo.db.community_contests.create_index(
             [("created_at", -1)]
         )
@@ -6185,6 +6191,15 @@ def build_post_response(post, viewer=None, saved_ids=None):
 
         out["poll"] = poll_summary(post, viewer)
 
+    if (post.get('kind') or '') == 'repost':
+
+        out["original"] = {
+            "post_id": post.get('original_id'),
+            "author": post.get('original_username')
+        }
+
+    out["repost_count"] = int(post.get('repost_count') or 0)
+
     return out
 
 
@@ -6989,6 +7004,117 @@ def forum_comments(post_id):
         return forum_list_comments(post_id)
 
     return forum_create_comment(post_id)
+
+
+@app.route(
+    '/api/community/posts/<post_id>/repost',
+    methods=['POST', 'OPTIONS']
+)
+def repost_post(post_id):
+    """Share someone else's post into your own timeline, once."""
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return make_response('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+
+            return error
+
+        if hidden_from_viewer(post):
+
+            return jsonify({
+                "status": "error",
+                "message": "That post is not here any more."
+            }), 404
+
+        if post.get('room'):
+
+            return jsonify({
+                "status": "error",
+                "message": "Posts from a private group stay in their group."
+            }), 403
+
+        if (post.get('kind') or '') == 'repost':
+
+            return jsonify({
+                "status": "error",
+                "message": "Repost the original post instead."
+            }), 400
+
+        original_id = str(post['_id'])
+
+        repost_key = '%s:%s' % (me, original_id)
+
+        if mongo.db.community_posts.find_one({"repost_key": repost_key}):
+
+            return jsonify({
+                "status": "error",
+                "message": "You already reposted this."
+            }), 409
+
+        now = utc_now()
+
+        row = {
+            "username": me,
+            "kind": "repost",
+            "repost_key": repost_key,
+            "original_id": original_id,
+            "original_username": post.get('username'),
+            "room": None,
+            "title": post.get('title') or '',
+            "body": post.get('body') or '',
+            "media": post.get('media') or [],
+            "created_at": now,
+            "edited_at": None,
+            "hidden": False,
+            "comment_count": 0,
+            "reactions": {}
+        }
+
+        try:
+
+            result = mongo.db.community_posts.insert_one(row)
+
+        except Exception as e:
+
+            if 'duplicate' in str(e).lower():
+
+                return jsonify({
+                    "status": "error",
+                    "message": "You already reposted this."
+                }), 409
+
+            raise
+
+        row['_id'] = result.inserted_id
+
+        mongo.db.community_posts.update_one(
+            {"_id": post['_id']},
+            {"$inc": {"repost_count": 1}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "data": build_post_response(row, me)
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
 
 
 def forum_create_comment(post_id):
@@ -15761,7 +15887,7 @@ def _leaderboard_scores():
         row[field] += count
         row["points"] += points
 
-    for row in _grouped_counts('community_posts', {"hidden": {"$ne": True}}):
+    for row in _grouped_counts('community_posts', {"hidden": {"$ne": True}, "kind": {"$ne": "repost"}}):
 
         bump(row.get("_id"), "posts", row.get("n") or 0, POINTS_PER_POST * (row.get("n") or 0))
 
