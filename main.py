@@ -1953,7 +1953,7 @@ def reset_link(token):
     path = (
         os.environ.get('MAIL_RESET_PATH')
         or os.environ.get('RESET_PATH')
-        or '/reset-password'
+        or '/reset-password.html'
     )
 
     if not path.startswith('/'):
