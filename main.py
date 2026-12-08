@@ -2441,6 +2441,123 @@ def status():
 # 7. REGISTER
 # ============================================================
 
+EMAIL_CODE_TTL_MINUTES = 15
+EMAIL_CODE_RESEND_SECONDS = 60
+EMAIL_CODE_MAX_TRIES = 8
+
+
+def verify_template_id():
+    """The EmailJS template that carries the confirmation code."""
+    return os.environ.get('EMAILJS_VERIFY_TEMPLATE_ID', '') or ''
+
+
+def email_code_hash(code):
+    return hashlib.sha256(
+        ('smart-traveller-verify:' + str(code)).encode('utf-8')
+    ).hexdigest()
+
+
+def new_email_code():
+    return '%06d' % secrets.randbelow(1000000)
+
+
+def email_verified(user):
+    """An account from before verification existed counts as confirmed."""
+    return (user or {}).get('email_verified') is not False
+
+
+def store_email_code(username, code):
+    now = utc_now()
+
+    mongo.db.users.update_one(
+        {"username": username},
+        {"$set": {
+            "email_code_hash": email_code_hash(code),
+            "email_code_expires": now + timedelta(minutes=EMAIL_CODE_TTL_MINUTES),
+            "email_code_sent_at": now,
+            "email_code_tries": 0
+        }}
+    )
+
+    return now
+
+
+def send_verify_via_emailjs(to_address, username, code):
+    """Hand the code to EmailJS. True only when it took the message."""
+    template = verify_template_id()
+    emailjs = emailjs_settings()
+
+    if (
+        not template
+        or not emailjs['service']
+        or not emailjs['public_key']
+        or not emailjs['private_key']
+    ):
+        note_mail_attempt('emailjs verify mail is not configured')
+        return False
+
+    payload = {
+        "service_id": emailjs['service'],
+        "template_id": template,
+        "user_id": emailjs['public_key'],
+        "template_params": {
+            "to_email": to_address,
+            "to_name": str(username or ''),
+            "username": str(username or ''),
+            "code": str(code),
+            "expires": str(EMAIL_CODE_TTL_MINUTES),
+            "subject": "Your Smart Traveller confirmation code"
+        }
+    }
+
+    payload['accessToken'] = emailjs['private_key']
+
+    try:
+        answer = requests.post(
+            'https://api.emailjs.com/api/v1.0/email/send',
+            json=payload,
+            timeout=20
+        )
+
+        if answer.status_code in (200, 201, 202):
+
+            note_mail_attempt('emailjs accepted the verify code')
+
+            return True
+
+        note_mail_attempt(
+            'emailjs verify HTTP '
+            + str(answer.status_code)
+            + ' ' + str(answer.text or '')[:120]
+        )
+
+        app.logger.warning(
+            'emailjs verify mail refused: %s %s',
+            answer.status_code,
+            (answer.text or '')[:200]
+        )
+
+    except Exception as error:
+
+        note_mail_attempt('emailjs verify error: ' + str(error))
+
+        app.logger.exception('emailjs verify mail failed')
+
+    return False
+
+
+def unverified_write_error():
+    """Reading stays open to everyone; writing waits for the code."""
+    return jsonify({
+        "status": "error",
+        "code": "email_unverified",
+        "message": (
+            "Confirm your email before you post. "
+            "Check your inbox for the code."
+        )
+    }), 403
+
+
 @app.route(
     '/register',
     methods=['POST', 'OPTIONS']
@@ -2557,6 +2674,8 @@ def register():
 
             "password": hashed_pw,
 
+            "email_verified": False,
+
             "profile_pic": DEFAULT_PROFILE_PIC,
 
             # NEW:
@@ -2576,9 +2695,19 @@ def register():
             user_doc
         )
 
+        # The account exists from here on. A mail problem changes only whether
+        # the code went out, never whether the person has an account.
+        code = new_email_code()
+
+        store_email_code(new_username, code)
+
+        sent = send_verify_via_emailjs(new_email, new_username, code)
+
         return jsonify({
             "status": "success",
-            "message": "Account created successfully!"
+            "message": "Account created successfully!",
+            "email_verified": False,
+            "verification_sent": bool(sent)
         }), 201
 
     except Exception as e:
@@ -2587,6 +2716,240 @@ def register():
             "status": "error",
             "message": "Registration service error"
         }), 500
+
+
+@app.route(
+    '/api/community/verify-email/status',
+    methods=['GET', 'OPTIONS']
+)
+def verify_email_status():
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    me = actor_username()
+
+    if not me:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in first."
+        }), 401
+
+    doc = mongo.db.users.find_one({"username": me}) or {}
+
+    return jsonify({
+        "status": "success",
+        "verified": email_verified(doc),
+        "email": doc.get('email') or '',
+        "sent_at": forum_time(doc.get('email_code_sent_at')),
+        "expires_at": forum_time(doc.get('email_code_expires'))
+    }), 200
+
+
+@app.route(
+    '/api/community/verify-email',
+    methods=['POST', 'OPTIONS']
+)
+def verify_email_code():
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        code = str(data.get('code') or '').strip()
+
+        if not re.match(r'^\d{6}$', code):
+
+            return jsonify({
+                "status": "error",
+                "code": "code_missing",
+                "message": "Enter the six-digit code we sent you."
+            }), 400
+
+        doc = mongo.db.users.find_one({"username": me}) or {}
+
+        if email_verified(doc):
+
+            return jsonify({
+                "status": "success",
+                "verified": True,
+                "message": "Your email is already confirmed."
+            }), 200
+
+        stored = doc.get('email_code_hash')
+
+        if not stored:
+
+            return jsonify({
+                "status": "error",
+                "code": "code_missing",
+                "message": "Ask for a code first, then enter it here."
+            }), 400
+
+        if int(doc.get('email_code_tries') or 0) >= EMAIL_CODE_MAX_TRIES:
+
+            return jsonify({
+                "status": "error",
+                "code": "too_many_tries",
+                "message": "Too many wrong codes. Ask for a new one."
+            }), 429
+
+        expires = doc.get('email_code_expires')
+
+        if not expires or expires < utc_now():
+
+            return jsonify({
+                "status": "error",
+                "code": "code_expired",
+                "message": "That code has expired. Ask for a new one."
+            }), 410
+
+        if stored != email_code_hash(code):
+
+            mongo.db.users.update_one(
+                {"username": me},
+                {"$inc": {"email_code_tries": 1}}
+            )
+
+            return jsonify({
+                "status": "error",
+                "code": "code_wrong",
+                "message": "That code is not right. Check the last email."
+            }), 400
+
+        mongo.db.users.update_one(
+            {"username": me},
+            {
+                "$set": {"email_verified": True},
+                "$unset": {
+                    "email_code_hash": "",
+                    "email_code_expires": "",
+                    "email_code_sent_at": "",
+                    "email_code_tries": ""
+                }
+            }
+        )
+
+        return jsonify({
+            "status": "success",
+            "verified": True,
+            "message": "Email confirmed."
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/verify-email/resend',
+    methods=['POST', 'OPTIONS']
+)
+def verify_email_resend():
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        doc = mongo.db.users.find_one({"username": me}) or {}
+
+        if email_verified(doc):
+
+            return jsonify({
+                "status": "success",
+                "verified": True,
+                "sent": False,
+                "message": "Your email is already confirmed."
+            }), 200
+
+        last = doc.get('email_code_sent_at')
+
+        if last and (utc_now() - last).total_seconds() < EMAIL_CODE_RESEND_SECONDS:
+
+            return jsonify({
+                "status": "error",
+                "code": "resend_cooldown",
+                "message": "Give it a minute, then ask for another code."
+            }), 429
+
+        code = new_email_code()
+
+        store_email_code(me, code)
+
+        sent = send_verify_via_emailjs(doc.get('email') or '', me, code)
+
+        return jsonify({
+            "status": "success",
+            "verified": False,
+            "sent": bool(sent),
+            "message": (
+                "Code sent. Check your inbox."
+                if sent
+                else "We could not send the code. Try again."
+            )
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.before_request
+def block_unverified_writes():
+    """A reader who has not confirmed an email cannot post, comment or message.
+
+    Registered after the session hook, so the account is already on g.
+    """
+    if request.method != 'POST':
+
+        return None
+
+    path = request.path.rstrip('/')
+
+    writing = (
+        path == '/api/community/posts'
+        or path.endswith('/comments')
+        or path.endswith('/repost')
+        or path in ('/api/community/send', '/api/community/messages/new')
+    )
+
+    if not writing:
+
+        return None
+
+    user = getattr(g, 'current_user', None)
+
+    if user and not email_verified(user):
+
+        return unverified_write_error()
+
+    return None
 
 
 # ============================================================
