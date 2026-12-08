@@ -2615,6 +2615,33 @@ ADMIN_REQUIRED_BODY = {
 }
 
 
+def support_staff_or_forbidden():
+    """(user, None) for an admin or the support desk, else (None, response).
+
+    The desk answers the support threads. It is not an admin: banning people,
+    granting badges and reading the whole moderation queue stay with admins.
+    """
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401)
+
+    if is_admin(user) or user.get('role') == 'service':
+
+        return user, None
+
+    return None, (jsonify({
+        "status": "error",
+        "message": "Support staff only.",
+        "code": "support_required"
+    }), 403)
+
+
 def admin_or_forbidden():
     """(user, None) for an admin, else (None, response)."""
     user = getattr(g, 'current_user', None)
@@ -10425,11 +10452,21 @@ def community_member_profile(username):
             "hidden": {"$ne": True}
         })
 
+        # The support account publishes the line it answers on. Any other
+        # account's number stays private: it is not in the card at all.
+        published_phone = (
+            target.get('phone')
+            if target.get('role') == 'service'
+            else None
+        )
+
         return jsonify({
             "status": "success",
             "username": name,
             "profile_pic": target.get('profile_pic') or DEFAULT_PROFILE_PIC,
             "verified": bool(target.get('verified')),
+            "display_name": target.get('display_name') or name,
+            "phone": published_phone,
             "joined_at": forum_time(joined),
             "counts": {
                 "posts": counts["posts"],
@@ -11067,6 +11104,11 @@ GROUP_MAX_MEMBERS = 50
 # The name of the support account lives here and nowhere else.
 SUPPORT_USERNAME = os.environ.get('SUPPORT_USERNAME', 'support')
 SUPPORT_NAME = os.environ.get('SUPPORT_NAME', 'Smart Traveller Support')
+SUPPORT_PHONE = os.environ.get('SUPPORT_PHONE', '+201551352658')
+SUPPORT_EMAIL = os.environ.get('SUPPORT_EMAIL', 'Yasineabosalam2@gmail.com')
+# Set on the server, never in the code: with it the support account can sign
+# in; without it the account stays a mailbox nobody can log into.
+SUPPORT_PASSWORD = os.environ.get('SUPPORT_PASSWORD', '')
 
 CHAT_REPORTS_COLLECTION = 'community_chat_reports'
 CHAT_REPORT_TYPES = ('message', 'user')
@@ -11157,7 +11199,12 @@ def ensure_support_account():
     mongo.db.users.update_one(
         {"username": SUPPORT_USERNAME},
         {
-            "$set": {"display_name": SUPPORT_NAME, "role": "service"},
+            "$set": {
+                "display_name": SUPPORT_NAME,
+                "role": "service",
+                "phone": SUPPORT_PHONE,
+                "email": SUPPORT_EMAIL
+            },
             "$setOnInsert": {
                 "username": SUPPORT_USERNAME,
                 "email": "support@smart-traveller.invalid",
@@ -11171,7 +11218,23 @@ def ensure_support_account():
         upsert=True
     )
 
-    return mongo.db.users.find_one({"username": SUPPORT_USERNAME})
+    account = mongo.db.users.find_one({"username": SUPPORT_USERNAME})
+
+    # The person who answers the line signs in like anybody else, so the
+    # account needs a real password. It comes from the server's environment,
+    # and it is only written once: changing it later is an account change.
+    if account and SUPPORT_PASSWORD and not account.get('password'):
+        mongo.db.users.update_one(
+            {"username": SUPPORT_USERNAME},
+            {"$set": {
+                "password": bcrypt.generate_password_hash(
+                    SUPPORT_PASSWORD
+                ).decode('utf-8')
+            }}
+        )
+        account = mongo.db.users.find_one({"username": SUPPORT_USERNAME})
+
+    return account
 
 
 def support_room_id(username):
@@ -11233,14 +11296,18 @@ def support_open():
     return jsonify({
         "status": "success",
         "room_id": support_room_for(username),
-        "support": {"username": SUPPORT_USERNAME, "name": SUPPORT_NAME}
+        "support": {
+            "username": SUPPORT_USERNAME,
+            "name": SUPPORT_NAME,
+            "phone": SUPPORT_PHONE
+        }
     }), 200
 
 
 @app.route('/api/admin/support/threads', methods=['GET'])
 def admin_support_threads():
     """Every support thread, the newest first, with the last thing said."""
-    admin, error = admin_or_forbidden()
+    staff, error = support_staff_or_forbidden()
 
     if error:
         return error
@@ -11280,7 +11347,11 @@ def admin_support_threads():
     return jsonify({
         "status": "success",
         "count": len(threads),
-        "support": {"username": SUPPORT_USERNAME, "name": SUPPORT_NAME},
+        "support": {
+            "username": SUPPORT_USERNAME,
+            "name": SUPPORT_NAME,
+            "phone": SUPPORT_PHONE
+        },
         "threads": threads
     }), 200
 
@@ -11288,7 +11359,7 @@ def admin_support_threads():
 @app.route('/api/admin/support/reply', methods=['POST'])
 def admin_support_reply():
     """Answer a person in their support thread, as support."""
-    admin, error = admin_or_forbidden()
+    staff, error = support_staff_or_forbidden()
 
     if error:
         return error
