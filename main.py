@@ -8449,8 +8449,8 @@ def upload_community_file():
             return jsonify({
                 "status": "error",
                 "message": (
-                    "Only images (JPEG, PNG, GIF, WEBP) "
-                    "and PDF documents can be uploaded."
+                    "Only images (JPEG, PNG, GIF, WEBP), "
+                    "PDF documents and voice notes can be uploaded."
                 )
             }), 400
 
@@ -9360,6 +9360,23 @@ def sniff_upload(head):
 
     if head[:5] == b'%PDF-':
         return 'application/pdf', '.pdf'
+
+    # A voice note is the point of a chat, so the recorder's own formats are
+    # on the list: what a browser records, and what a phone records.
+    if head[:4] == b'\x1aE\xdf\xa3':
+        return 'audio/webm', '.webm'
+
+    if head[:4] == b'OggS':
+        return 'audio/ogg', '.ogg'
+
+    if head[:4] == b'RIFF' and head[8:12] == b'WAVE':
+        return 'audio/wav', '.wav'
+
+    if head[:3] == b'ID3' or head[:2] in (b'\xff\xfb', b'\xff\xf3', b'\xff\xf2'):
+        return 'audio/mpeg', '.mp3'
+
+    if head[4:8] == b'ftyp' and head[8:11] in (b'M4A', b'mp4'):
+        return 'audio/mp4', '.m4a'
 
     return None, None
 
