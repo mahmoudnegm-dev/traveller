@@ -2447,8 +2447,16 @@ EMAIL_CODE_MAX_TRIES = 8
 
 
 def verify_template_id():
-    """The EmailJS template that carries the confirmation code."""
-    return os.environ.get('EMAILJS_VERIFY_TEMPLATE_ID', '') or ''
+    """The EmailJS template that carries the confirmation code.
+
+    The id is not a secret: it names a template inside the same account the
+    reset mail already uses, so it ships as the default and an environment
+    variable can override it.
+    """
+    return (
+        os.environ.get('EMAILJS_VERIFY_TEMPLATE_ID', '')
+        or 'template_wyv3wtt'
+    )
 
 
 def email_code_hash(code):
