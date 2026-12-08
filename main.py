@@ -1666,6 +1666,33 @@ def create_indexes():
             expireAfterSeconds=3600
         )
 
+        # The desks read their queues newest first: a filter plus a sort
+        # wants one index that carries both.
+        mongo.db[SAFETY_FLAGS_COLLECTION].create_index(
+            [("status", 1), ("created_at", -1)]
+        )
+
+        mongo.db[APPEALS_COLLECTION].create_index(
+            [("username", 1), ("created_at", -1)]
+        )
+
+        mongo.db[APPEALS_COLLECTION].create_index(
+            [("status", 1), ("created_at", -1)]
+        )
+
+        mongo.db[SECURITY_EVENTS_COLLECTION].create_index(
+            [("created_at", -1)]
+        )
+
+        # How many reports one post, comment or room has: counted by id.
+        mongo.db[REPORTS_COLLECTION].create_index(
+            [("target_id", 1)]
+        )
+
+        mongo.db[REPORTS_COLLECTION].create_index(
+            [("status", 1), ("created_at", -1)]
+        )
+
     except Exception:
         # Never prevent the application from starting
         # because an index already exists or MongoDB temporarily
