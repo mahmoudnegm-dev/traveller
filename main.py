@@ -20828,15 +20828,13 @@ def admin_storage():
     return jsonify({"status": "success", "storage": storage}), 200
 
 
-@app.route('/api/admin/backup/export', methods=['GET'])
-def admin_backup_export():
-    """One gzipped file with the community's own rows in it."""
-    admin, error = admin_or_forbidden()
+BACKUP_KEEP = 14
+BACKUP_MAX_BYTES = 14 * 1024 * 1024
+BACKUP_STORE = 'backups'
 
-    if error:
 
-        return error
-
+def build_backup_bytes():
+    """The whole community as one gzipped json, with the time it was taken."""
     import gzip
 
     taken_at = utc_now()
@@ -20849,7 +20847,167 @@ def admin_backup_export():
         payload['collections'][name] = json_ready(rows)
 
     raw = json.dumps(payload, ensure_ascii=False).encode('utf-8')
-    packed = gzip.compress(raw)
+
+    return taken_at, payload, gzip.compress(raw)
+
+
+def prune_backups(keep=BACKUP_KEEP):
+    """Keep the newest copies and drop everything older than them."""
+    rows = list(
+        mongo.db[BACKUP_STORE].find({}, {"_id": 1}).sort("taken_at", -1)
+    )
+    dropped = 0
+
+    for row in rows[keep:]:
+        mongo.db[BACKUP_STORE].delete_one({"_id": row["_id"]})
+        dropped += 1
+
+    return dropped
+
+
+@app.route('/api/cron/backup', methods=['GET'])
+def cron_backup():
+    """Vercel's daily cron takes one copy a day and keeps the last 14."""
+    secret = (os.environ.get('CRON_SECRET') or '').strip()
+
+    if secret:
+        sent = (request.headers.get('Authorization') or '').strip()
+
+        if sent != 'Bearer ' + secret:
+
+            return jsonify({
+                "status": "error",
+                "message": "forbidden"
+            }), 403
+
+    day = utc_now().strftime('%Y-%m-%d')
+
+    if mongo.db[BACKUP_STORE].find_one({"day": day}):
+
+        return jsonify({
+            "status": "success",
+            "skipped": True,
+            "day": day
+        }), 200
+
+    taken_at, payload, packed = build_backup_bytes()
+
+    if len(packed) > BACKUP_MAX_BYTES:
+
+        return jsonify({
+            "status": "error",
+            "message": "the copy is too big to keep in the database",
+            "bytes": len(packed)
+        }), 413
+
+    from bson.binary import Binary
+
+    rows = 0
+
+    for value in payload['collections'].values():
+        rows += len(value)
+
+    written = mongo.db[BACKUP_STORE].insert_one({
+        "day": day,
+        "taken_at": taken_at,
+        "bytes": len(packed),
+        "rows": rows,
+        "collections": len(BACKUP_COLLECTIONS),
+        "gz": Binary(packed)
+    })
+
+    dropped = prune_backups()
+
+    return jsonify({
+        "status": "success",
+        "skipped": False,
+        "id": str(written.inserted_id),
+        "day": day,
+        "bytes": len(packed),
+        "dropped": dropped
+    }), 201
+
+
+@app.route('/api/admin/backups', methods=['GET'])
+def admin_backups():
+    """The copies the cron kept, newest first."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    rows = list(
+        mongo.db[BACKUP_STORE].find({}, {"gz": 0}).sort("taken_at", -1).limit(50)
+    )
+
+    copies = []
+
+    for row in rows:
+        taken = row.get('taken_at')
+        copies.append({
+            "id": str(row.get('_id')),
+            "day": row.get('day'),
+            "taken_at": (
+                taken.isoformat() if isinstance(taken, datetime) else str(taken)
+            ),
+            "bytes": row.get('bytes'),
+            "rows": row.get('rows'),
+            "collections": row.get('collections')
+        })
+
+    return jsonify({
+        "status": "success",
+        "count": len(copies),
+        "backups": copies
+    }), 200
+
+
+@app.route('/api/admin/backups/<backup_id>', methods=['GET'])
+def admin_backup_download(backup_id):
+    """One kept copy, as the same gzipped file the export hands out."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    wanted = safe_object_id(backup_id)
+
+    if not wanted:
+
+        return jsonify({"status": "error", "message": "not found"}), 404
+
+    row = mongo.db[BACKUP_STORE].find_one({"_id": wanted})
+
+    if not row:
+
+        return jsonify({"status": "error", "message": "not found"}), 404
+
+    packed = bytes(row.get('gz') or b'')
+
+    audit(admin, 'backup.download', str(wanted), {"bytes": len(packed)})
+
+    response = make_response(packed)
+    response.headers['Content-Type'] = 'application/gzip'
+    response.headers['Content-Disposition'] = (
+        'attachment; filename=community-backup-%s.json.gz'
+        % str(row.get('day') or 'copy')
+    )
+
+    return response
+
+
+@app.route('/api/admin/backup/export', methods=['GET'])
+def admin_backup_export():
+    """One gzipped file with the community's own rows in it, taken now."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    taken_at, payload, packed = build_backup_bytes()
 
     audit(admin, 'backup.export', None, {
         "bytes": len(packed),
