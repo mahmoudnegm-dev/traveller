@@ -1653,6 +1653,13 @@ def create_indexes():
             [("challenge_id", 1), ("username", 1)],
             unique=True
         )
+        mongo.db.community_story_likes.create_index(
+            [("story_id", 1), ("username", 1)],
+            unique=True
+        )
+        mongo.db.group_invites.create_index(
+            [("room_id", 1), ("username", 1), ("status", 1)]
+        )
         mongo.db.community_game_rounds.create_index(
             [("username", 1), ("game", 1), ("day", 1)],
             unique=True
@@ -6015,6 +6022,29 @@ def send_community_msg():
                     preview=str(new_msg.get('message') or '')[:120]
                 )
 
+        # A group is busy, so it speaks once per conversation rather than
+        # once per message: the bell holds one row until it is read, and the
+        # sender never hears from himself.
+        elif (room_row or {}).get('is_group'):
+
+            for name in members:
+
+                if name == username or name in mentions:
+
+                    continue
+
+                if chat_flag(name, room, 'muted'):
+
+                    continue
+
+                notify_message_once(
+                    name,
+                    username,
+                    room,
+                    str(result.inserted_id),
+                    str(new_msg.get('message') or '')[:120]
+                )
+
         return jsonify({
             "status": "success",
             "data": build_message_response(
@@ -6855,6 +6885,12 @@ def purge_account(user):
     removed['story_views'] = mongo.db[STORY_VIEWS_COLLECTION].delete_many(
         {"$or": [{"viewer": username}, {"owner": username}]}
     ).deleted_count
+    removed['story_likes'] = mongo.db[STORY_LIKES_COLLECTION].delete_many(
+        {"$or": [{"username": username}, {"owner": username}]}
+    ).deleted_count
+    removed['group_invites'] = mongo.db[GROUP_INVITES_COLLECTION].delete_many(
+        {"$or": [{"username": username}, {"invited_by": username}]}
+    ).deleted_count
     removed['mutes'] = mongo.db[MUTES_COLLECTION].delete_many(
         {"$or": [{"muter": username}, {"muted": username}]}
     ).deleted_count
@@ -7179,7 +7215,13 @@ def purge_account(user):
     ].delete_many({"username": username}).deleted_count
 
     # Rooms the account opened stay: other people are still in them, and
-    # closing a room is a moderation decision, not an account one.
+    # closing a room is a moderation decision, not an account one. The name
+    # on the room stops pointing at a person.
+    removed['group_creator_anonymised'] = mongo.db.custom_rooms.update_many(
+        {"creator": username},
+        {"$set": {"creator": DELETED_USERNAME}}
+    ).modified_count
+
     removed['account'] = mongo.db.users.delete_one(
         {"_id": user['_id']}
     ).deleted_count
@@ -8143,6 +8185,10 @@ def forum_delete_post(post_id):
             {"story_id": str(post['_id'])}
         )
 
+        mongo.db[STORY_LIKES_COLLECTION].delete_many(
+            {"story_id": str(post['_id'])}
+        )
+
         # A report about this post has nothing left to point at.
         mongo.db[REPORTS_COLLECTION].delete_many(
             {"target_id": str(post['_id'])}
@@ -9053,6 +9099,75 @@ def notify(user, kind, actor, **extra):
     return row
 
 
+def notify_message_once(user, actor, room, message_id, preview):
+    """
+    One unread row per conversation, not one per message.
+
+    A group that talks all evening is one line in the bell until it is read:
+    the row that is already there moves to the top with the newest words and
+    counts one more. Nothing is pushed for the move, because the person was
+    already told about the conversation.
+    """
+    if not user or not actor or user == actor:
+        return None
+    if not notification_allowed(user, 'message'):
+        return None
+    if muted_by(user, actor):
+        return None
+
+    waiting = mongo.db[NOTIFICATION_COLLECTION].find_one({
+        "user": user,
+        "kind": 'message',
+        "room": room,
+        "read_at": None
+    })
+
+    if waiting:
+
+        mongo.db[NOTIFICATION_COLLECTION].update_one(
+            {"_id": waiting['_id']},
+            {
+                "$set": {
+                    "actor": actor,
+                    "message_id": message_id,
+                    "preview": preview,
+                    "created_at": utc_now()
+                },
+                "$inc": {"count": 1}
+            }
+        )
+
+        return waiting
+
+    row = {
+        "user": user,
+        "kind": 'message',
+        "actor": actor,
+        "room": room,
+        "message_id": message_id,
+        "preview": preview,
+        "created_at": utc_now(),
+        "read_at": None,
+        "count": 1
+    }
+
+    mongo.db[NOTIFICATION_COLLECTION].insert_one(row)
+
+    try:
+
+        push_for_notification(user, 'message', actor, {
+            "room": room,
+            "message_id": message_id,
+            "preview": preview
+        })
+
+    except Exception as push_error:
+
+        print('[push] could not send', repr(push_error)[:120])
+
+    return row
+
+
 def build_notification_response(row):
     return {
         "notification_id": str(row['_id']),
@@ -9061,6 +9176,10 @@ def build_notification_response(row):
         "post_id": row.get('post_id'),
         "comment_id": row.get('comment_id'),
         "preview": row.get('preview') or '',
+        "count": int(row.get('count') or 1),
+        "room": row.get('room'),
+        "challenge_id": row.get('challenge_id'),
+        "invite_id": row.get('invite_id'),
         "text": row.get('text') or '',
         "target": row.get('target') or '',
         "created_at": forum_time(row.get('created_at')),
@@ -9264,6 +9383,17 @@ GROUP_REQUESTS_COLLECTION = 'group_join_requests'
 GROUP_REQUEST_PENDING = 'pending'
 GROUP_REQUEST_APPROVED = 'approved'
 GROUP_REQUEST_REFUSED = 'refused'
+
+# An invitation is a row the invited person answers, not a membership handed
+# out: a group's staff ask, and the person says yes. It expires on its own so
+# a group does not collect names of people who never answered.
+GROUP_INVITES_COLLECTION = 'group_invites'
+
+GROUP_INVITE_PENDING = 'pending'
+GROUP_INVITE_ACCEPTED = 'accepted'
+GROUP_INVITE_REFUSED = 'refused'
+
+GROUP_INVITE_DAYS = 7
 
 MAX_GROUP_NAME = 80
 
@@ -9899,6 +10029,16 @@ def community_group_request_decision(room_id, username):
                 {"$addToSet": {"members": username}}
             )
 
+            notify(
+                username,
+                'group_join_approved',
+                me,
+                room=room_id,
+                text='You are in ' + (
+                    room.get('room_name') or 'the group'
+                ) + '.'
+            )
+
         mongo.db[GROUP_REQUESTS_COLLECTION].update_one(
             {"_id": row['_id']},
             {"$set": {
@@ -9919,6 +10059,251 @@ def community_group_request_decision(room_id, username):
             "action": action,
             "username": username,
             "data": build_group_response(updated, me, full=False)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/groups/<room_id>/invite',
+    methods=['POST', 'OPTIONS']
+)
+def community_group_invite(room_id):
+    """Ask somebody into a group. Its owner or a moderator does the asking."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        user, error = signed_in_or_401()
+
+        if error:
+            return error
+
+        me = user.get('username')
+
+        room, error = room_or_error(room_id)
+
+        if error:
+            return error
+
+        if not group_staff(room, me):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the group's owner or a moderator can invite somebody.",
+                "code": "forbidden"
+            }), 403
+
+        if room.get('closed'):
+
+            return jsonify({
+                "status": "error",
+                "message": "This group is closed by the admins.",
+                "code": "group_closed"
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        wanted = (data.get('username') or '').strip()
+
+        if not wanted:
+
+            return jsonify({
+                "status": "error",
+                "message": "Say who to invite.",
+                "field": "username"
+            }), 400
+
+        target = mongo.db.users.find_one({"username": wanted})
+
+        if not target:
+
+            return jsonify({
+                "status": "error",
+                "message": "That account does not exist."
+            }), 404
+
+        if wanted == me:
+
+            return jsonify({
+                "status": "error",
+                "message": "You are already in this group.",
+                "code": "already_member"
+            }), 409
+
+        if group_member(room, wanted):
+
+            return jsonify({
+                "status": "error",
+                "message": "That account is already in this group.",
+                "code": "already_member"
+            }), 409
+
+        if blocks_between(me, wanted):
+
+            return jsonify({
+                "status": "error",
+                "message": "That account cannot be invited.",
+                "code": "blocked"
+            }), 403
+
+        waiting = mongo.db[GROUP_INVITES_COLLECTION].find_one({
+            "room_id": room_id,
+            "username": wanted,
+            "status": GROUP_INVITE_PENDING
+        })
+
+        if waiting:
+
+            return jsonify({
+                "status": "error",
+                "message": "That account already has an invitation waiting.",
+                "code": "invite_pending"
+            }), 409
+
+        result = mongo.db[GROUP_INVITES_COLLECTION].insert_one({
+            "room_id": room_id,
+            "room_name": room.get('room_name') or '',
+            "username": wanted,
+            "invited_by": me,
+            "status": GROUP_INVITE_PENDING,
+            "created_at": utc_now(),
+            "expires_at": utc_now() + timedelta(days=GROUP_INVITE_DAYS)
+        })
+
+        invite_id = str(result.inserted_id)
+
+        audit(user, "group.invite", target, {
+            "room_id": room_id,
+            "invite_id": invite_id
+        })
+
+        notify(
+            wanted,
+            'group_invite',
+            me,
+            room=room_id,
+            invite_id=invite_id,
+            text=me + ' invited you to ' + (
+                room.get('room_name') or 'a group'
+            ) + '.'
+        )
+
+        return jsonify({
+            "status": "success",
+            "invite_id": invite_id,
+            "username": wanted,
+            "expires_in_days": GROUP_INVITE_DAYS
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/groups/invites/<invite_id>/respond',
+    methods=['POST', 'OPTIONS']
+)
+def community_group_invite_respond(invite_id):
+    """Answer an invitation. Only the person it was sent to can."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        user, error = signed_in_or_401()
+
+        if error:
+            return error
+
+        me = user.get('username')
+
+        oid = safe_object_id(invite_id)
+
+        invite = mongo.db[GROUP_INVITES_COLLECTION].find_one(
+            {"_id": oid}
+        ) if oid else None
+
+        if not invite or invite.get('username') != me:
+
+            return jsonify({
+                "status": "error",
+                "message": "That invitation is not waiting for you."
+            }), 404
+
+        if invite.get('status') != GROUP_INVITE_PENDING:
+
+            return jsonify({
+                "status": "error",
+                "message": "That invitation was already answered.",
+                "code": "answered"
+            }), 409
+
+        expires = invite.get('expires_at')
+
+        if isinstance(expires, datetime) and expires <= utc_now():
+
+            return jsonify({
+                "status": "error",
+                "message": "That invitation has expired.",
+                "code": "expired"
+            }), 404
+
+        room = mongo.db.custom_rooms.find_one(
+            {"room_id": invite.get('room_id')}
+        )
+
+        if not room:
+
+            return jsonify({
+                "status": "error",
+                "message": "That group does not exist."
+            }), 404
+
+        data = request.get_json(silent=True) or {}
+
+        accept = data.get('accept')
+
+        if isinstance(accept, str):
+            accept = accept.strip().lower() in ('1', 'true', 'yes')
+
+        accept = bool(accept)
+
+        if accept:
+
+            mongo.db.custom_rooms.update_one(
+                {"room_id": invite.get('room_id')},
+                {"$addToSet": {"members": me}}
+            )
+
+        mongo.db[GROUP_INVITES_COLLECTION].update_one(
+            {"_id": invite['_id']},
+            {"$set": {
+                "status": (
+                    GROUP_INVITE_ACCEPTED if accept else GROUP_INVITE_REFUSED
+                ),
+                "answered_at": utc_now()
+            }}
+        )
+
+        audit(user, "group.invite_answer", None, {
+            "room_id": invite.get('room_id'),
+            "invite_id": str(invite['_id']),
+            "accepted": accept
+        })
+
+        updated = mongo.db.custom_rooms.find_one(
+            {"room_id": invite.get('room_id')}
+        )
+
+        return jsonify({
+            "status": "success",
+            "accepted": accept,
+            "data": build_group_response(updated, me)
         }), 200
 
     except Exception as e:
@@ -15361,6 +15746,10 @@ def private_room_partner(room, me):
 
 STORY_VIEWS_COLLECTION = 'community_story_views'
 
+# One heart per person per story, held as its own row. The unique index is the
+# rule, so a double tap on a slow network lands on the same row.
+STORY_LIKES_COLLECTION = 'community_story_likes'
+
 MUTES_COLLECTION = 'community_mutes'
 
 MESSAGE_SEND_PATHS = ('/api/community/send', '/api/community/reply')
@@ -15517,6 +15906,34 @@ def signed_in_or_401():
     return user, None
 
 
+def story_expired(post):
+    """A story that carries its own end has passed it."""
+
+    ends = (post or {}).get('expires_at')
+
+    if not isinstance(ends, datetime):
+        return False
+
+    return ends <= utc_now()
+
+
+def story_like_counts(story_ids):
+    """How many hearts each story holds, in one read."""
+
+    ids = [value for value in story_ids if value]
+
+    if not ids:
+        return {}
+
+    return {
+        row['_id']: row['n']
+        for row in mongo.db[STORY_LIKES_COLLECTION].aggregate([
+            {"$match": {"story_id": {"$in": ids}}},
+            {"$group": {"_id": "$story_id", "n": {"$sum": 1}}}
+        ])
+    }
+
+
 def story_or_404(story_id):
     oid = safe_object_id(story_id)
 
@@ -15524,7 +15941,7 @@ def story_or_404(story_id):
         {"_id": oid, "kind": 'story'}
     ) if oid else None
 
-    if not post or hidden_from_viewer(post):
+    if not post or hidden_from_viewer(post) or story_expired(post):
 
         return None, (jsonify({
             "status": "error",
@@ -15571,6 +15988,102 @@ def community_story_view(story_id):
         )
 
         return jsonify({"status": "success", "recorded": True}), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/stories/<story_id>/like',
+    methods=['POST', 'OPTIONS']
+)
+def community_story_like(story_id):
+    """A heart on a story: once per person, and the same call takes it off."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        user, error = signed_in_or_401()
+
+        if error:
+            return error
+
+        post, error = story_or_404(story_id)
+
+        if error:
+            return error
+
+        me = user.get('username')
+        owner = post.get('username')
+        key = str(post['_id'])
+
+        # A story on a profile that is followers-only is not something a
+        # stranger may touch, even with the id in hand.
+        if me != owner and profile_closed_to(owner):
+
+            return jsonify({
+                "status": "error",
+                "message": "That account shares its stories with followers.",
+                "code": "forbidden"
+            }), 403
+
+        existing = mongo.db[STORY_LIKES_COLLECTION].find_one({
+            "story_id": key,
+            "username": me
+        })
+
+        if existing:
+
+            mongo.db[STORY_LIKES_COLLECTION].delete_one(
+                {"_id": existing['_id']}
+            )
+
+            liked = False
+
+        else:
+
+            mongo.db[STORY_LIKES_COLLECTION].update_one(
+                {"story_id": key, "username": me},
+                {"$setOnInsert": {
+                    "owner": owner,
+                    "created_at": utc_now()
+                }},
+                upsert=True
+            )
+
+            liked = True
+
+            # One word per story per member, however often it is liked and
+            # taken back again.
+            told = mongo.db[NOTIFICATION_COLLECTION].find_one({
+                "user": owner,
+                "kind": 'story_reaction',
+                "actor": me,
+                "post_id": key
+            })
+
+            if not told:
+
+                notify(
+                    owner,
+                    'story_reaction',
+                    me,
+                    post_id=key,
+                    preview='liked your story'
+                )
+
+        count = mongo.db[STORY_LIKES_COLLECTION].count_documents({
+            "story_id": key
+        })
+
+        return jsonify({
+            "status": "success",
+            "ok": True,
+            "liked": liked,
+            "count": count
+        }), 200
 
     except Exception as e:
 
@@ -17493,6 +18006,8 @@ def admin_delete_post(post_id):
 
     mongo.db[STORY_VIEWS_COLLECTION].delete_many({"story_id": str(oid)})
 
+    mongo.db[STORY_LIKES_COLLECTION].delete_many({"story_id": str(oid)})
+
     mongo.db.community_posts.delete_one({"_id": oid})
 
     audit(admin, "post.delete", None, {
@@ -18623,6 +19138,56 @@ def sync_challenge_completions(username):
     return marked
 
 
+def challenge_ending_notices(username, rows):
+    """
+    Say a challenge is nearly over, once for each member and challenge.
+
+    It is answered on the read the page already makes, so nothing has to run
+    on a timer: the first time a member looks at a challenge that ends inside
+    the day, the bell says so, and never twice.
+    """
+    if not username:
+        return 0
+
+    now = utc_now()
+    said = 0
+
+    for row in rows:
+
+        if row.get('status') != 'open':
+            continue
+
+        ends = parse_iso_datetime(row.get('ends_at'))
+
+        if not ends:
+            continue
+
+        left = ends - now
+
+        if left <= timedelta(0) or left > timedelta(hours=24):
+            continue
+
+        told = mongo.db[NOTIFICATION_COLLECTION].find_one({
+            "user": username,
+            "kind": 'challenge_ending',
+            "challenge_id": row.get('id')
+        })
+
+        if told:
+            continue
+
+        if notify(
+            username,
+            'challenge_ending',
+            row.get('created_by') or 'smart_traveller',
+            text='One day left on ' + str(row.get('title') or 'a challenge') + '.',
+            challenge_id=row.get('id')
+        ):
+            said += 1
+
+    return said
+
+
 @app.route('/api/community/challenges', methods=['GET', 'OPTIONS'])
 def community_challenges():
     """Every challenge, with this member's own progress on each."""
@@ -18645,6 +19210,13 @@ def community_challenges():
     ]
 
     rows.sort(key=lambda row: (row['status'] != 'open', row['ends_at'] or ''))
+
+    if username:
+
+        try:
+            challenge_ending_notices(username, rows)
+        except Exception as ending_error:
+            print('[challenges] ending notice skipped', repr(ending_error)[:120])
 
     return jsonify({
         "status": "success",

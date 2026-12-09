@@ -59,6 +59,9 @@ EXPECTED_ROUTES = {
     ('/api/ai/places', 'POST'),
     ('/api/admin/contests/<contest_id>', 'DELETE'),
     ('/api/admin/challenges/<challenge_id>', 'DELETE'),
+    ('/api/community/stories/<story_id>/like', 'POST'),
+    ('/api/community/groups/<room_id>/invite', 'POST'),
+    ('/api/community/groups/invites/<invite_id>/respond', 'POST'),
 }
 
 
