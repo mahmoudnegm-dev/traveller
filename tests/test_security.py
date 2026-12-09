@@ -18,6 +18,7 @@ from conftest import auth, main, make_user, token_for
 
 EXPECTED_ROUTES = {
     ('/', 'GET'),
+    ('/health', 'GET'),
     ('/register', 'POST'),
     ('/login', 'POST'),
     ('/api/update-profile', 'POST'),

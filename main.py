@@ -1977,16 +1977,30 @@ def backfill_post_hashtags(limit=2000):
     return changed
 
 
+# What this deployment could not prepare at startup, reported by /health.
+STARTUP_PROBLEMS = []
+
+
+def describe_problem(error):
+    """A short, safe description of a startup failure, for /health."""
+    detail = re.sub(r"\w+://\S+", "<address>", str(error))
+    detail = detail.replace("\n", " ").strip()[:200]
+    return ("%s: %s" % (type(error).__name__, detail)).strip(": ")
+
+
 # Try creating indexes without breaking startup.
 try:
-    backfill_identity_keys()
     create_indexes()
     backfill_room_kinds()
     backfill_group_status()
     backfill_post_hashtags()
     mongo.db.community_posts.create_index('hashtags')
-except Exception:
-    pass
+except Exception as startup_error:
+
+    # A deployment that cannot prepare its indexes or backfills is not
+    # healthy, and staying quiet about it is how a missing index lives for
+    # months. The reason is kept for /health to report.
+    STARTUP_PROBLEMS.append(describe_problem(startup_error))
 
 
 # ============================================================
@@ -2920,6 +2934,16 @@ def find_user_by_name(name):
     return user
 
 
+# Rows written before the lowercase keys existed get them here, once the
+# functions above exist. The indexes are sparse, so building them before the
+# backfill is safe, and a clash is skipped rather than raised.
+try:
+    backfill_identity_keys()
+except Exception as startup_error:
+
+    STARTUP_PROBLEMS.append(describe_problem(startup_error))
+
+
 def find_user_by_identity(name):
     """The account a username or email names, whatever case it was typed in."""
     who = (name or '').strip()
@@ -3127,28 +3151,29 @@ def register():
 
             return jsonify({
                 "status": "error",
-                "message": "Enter a valid email address"
+                "message": "Enter a valid email address",
+                "code": "invalid_email"
             }), 400
 
-        if mongo.db.users.find_one({
-            "$or": [
-                {
-                    "email": {
-                        "$regex": f"^{re.escape(new_email)}$",
-                        "$options": "i"
-                    }
-                },
-                {
-                    "username": {
-                        "$regex": f"^{re.escape(new_username)}$",
-                        "$options": "i"
-                    }
-                }
-            ]
-        }):
+        email_taken = mongo.db.users.find_one({
+            "email": {
+                "$regex": f"^{re.escape(new_email)}$",
+                "$options": "i"
+            }
+        })
+
+        username_taken = mongo.db.users.find_one({
+            "username": {
+                "$regex": f"^{re.escape(new_username)}$",
+                "$options": "i"
+            }
+        })
+
+        if email_taken or username_taken:
             return jsonify({
                 "status": "error",
-                "message": "User already exists!"
+                "message": "User already exists!",
+                "code": "email_taken" if email_taken else "username_taken"
             }), 409
 
         now = utc_now()
@@ -3476,7 +3501,8 @@ def login():
 
                 return jsonify({
                     "status": "error",
-                    "message": "Invalid credentials"
+                    "message": "Invalid credentials",
+                    "code": "bad_credentials"
                 }), 400
 
         attempt_key = (
@@ -3596,7 +3622,8 @@ def login():
 
         return jsonify({
             "status": "error",
-            "message": "Invalid credentials"
+            "message": "Invalid credentials",
+            "code": "bad_credentials"
         }), 401
 
     except Exception:
@@ -3605,6 +3632,33 @@ def login():
             "status": "error",
             "message": "Login currently unavailable"
         }), 500
+
+
+# ============================================================
+# 8a. HEALTH
+# ============================================================
+
+@app.route(
+    '/health',
+    methods=['GET', 'OPTIONS']
+)
+def health():
+    """What this deployment can say about itself without signing in.
+
+    "ok" means every index and backfill ran at startup. "degraded" names
+    what did not: a database missing an index still answers requests, so
+    silence here would look healthy for months.
+    """
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    problems = list(STARTUP_PROBLEMS)
+
+    return jsonify({
+        "status": "ok" if not problems else "degraded",
+        "problems": problems
+    }), (200 if not problems else 503)
 
 
 # ============================================================
@@ -4116,7 +4170,8 @@ def forgot_password():
 
         return jsonify({
             "status": "error",
-            "message": "Too many reset requests. Try again later."
+            "message": "Too many reset requests. Try again later.",
+            "code": "rate_limited"
         }), 429
 
     if not email:
@@ -4213,7 +4268,8 @@ def reset_password():
 
         return jsonify({
             "status": "error",
-            "message": "Too many attempts. Try again later."
+            "message": "Too many attempts. Try again later.",
+            "code": "rate_limited"
         }), 429
 
     invalid = {
@@ -5520,7 +5576,8 @@ def update_profile():
 
                 return jsonify({
                     "status": "error",
-                    "message": "Username already in use"
+                    "message": "Username already in use",
+                    "code": "username_taken"
                 }), 409
 
             update_fields['username'] = (
@@ -5561,7 +5618,8 @@ def update_profile():
 
                 return jsonify({
                     "status": "error",
-                    "message": "Enter a valid email address"
+                    "message": "Enter a valid email address",
+                    "code": "invalid_email"
                 }), 400
 
             if mongo.db.users.find_one({
@@ -7834,7 +7892,8 @@ def forum_create_post():
 
             return jsonify({
                 "status": "error",
-                "message": "Too many posts. Try again in a while."
+                "message": "Too many posts. Try again in a while.",
+                "code": "rate_limited"
             }), 429
 
         data = request.get_json(silent=True) or {}
@@ -8684,7 +8743,8 @@ def forum_create_comment(post_id):
 
             return jsonify({
                 "status": "error",
-                "message": "Too many replies. Try again in a while."
+                "message": "Too many replies. Try again in a while.",
+                "code": "rate_limited"
             }), 429
 
         data = request.get_json(silent=True) or {}
@@ -11402,7 +11462,8 @@ def follow_member(username):
 
             return jsonify({
                 "status": "error",
-                "message": "Too many follow changes. Try again later."
+                "message": "Too many follow changes. Try again later.",
+                "code": "rate_limited"
             }), 429
 
         if request.method == 'DELETE':
@@ -13437,7 +13498,8 @@ def upload_community_file():
 
             return jsonify({
                 "status": "error",
-                "message": "Too many uploads. Try again later."
+                "message": "Too many uploads. Try again later.",
+                "code": "rate_limited"
             }), 429
 
         file = request.files.get(
@@ -14052,7 +14114,8 @@ def chat():
 
             return jsonify({
                 "status": "error",
-                "message": "Too many requests. Try again in a few minutes."
+                "message": "Too many requests. Try again in a few minutes.",
+                "code": "rate_limited"
             }), 429
 
         data = request.get_json(
@@ -14629,7 +14692,8 @@ def ai_forward(route):
 
         return jsonify({
             "error": {
-                "message": "Too many requests. Try again in a few minutes."
+                "message": "Too many requests. Try again in a few minutes.",
+                "code": "rate_limited"
             }
         }), 429
 
