@@ -1,9 +1,9 @@
-"""Who may see a presence dot.
+"""Who is online, and who may read when somebody was last here.
 
-Presence used to be the whole site: any signed-in account could ask for every
-other account and the time it was last online. It is now the people who share
-a room with the caller, plus the caller. Somebody outside is not in the answer
-at all, so there is no last_seen to read.
+A travel community wants people to see that others are around, so the online
+dot is for everybody signed in. The time somebody was last online is a
+picture of their movements, so it travels only between people who share a
+room, and reads empty for everyone else.
 """
 
 from conftest import auth, main, make_user
@@ -23,49 +23,56 @@ def room_for(owner, members=()):
     return room_id
 
 
-def names(client, user):
-    rows = client.get('/api/community/presence', headers=auth(user)).get_json()
-
-    return {row['username'] for row in rows}
+def rows(client, user):
+    return client.get('/api/community/presence', headers=auth(user)).get_json()
 
 
-def test_a_room_mate_is_in_the_answer(client):
+def by_name(client, user):
+    return {row['username']: row for row in rows(client, user)}
+
+
+def test_the_online_dot_is_for_everybody(client):
+    viewer = make_user('ps_viewer')
+    other = make_user('ps_other')
+
+    main.mongo.db.users.update_one(
+        {'username': other['username']},
+        {'$set': {'online': True, 'last_seen': main.utc_now()}}
+    )
+
+    seen = by_name(client, viewer)
+
+    assert 'ps_other' in seen
+    assert seen['ps_other']['online'] is True
+
+
+def test_a_stranger_has_no_time_on_them(client):
+    viewer = make_user('ps_viewer')
+    other = make_user('ps_other')
+
+    main.mongo.db.users.update_one(
+        {'username': other['username']},
+        {'$set': {'online': True, 'last_seen': main.utc_now()}}
+    )
+
+    assert by_name(client, viewer)['ps_other']['last_seen'] is None
+
+
+def test_a_room_mate_does_carry_a_time(client):
     owner = make_user('ps_owner')
     mate = make_user('ps_mate')
 
     room_for(owner, [mate['username']])
 
-    assert names(client, owner) == {'ps_owner', 'ps_mate'}
+    main.mongo.db.users.update_one(
+        {'username': mate['username']},
+        {'$set': {'online': True, 'last_seen': main.utc_now()}}
+    )
 
+    seen = by_name(client, owner)
 
-def test_the_caller_is_in_their_own_answer(client):
-    lonely = make_user('ps_lonely')
-    make_user('ps_other')
-
-    assert names(client, lonely) == {'ps_lonely'}
-
-
-def test_a_stranger_is_not_in_the_answer(client):
-    owner = make_user('ps_owner')
-    mate = make_user('ps_mate')
-    stranger = make_user('ps_stranger')
-
-    room_for(owner, [mate['username']])
-
-    seen = names(client, owner)
-
-    assert 'ps_mate' in seen
-    assert 'ps_stranger' not in seen
-
-
-def test_an_outsider_gets_only_themselves(client):
-    owner = make_user('ps_owner')
-    mate = make_user('ps_mate')
-    outsider = make_user('ps_outsider')
-
-    room_for(owner, [mate['username']])
-
-    assert names(client, outsider) == {'ps_outsider'}
+    assert seen['ps_mate']['online'] is True
+    assert seen['ps_mate']['last_seen'] is not None
 
 
 def test_the_creator_counts_as_a_member(client):
@@ -80,24 +87,52 @@ def test_the_creator_counts_as_a_member(client):
         'created_at': main.utc_now(),
     })
 
+    main.mongo.db.users.update_one(
+        {'username': 'ps_mate'},
+        {'$set': {'online': True, 'last_seen': main.utc_now()}}
+    )
+
     owner = main.mongo.db.users.find_one({'username': 'ps_owner'})
 
-    assert names(client, owner) == {'ps_owner', 'ps_mate'}
+    assert by_name(client, owner)['ps_mate']['last_seen'] is not None
 
 
-def test_a_visible_row_still_carries_the_presence(client):
+def test_the_caller_is_not_in_their_own_list(client):
+    viewer = make_user('ps_viewer')
+    make_user('ps_other')
+
+    assert 'ps_viewer' not in by_name(client, viewer)
+
+
+def test_a_new_account_with_no_rooms_still_sees_people(client):
+    newcomer = make_user('ps_newcomer')
+    other = make_user('ps_other')
+
+    main.mongo.db.users.update_one(
+        {'username': other['username']},
+        {'$set': {'online': True, 'last_seen': main.utc_now()}}
+    )
+
+    seen = rows(client, newcomer)
+
+    assert [row['username'] for row in seen] == ['ps_other']
+    assert seen[0]['online'] is True
+    assert seen[0]['last_seen'] is None
+
+
+def test_a_visible_row_keeps_one_shape(client):
+    viewer = make_user('ps_viewer')
+    make_user('ps_other')
+
+    seen = rows(client, viewer)
+
+    assert seen
+    assert set(seen[0]) == {'username', 'profile_pic', 'online', 'last_seen'}
+
+
+def test_the_open_room_does_not_hand_out_times(client):
     owner = make_user('ps_owner')
-    room_for(owner)
-
-    rows = client.get('/api/community/presence', headers=auth(owner)).get_json()
-
-    assert rows
-    assert set(rows[0]) == {'username', 'profile_pic', 'online', 'last_seen'}
-
-
-def test_the_open_room_does_not_open_the_whole_site(client):
-    owner = make_user('ps_owner')
-    make_user('ps_faraway')
+    faraway = make_user('ps_faraway')
 
     main.mongo.db.custom_rooms.insert_one({
         'room_id': main.GLOBAL_ROOM,
@@ -107,4 +142,12 @@ def test_the_open_room_does_not_open_the_whole_site(client):
         'created_at': main.utc_now(),
     })
 
-    assert names(client, owner) == {'ps_owner'}
+    main.mongo.db.users.update_one(
+        {'username': 'ps_faraway'},
+        {'$set': {'online': True, 'last_seen': main.utc_now()}}
+    )
+
+    seen = by_name(client, owner)
+
+    assert seen['ps_faraway']['online'] is True
+    assert seen['ps_faraway']['last_seen'] is None

@@ -12502,11 +12502,13 @@ def presence_names_for(username):
     methods=['GET']
 )
 def get_presence():
-    """The people this caller shares a room with, and the caller themselves.
+    """Who is online, and when the people you share a room with were last here.
 
-    Presence used to be the whole site: one request answered with every
-    account and when each one was last online. It is now the rooms the caller
-    is in, which is what the page draws, and nothing beyond them.
+    Two different facts. "Is anybody around" is the point of a travel
+    community, so a signed-in account sees everybody's dot. The time somebody
+    was last online draws a picture of their movements, so that number
+    travels only between people who share a room. For everyone else the field
+    is there and empty, so the page reads one shape.
     """
 
     try:
@@ -12515,8 +12517,14 @@ def get_presence():
 
         visible = presence_names_for(username)
 
+        query = {}
+
+        if username:
+
+            query["username"] = {"$ne": username}
+
         users = mongo.db.users.find(
-            {"username": {"$in": sorted(visible)}},
+            query,
             {
                 "_id": 0,
                 "username": 1,
@@ -12561,8 +12569,13 @@ def get_presence():
                     DEFAULT_PROFILE_PIC
                 ),
                 "online": calculated_online,
-                "last_seen": serialize_datetime(
-                    last_seen
+
+                # Empty for anyone this caller shares no room with: the dot
+                # is public, the timetable is not.
+                "last_seen": (
+                    serialize_datetime(last_seen)
+                    if user.get('username') in visible
+                    else None
                 )
             })
 
