@@ -288,3 +288,98 @@ def test_the_board_row_carries_the_challenge_count(client):
     board = client.get('/api/community/leaderboard?limit=10', headers=auth(member)).get_json()
 
     assert board['me']['challenges'] == 1
+
+
+def test_a_moderator_cannot_open_or_close_challenges(client):
+    admin = make_user('boss', role='admin')
+    moderator = make_user('keeper', role='moderator')
+    challenge = make_challenge(client, admin)
+    now = main.utc_now()
+
+    assert client.get('/api/admin/challenges',
+                      headers=auth(moderator)).status_code == 403
+    assert client.post('/api/admin/challenges', json={
+        'title': 'Do a thing', 'kind': 'post', 'target': 1,
+        'ends_at': (now + timedelta(days=1)).isoformat()
+    }, headers=auth(moderator)).status_code == 403
+    assert client.post('/api/admin/challenges/%s/close' % challenge['id'],
+                       json={}, headers=auth(moderator)).status_code == 403
+
+
+def test_a_challenge_target_has_a_ceiling_per_kind(client):
+    admin = make_user('boss', role='admin')
+    now = main.utc_now()
+
+    def ask(kind, target):
+        return client.post('/api/admin/challenges', json={
+            'title': 'Do a thing', 'kind': kind, 'target': target,
+            'ends_at': (now + timedelta(days=1)).isoformat()
+        }, headers=auth(admin))
+
+    # A buddy ask is one row a person can repeat cheaply, so its ceiling is
+    # lower than the one a post or an entry carries.
+    assert ask('post', 51).status_code == 400
+    assert ask('buddy_ask', 11).status_code == 400
+    assert ask('buddy_ask', 10).status_code in (200, 201)
+    assert ask('contest_entry', 50).status_code in (200, 201)
+
+
+def test_deleting_a_challenge_takes_the_progress_on_it(client):
+    admin = make_user('boss', role='admin')
+    member = make_user('traveller')
+    challenge = make_challenge(client, admin, target=1)
+
+    add_post('traveller', main.utc_now() - timedelta(minutes=5))
+    assert only(client, challenge, member)['completed'] is True
+
+    closed = client.delete('/api/account', headers=auth(admin))
+    assert closed.status_code == 200, closed.get_json()
+    assert closed.get_json()['removed'][
+        'challenge_progress_on_own_challenges'
+    ] == 1
+
+    assert not list(main.mongo.db[main.CHALLENGES_COLLECTION].find({}))
+    assert not list(main.mongo.db[main.CHALLENGE_PROGRESS_COLLECTION].find({}))
+
+
+def test_an_admin_deletes_a_challenge_with_its_progress(client):
+    admin = make_user('boss', role='admin')
+    member = make_user('traveller')
+    challenge = make_challenge(client, admin, target=1)
+
+    add_post('traveller', main.utc_now() - timedelta(minutes=5))
+    assert only(client, challenge, member)['completed'] is True
+
+    gone = client.delete('/api/admin/challenges/%s' % challenge['id'],
+                         headers=auth(admin))
+
+    assert gone.status_code == 200, gone.get_json()
+    assert gone.get_json()['ok'] is True
+
+    assert not list(main.mongo.db[main.CHALLENGES_COLLECTION].find({}))
+    assert not list(main.mongo.db[main.CHALLENGE_PROGRESS_COLLECTION].find({}))
+    assert list(main.mongo.db[main.AUDIT_COLLECTION].find(
+        {'action': 'challenge.delete'}
+    ))
+
+
+def test_only_an_admin_deletes_a_challenge(client):
+    admin = make_user('boss', role='admin')
+    member = make_user('traveller')
+    moderator = make_user('keeper', role='moderator')
+    challenge = make_challenge(client, admin)
+    url = '/api/admin/challenges/%s' % challenge['id']
+
+    assert client.delete(url).status_code == 401
+    assert client.delete(url, headers=auth(member)).status_code == 403
+    assert client.delete(url, headers=auth(moderator)).status_code == 403
+    assert list(main.mongo.db[main.CHALLENGES_COLLECTION].find({}))
+
+
+def test_deleting_a_challenge_that_is_not_there_is_a_404(client):
+    admin = make_user('boss', role='admin')
+
+    assert client.delete('/api/admin/challenges/not-an-id',
+                         headers=auth(admin)).status_code == 404
+    assert client.delete('/api/admin/challenges/%s' % ('0' * 24),
+                         headers=auth(admin)).status_code == 404

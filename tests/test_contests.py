@@ -429,3 +429,199 @@ def test_closing_an_account_takes_its_entry_and_its_vote(client):
     assert gone.status_code == 200, gone.get_json()
     assert gone.get_json()['removed']['community_contest_entries'] == 1
     assert detail(client, contest, admin)['entries'] == []
+
+
+def test_a_moderator_cannot_use_the_staff_contest_routes(client):
+    admin = make_user('boss', role='admin')
+    moderator = make_user('keeper', role='moderator')
+    member = make_user('traveller')
+    contest = make_contest(client, admin)
+    enter(client, contest, member)
+    entry = entry_of(client, contest, moderator, 'traveller')['entry_id']
+
+    # A moderator acts on content; opening, editing, closing and judging a
+    # contest is an admin's work, and the routes say so.
+    assert client.get('/api/admin/contests',
+                      headers=auth(moderator)).status_code == 403
+    assert client.post('/api/admin/contests',
+                       json={'title': 'Mine', 'prize': 'Mine'},
+                       headers=auth(moderator)).status_code == 403
+    assert client.post('/api/admin/contests/%s/close' % contest['id'],
+                       json={}, headers=auth(moderator)).status_code == 403
+    assert client.post('/api/admin/contests/%s/winner' % contest['id'],
+                       json={'winner': 'traveller'},
+                       headers=auth(moderator)).status_code == 403
+    assert client.post('/api/admin/contests/%s' % contest['id'],
+                       json={'prize': 'Mine'},
+                       headers=auth(moderator)).status_code == 403
+    assert client.delete(
+        '/api/admin/contests/%s/entries/%s' % (contest['id'], entry),
+        headers=auth(moderator)
+    ).status_code == 403
+
+
+def test_voting_is_rate_limited(client):
+    main.CONTEST_VOTE_BUCKETS.clear()
+    admin = make_user('boss', role='admin')
+    writer = make_user('writer')
+    voter = make_user('voter')
+    contest = make_contest(client, admin)
+    enter(client, contest, writer)
+    entry = entry_of(client, contest, voter, 'writer')['entry_id']
+
+    try:
+        for _ in range(120):
+            allowed = vote(client, contest, entry, voter)
+            assert allowed.status_code == 200, allowed.get_json()
+
+        over = vote(client, contest, entry, voter)
+        assert over.status_code == 429
+    finally:
+        main.CONTEST_VOTE_BUCKETS.clear()
+
+
+def test_entering_is_rate_limited(client):
+    main.CONTEST_ENTRY_BUCKETS.clear()
+    admin = make_user('boss', role='admin')
+    member = make_user('traveller')
+    contest = make_contest(client, admin)
+    url = '/api/community/contests/%s/enter' % contest['id']
+
+    try:
+        for _ in range(30):
+            client.post(url, json={'note': NOTE}, headers=auth(member))
+
+        over = client.post(url, json={'note': NOTE}, headers=auth(member))
+        assert over.status_code == 429
+    finally:
+        main.CONTEST_ENTRY_BUCKETS.clear()
+
+
+def test_the_winner_comes_from_every_entry(client):
+    admin = make_user('boss', role='admin')
+    contest = make_contest(client, admin)
+    cid = contest['id']
+
+    # More entries than the page the ranking used to read, and the votes are
+    # on the last of them.
+    rows = [
+        {
+            'contest_id': cid,
+            'username': 'writer%d' % index,
+            'note': 'entry',
+            'at': main.utc_now()
+        }
+        for index in range(205)
+    ]
+    main.mongo.db.community_contest_entries.insert_many(rows)
+
+    late = main.mongo.db.community_contest_entries.find_one(
+        {'username': 'writer204'}
+    )
+
+    for voter in ('ana', 'bassem', 'cam'):
+        main.mongo.db.community_contest_votes.insert_one({
+            'contest_id': cid,
+            'voter_username': voter,
+            'entry_id': str(late['_id']),
+            'at': main.utc_now()
+        })
+
+    closed = client.post('/api/admin/contests/%s/close' % cid, json={},
+                         headers=auth(admin))
+    assert closed.status_code == 200, closed.get_json()
+    assert closed.get_json()['contest']['winner'] == 'writer204'
+
+
+def test_a_vote_that_lived_in_the_array_becomes_a_row(client):
+    admin = make_user('boss', role='admin')
+    writer = make_user('writer')
+    contest = make_contest(client, admin)
+    enter(client, contest, writer)
+    entry = entry_of(client, contest, admin, 'writer')['entry_id']
+
+    # The shape an entry had before votes got rows of their own, with the same
+    # member twice, which the array could hold and a row cannot.
+    main.mongo.db.community_contest_entries.update_one(
+        {'_id': main.safe_object_id(entry)},
+        {'$set': {'votes': ['voter', 'voter']}}
+    )
+
+    main._contest_votes_backfill_done['done'] = False
+    client.get('/api/community/contests', headers=auth(admin))
+
+    assert entry_of(client, contest, admin, 'writer')['votes'] == 1
+    assert main.mongo.db.community_contest_votes.count_documents({}) == 1
+    assert not list(main.mongo.db.community_contest_entries.find(
+        {'votes.0': {'$exists': True}}
+    ))
+
+
+def test_closing_an_account_keeps_the_contest_but_drops_the_name(client):
+    admin = make_user('boss', role='admin')
+    writer = make_user('writer')
+    watcher = make_user('watcher')
+    contest = make_contest(client, admin)
+    enter(client, contest, writer)
+    client.post('/api/admin/contests/%s/winner' % contest['id'],
+                json={'winner': 'writer'}, headers=auth(admin))
+
+    gone = client.delete('/api/account', headers=auth(writer))
+    assert gone.status_code == 200, gone.get_json()
+    assert gone.get_json()['removed']['contest_wins_anonymised'] == 1
+
+    row = [item for item in listing(client, watcher) if item['id'] == contest['id']][0]
+    assert row['winner'] == 'deleted_user'
+    assert row['entries'] == 0
+
+    closed = client.delete('/api/account', headers=auth(admin))
+    assert closed.status_code == 200, closed.get_json()
+    assert closed.get_json()['removed']['contests_created_anonymised'] == 1
+
+    # The contest stays: it is a place other people may still be in.
+    assert [item for item in listing(client, watcher) if item['id'] == contest['id']]
+
+
+def test_an_admin_deletes_a_contest_with_its_entries_and_votes(client):
+    admin = make_user('boss', role='admin')
+    writer = make_user('writer')
+    voter = make_user('voter')
+    contest = make_contest(client, admin)
+    enter(client, contest, writer)
+    entry = entry_of(client, contest, voter, 'writer')['entry_id']
+    vote(client, contest, entry, voter)
+
+    gone = client.delete('/api/admin/contests/%s' % contest['id'],
+                         headers=auth(admin))
+
+    assert gone.status_code == 200, gone.get_json()
+    assert gone.get_json()['ok'] is True
+
+    assert not list(main.mongo.db.community_contests.find({}))
+    assert not list(main.mongo.db.community_contest_entries.find({}))
+    assert not list(main.mongo.db.community_contest_votes.find({}))
+    assert list(main.mongo.db[main.AUDIT_COLLECTION].find(
+        {'action': 'contest.delete'}
+    ))
+
+
+def test_only_an_admin_deletes_a_contest(client):
+    admin = make_user('boss', role='admin')
+    member = make_user('traveller')
+    moderator = make_user('keeper', role='moderator')
+    contest = make_contest(client, admin)
+    url = '/api/admin/contests/%s' % contest['id']
+
+    assert client.delete(url).status_code == 401
+    assert client.delete(url, headers=auth(member)).status_code == 403
+    assert client.delete(url, headers=auth(moderator)).status_code == 403
+    assert list(main.mongo.db.community_contests.find({}))
+
+
+def test_deleting_a_contest_that_is_not_there_is_a_404(client):
+    admin = make_user('boss', role='admin')
+
+    assert client.delete('/api/admin/contests/%s' % ('0' * 24),
+                         headers=auth(admin)).status_code == 404
+    assert client.delete('/api/admin/contests/not-an-id',
+                         headers=auth(admin)).status_code == 404

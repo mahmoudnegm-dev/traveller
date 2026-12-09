@@ -57,6 +57,8 @@ EXPECTED_ROUTES = {
     ('/api/feedback', 'POST'),
     ('/api/ai/chat', 'POST'),
     ('/api/ai/places', 'POST'),
+    ('/api/admin/contests/<contest_id>', 'DELETE'),
+    ('/api/admin/challenges/<challenge_id>', 'DELETE'),
 }
 
 

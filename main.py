@@ -1639,6 +1639,13 @@ def create_indexes():
             [("contest_id", 1), ("username", 1)],
             unique=True
         )
+        mongo.db.community_contest_votes.create_index(
+            [("contest_id", 1), ("voter_username", 1)],
+            unique=True
+        )
+        mongo.db.community_contest_votes.create_index(
+            [("contest_id", 1), ("entry_id", 1)]
+        )
         mongo.db.community_challenges.create_index(
             [("created_at", -1)]
         )
@@ -7098,23 +7105,75 @@ def purge_account(user):
         BUDDY_INTERESTS_COLLECTION
     ].delete_many({"username": username}).deleted_count
 
-    # Contests: the entries go, and a vote this account cast on somebody
-    # else's entry goes with them, so a tally never counts a person who is
-    # no longer there.
+    # Contests: the entries go, the votes on them go with them, and a vote
+    # this account cast on somebody else's entry is withdrawn, so a tally
+    # never counts a person who is no longer there.
+    my_entry_ids = [
+        str(row['_id']) for row in mongo.db[CONTEST_ENTRIES_COLLECTION].find(
+            {"username": username}, {"_id": 1}
+        )
+    ]
+
+    votes_on_own_entries = 0
+
+    if my_entry_ids:
+
+        votes_on_own_entries = mongo.db[CONTEST_VOTES_COLLECTION].delete_many(
+            {"entry_id": {"$in": my_entry_ids}}
+        ).deleted_count
+
     removed['community_contest_entries'] = mongo.db[
         CONTEST_ENTRIES_COLLECTION
     ].delete_many({"username": username}).deleted_count
+    removed['contest_votes_on_own_entries'] = votes_on_own_entries
     removed['contest_votes_withdrawn'] = mongo.db[
-        CONTEST_ENTRIES_COLLECTION
+        CONTEST_VOTES_COLLECTION
+    ].delete_many({"voter_username": username}).deleted_count
+
+    # A contest keeps other people's entries, so it stays; the name on it
+    # stops pointing at a person instead.
+    removed['contests_created_anonymised'] = mongo.db[
+        CONTESTS_COLLECTION
     ].update_many(
-        {"votes": username},
-        {"$pull": {"votes": username}}
+        {"created_by": username},
+        {"$set": {"created_by": DELETED_USERNAME}}
+    ).modified_count
+    removed['contest_wins_anonymised'] = mongo.db[
+        CONTESTS_COLLECTION
+    ].update_many(
+        {"winner_username": username},
+        {"$set": {"winner_username": DELETED_USERNAME}}
+    ).modified_count
+    removed['contests_closed_anonymised'] = mongo.db[
+        CONTESTS_COLLECTION
+    ].update_many(
+        {"closed_by": username},
+        {"$set": {"closed_by": DELETED_USERNAME}}
     ).modified_count
 
-    # Challenges: the ones this account opened go, and so does its progress.
+    # Challenges: the ones this account opened go, and the progress other
+    # members made on them goes too, so a cup never counts a challenge that
+    # is no longer there.
+    my_challenge_ids = [
+        str(row['_id']) for row in mongo.db[CHALLENGES_COLLECTION].find(
+            {"created_by": username}, {"_id": 1}
+        )
+    ]
+
+    progress_on_own_challenges = 0
+
+    if my_challenge_ids:
+
+        progress_on_own_challenges = mongo.db[
+            CHALLENGE_PROGRESS_COLLECTION
+        ].delete_many(
+            {"challenge_id": {"$in": my_challenge_ids}}
+        ).deleted_count
+
     removed['community_challenges'] = mongo.db[
         CHALLENGES_COLLECTION
     ].delete_many({"created_by": username}).deleted_count
+    removed['challenge_progress_on_own_challenges'] = progress_on_own_challenges
     removed['community_challenge_progress'] = mongo.db[
         CHALLENGE_PROGRESS_COLLECTION
     ].delete_many({"username": username}).deleted_count
@@ -17412,20 +17471,128 @@ def admin_delete_post(post_id):
 
 CONTESTS_COLLECTION = 'community_contests'
 CONTEST_ENTRIES_COLLECTION = 'community_contest_entries'
+CONTEST_VOTES_COLLECTION = 'community_contest_votes'
+
+# A contest outlives the account that opened it, so the name on it becomes
+# this when the account is closed.
+DELETED_USERNAME = 'deleted_user'
+
+# Votes and entries are writes a member repeats, so they are counted per
+# caller the way posts and comments already are.
+CONTEST_ENTRY_BUCKETS = {}
+
+CONTEST_VOTE_BUCKETS = {}
 
 
-def contest_entry_state(row, viewer):
-    """One entry, with its votes and what the viewer did about it."""
+_contest_votes_backfill_done = {'done': False}
 
-    votes = list(row.get('votes') or [])
+
+@app.before_request
+def backfill_contest_votes_once():
+    """Move votes that lived in an entry's array into rows of their own.
+
+    The array could carry one member's name twice when two votes raced; a row
+    per (contest, voter) cannot, so the copy keeps the first it sees and the
+    unique index refuses the rest.
+    """
+    if _contest_votes_backfill_done['done']:
+
+        return None
+
+    _contest_votes_backfill_done['done'] = True
+
+    try:
+
+        for row in mongo.db[CONTEST_ENTRIES_COLLECTION].find(
+            {"votes.0": {"$exists": True}},
+            {"contest_id": 1, "votes": 1}
+        ).limit(1000):
+
+            contest_id = str(row.get('contest_id') or '')
+
+            if not contest_id:
+
+                continue
+
+            for voter in (row.get('votes') or []):
+
+                if not voter:
+
+                    continue
+
+                try:
+
+                    mongo.db[CONTEST_VOTES_COLLECTION].update_one(
+                        {
+                            "contest_id": contest_id,
+                            "voter_username": str(voter)
+                        },
+                        {
+                            "$setOnInsert": {
+                                "entry_id": str(row['_id']),
+                                "at": utc_now()
+                            }
+                        },
+                        upsert=True
+                    )
+
+                except Exception:
+
+                    continue
+
+            mongo.db[CONTEST_ENTRIES_COLLECTION].update_one(
+                {"_id": row['_id']},
+                {"$unset": {"votes": ""}}
+            )
+
+    except Exception as backfill_error:
+
+        print('[contests] vote backfill skipped', repr(backfill_error)[:120])
+
+    return None
+
+
+def contest_votes_by_entry(contest_id):
+    """How many votes each entry carries, counted from the vote rows."""
+    counts = {}
+
+    for row in mongo.db[CONTEST_VOTES_COLLECTION].aggregate([
+        {"$match": {"contest_id": contest_id}},
+        {"$group": {"_id": "$entry_id", "n": {"$sum": 1}}}
+    ]):
+
+        counts[str(row.get('_id'))] = int(row.get('n') or 0)
+
+    return counts
+
+
+def contest_vote_rows(contest_id, voter):
+    """The entries this member voted for in one contest: at most one."""
+    if not voter:
+
+        return set()
 
     return {
-        "entry_id": str(row['_id']),
+        str(row.get('entry_id'))
+        for row in mongo.db[CONTEST_VOTES_COLLECTION].find(
+            {"contest_id": contest_id, "voter_username": voter},
+            {"entry_id": 1}
+        )
+    }
+
+
+def contest_entry_state(row, viewer, counts=None, my_entry_ids=None):
+    """One entry, with its votes and what the viewer did about it."""
+
+    entry_id = str(row['_id'])
+
+    return {
+        "entry_id": entry_id,
         "username": row.get('username'),
         "note": row.get('note') or '',
         "at": iso_utc(row.get('at')) if row.get('at') else None,
-        "votes": len(votes),
-        "my_vote": bool(viewer) and viewer in votes,
+        "votes": int((counts or {}).get(entry_id, 0)),
+        "my_vote": bool(viewer) and entry_id in (my_entry_ids or set()),
         "mine": bool(viewer) and row.get('username') == viewer
     }
 
@@ -17460,14 +17627,24 @@ def contest_state(doc, username=None):
 
 
 def contest_entries_ranked(contest_id, viewer=None):
-    """Every entry, the one with the most votes first; ties by who got in first."""
+    """Every entry, the one with the most votes first; ties by who got in first.
+
+    Every entry is read, not the first page of them: a contest with more
+    entries than a page still names the entry the votes named.
+    """
     rows = list(mongo.db[CONTEST_ENTRIES_COLLECTION].find(
         {"contest_id": contest_id}
-    ).limit(200))
+    ))
 
-    rows.sort(key=lambda row: (-len(row.get('votes') or []), row.get('at') or utc_now()))
+    counts = contest_votes_by_entry(contest_id)
+    mine = contest_vote_rows(contest_id, viewer)
 
-    return [contest_entry_state(row, viewer) for row in rows]
+    rows.sort(key=lambda row: (
+        -counts.get(str(row['_id']), 0),
+        row.get('at') or utc_now()
+    ))
+
+    return [contest_entry_state(row, viewer, counts, mine) for row in rows]
 
 
 def contest_winner_from_votes(contest_id):
@@ -17528,6 +17705,13 @@ def community_enter_contest(contest_id):
             "code": "banned"
         }), 403
 
+    if rate_limited(CONTEST_ENTRY_BUCKETS, client_ip(), 30, 3600):
+
+        return jsonify({
+            "status": "error",
+            "message": "Too many contest entries. Try again in a while."
+        }), 429
+
     data = request.get_json(silent=True) or {}
     note = (data.get('note') or '').strip()
 
@@ -17579,7 +17763,6 @@ def community_enter_contest(contest_id):
             "contest_id": str(doc['_id']),
             "username": user.get('username'),
             "note": note,
-            "votes": [],
             "at": utc_now()
         })
     except Exception:
@@ -17648,6 +17831,18 @@ def community_vote_contest_entry(contest_id, entry_id):
             "code": "auth_required"
         }), 401
 
+    if rate_limited(
+        CONTEST_VOTE_BUCKETS,
+        username + '|' + client_ip(),
+        120,
+        3600
+    ):
+
+        return jsonify({
+            "status": "error",
+            "message": "Too many votes. Try again in a while."
+        }), 429
+
     try:
         oid = ObjectId(contest_id)
         eid = ObjectId(entry_id)
@@ -17688,26 +17883,35 @@ def community_vote_contest_entry(contest_id, entry_id):
         }), 400
 
     if request.method == 'DELETE':
-        mongo.db[CONTEST_ENTRIES_COLLECTION].update_one(
-            {"_id": entry['_id']},
-            {"$pull": {"votes": username}}
-        )
+        mongo.db[CONTEST_VOTES_COLLECTION].delete_one({
+            "contest_id": str(doc['_id']),
+            "voter_username": username
+        })
     else:
-        # A member holds one vote in a contest: voting again moves it.
-        mongo.db[CONTEST_ENTRIES_COLLECTION].update_many(
-            {"contest_id": str(doc['_id']), "votes": username},
-            {"$pull": {"votes": username}}
-        )
-        mongo.db[CONTEST_ENTRIES_COLLECTION].update_one(
-            {"_id": entry['_id']},
-            {"$addToSet": {"votes": username}}
+        # One row per member per contest, so voting again moves the vote in a
+        # single write: two requests at once cannot leave a member counted
+        # twice, which the array this replaced could.
+        mongo.db[CONTEST_VOTES_COLLECTION].update_one(
+            {
+                "contest_id": str(doc['_id']),
+                "voter_username": username
+            },
+            {
+                "$set": {
+                    "entry_id": str(entry['_id']),
+                    "at": utc_now()
+                }
+            },
+            upsert=True
         )
 
+    counts = contest_votes_by_entry(str(doc['_id']))
+    mine = contest_vote_rows(str(doc['_id']), username)
     fresh = mongo.db[CONTEST_ENTRIES_COLLECTION].find_one({"_id": entry['_id']})
 
     return jsonify({
         "status": "success",
-        "entry": contest_entry_state(fresh, username)
+        "entry": contest_entry_state(fresh, username, counts, mine)
     }), 200
 
 
@@ -17734,8 +17938,8 @@ def admin_contests():
 
     data = request.get_json(silent=True) or {}
     title = (data.get('title') or '').strip()
-    body = (data.get('body') or '').strip()
-    prize = (data.get('prize') or '').strip()
+    body = (data.get('body') or '').strip()[:2000]
+    prize = (data.get('prize') or '').strip()[:200]
     ends_at = (data.get('ends_at') or '').strip()
 
     if not title or len(title) > 120:
@@ -17862,7 +18066,10 @@ def admin_close_contest(contest_id):
                 "field": "winner"
             }), 400
 
-        winner_votes = len(entered.get('votes') or [])
+        winner_votes = mongo.db[CONTEST_VOTES_COLLECTION].count_documents({
+            "contest_id": str(doc['_id']),
+            "entry_id": str(entered['_id'])
+        })
 
     else:
         # Nobody named a winner, so the votes do: the top entry, and on a tie
@@ -17969,7 +18176,10 @@ def admin_set_contest_winner(contest_id):
                 "field": "winner"
             }), 400
 
-        votes = len(entry.get('votes') or [])
+        votes = mongo.db[CONTEST_VOTES_COLLECTION].count_documents({
+            "contest_id": str(doc['_id']),
+            "entry_id": str(entry['_id'])
+        })
 
     mongo.db[CONTESTS_COLLECTION].update_one(
         {"_id": doc['_id']},
@@ -18004,15 +18214,21 @@ def admin_set_contest_winner(contest_id):
     }), 200
 
 
-@app.route('/api/admin/contests/<contest_id>', methods=['POST', 'OPTIONS'])
+@app.route(
+    '/api/admin/contests/<contest_id>',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
 def admin_edit_contest(contest_id):
-    """Fix a contest that is still open: its words, its prize, its deadline."""
+    """Fix a contest that is still open, or take it away for good."""
     if request.method == 'OPTIONS':
         return ('', 204)
 
     admin, error = admin_or_forbidden()
     if error:
         return error
+
+    if request.method == 'DELETE':
+        return admin_remove_contest(admin, contest_id)
 
     try:
         oid = ObjectId(contest_id)
@@ -18062,7 +18278,7 @@ def admin_edit_contest(contest_id):
                 "field": "prize"
             }), 400
 
-        changes['prize'] = prize
+        changes['prize'] = prize[:200]
 
     if 'ends_at' in data:
         ends_at = (data.get('ends_at') or '').strip()
@@ -18175,6 +18391,42 @@ def admin_delete_contest_entry(contest_id, entry_id):
     }), 200
 
 
+def admin_remove_contest(admin, contest_id):
+    """Take a contest away, with the entries and the votes it collected."""
+    try:
+        oid = ObjectId(contest_id)
+    except Exception:
+        oid = None
+
+    doc = mongo.db[CONTESTS_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not doc:
+        return jsonify({
+            "status": "error",
+            "message": "No such contest."
+        }), 404
+
+    contest_key = str(doc['_id'])
+
+    votes = mongo.db[CONTEST_VOTES_COLLECTION].delete_many(
+        {"contest_id": contest_key}
+    ).deleted_count
+    entries = mongo.db[CONTEST_ENTRIES_COLLECTION].delete_many(
+        {"contest_id": contest_key}
+    ).deleted_count
+
+    mongo.db[CONTESTS_COLLECTION].delete_one({"_id": doc['_id']})
+
+    audit(admin, "contest.delete", None, {
+        "contest_id": contest_key,
+        "title": doc.get('title'),
+        "entries": entries,
+        "votes": votes
+    })
+
+    return jsonify({"ok": True}), 200
+
+
 # ---------------------------------------------------------------------------
 # Challenges: a task with a target and a window. Progress is counted from the
 # rows the member already wrote inside the window, never from a counter they
@@ -18187,10 +18439,10 @@ CHALLENGE_PROGRESS_COLLECTION = 'community_challenge_progress'
 # Each kind says which real rows count, and which field holds when they were
 # written. A kind with no rows behind it does not exist.
 CHALLENGE_KINDS = {
-    'post': ('community_posts', 'created_at'),
-    'comment': ('community_post_comments', 'created_at'),
-    'buddy_ask': ('buddy_requests', 'created_at'),
-    'contest_entry': ('community_contest_entries', 'at')
+    'post': ('community_posts', 'created_at', 50),
+    'comment': ('community_post_comments', 'created_at', 50),
+    'buddy_ask': ('buddy_requests', 'created_at', 10),
+    'contest_entry': ('community_contest_entries', 'at', 50)
 }
 
 
@@ -18217,7 +18469,7 @@ def challenge_count_for(doc, username):
     if kind not in CHALLENGE_KINDS:
         return 0
 
-    collection, stamp = CHALLENGE_KINDS[kind]
+    collection, stamp, _cap = CHALLENGE_KINDS[kind]
 
     query = {"username": username}
 
@@ -18372,9 +18624,9 @@ def admin_challenges():
 
     data = request.get_json(silent=True) or {}
     title = (data.get('title') or '').strip()
-    body = (data.get('body') or '').strip()
+    body = (data.get('body') or '').strip()[:2000]
     kind = (data.get('kind') or '').strip()
-    reward = (data.get('reward') or '').strip()
+    reward = (data.get('reward') or '').strip()[:200]
     starts_at = (data.get('starts_at') or '').strip()
     ends_at = (data.get('ends_at') or '').strip()
 
@@ -18397,10 +18649,12 @@ def admin_challenges():
             "field": "kind"
         }), 400
 
-    if target < 1 or target > 50:
+    cap = CHALLENGE_KINDS[kind][2]
+
+    if target < 1 or target > cap:
         return jsonify({
             "status": "error",
-            "message": "A target is between 1 and 50.",
+            "message": "A target is between 1 and %d for this kind." % cap,
             "field": "target"
         }), 400
 
@@ -18499,6 +18753,47 @@ def admin_close_challenge(challenge_id):
         "status": "success",
         "challenge": challenge_state(fresh)
     }), 200
+
+
+@app.route(
+    '/api/admin/challenges/<challenge_id>',
+    methods=['DELETE', 'OPTIONS']
+)
+def admin_delete_challenge(challenge_id):
+    """Take a challenge away, with the progress it recorded."""
+    if request.method == 'OPTIONS':
+        return ('', 204)
+
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    try:
+        oid = ObjectId(challenge_id)
+    except Exception:
+        oid = None
+
+    doc = mongo.db[CHALLENGES_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not doc:
+        return jsonify({
+            "status": "error",
+            "message": "No such challenge."
+        }), 404
+
+    progress = mongo.db[CHALLENGE_PROGRESS_COLLECTION].delete_many(
+        {"challenge_id": str(doc['_id'])}
+    ).deleted_count
+
+    mongo.db[CHALLENGES_COLLECTION].delete_one({"_id": doc['_id']})
+
+    audit(admin, "challenge.delete", None, {
+        "challenge_id": str(doc['_id']),
+        "title": doc.get('title'),
+        "progress": progress
+    })
+
+    return jsonify({"ok": True}), 200
 
 
 @app.route('/api/admin/posts', methods=['GET'])
