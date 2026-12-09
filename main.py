@@ -13149,9 +13149,7 @@ def get_community_users():
             {
                 "username": 1,
                 "profile_pic": 1,
-                "online": 1,
                 "verified": 1,
-                "last_seen": 1,
                 "_id": 0
             }
         )
@@ -13169,8 +13167,6 @@ def get_community_users():
 
         hidden = set(silent) - accounts_with_content(silent)
 
-        now = utc_now()
-
         result = []
 
         for user in rows:
@@ -13179,24 +13175,10 @@ def get_community_users():
 
                 continue
 
-            last_seen = user.get(
-                'last_seen'
-            )
-
-            is_online = bool(
-                user.get(
-                    'online',
-                    False
-                )
-                and isinstance(
-                    last_seen,
-                    datetime
-                )
-                and (
-                    now - last_seen
-                ).total_seconds() <= 30
-            )
-
+            # Who is here, not when each one last moved. The list of every
+            # account with the time it was last online is a record of the
+            # whole community's habits, and a chat needs the name and the
+            # picture, nothing else. Presence stays on its own route.
             result.append({
                 "username": user.get(
                     "username"
@@ -13207,14 +13189,8 @@ def get_community_users():
                     DEFAULT_PROFILE_PIC
                 ),
 
-                "online": is_online,
-
                 "verified": bool(
                     user.get('verified')
-                ),
-
-                "last_seen": serialize_datetime(
-                    last_seen
                 )
             })
 
@@ -14518,7 +14494,9 @@ AI_BUBBLE_MODEL = 'openai/gpt-oss-20b'
 
 AI_MAX_BODY_BYTES = 32 * 1024
 
-AI_UPSTREAM_TIMEOUT = 35
+# One answer from one model, not the whole failover chain. Long enough for
+# an itinerary, short enough that a caller is not left hanging on a stall.
+AI_UPSTREAM_TIMEOUT = 20
 
 # A full itinerary with reasoning in front of it does not fit in 1000 tokens.
 # The cap is high enough that the answer, not the thinking, is what ends.
@@ -14528,11 +14506,23 @@ AI_MAX_TOKENS_CAP = 16000
 
 AI_REASONING_EFFORTS = {'low', 'medium', 'high'}
 
-AI_RATE_LIMIT = 30
+# Two windows per IP: a burst limit that stops a script, and an hourly one
+# that stops a patient script. Both count in the same bucket dict, so a test
+# clearing it clears both.
+AI_RATE_LIMIT = 10
 
-AI_RATE_WINDOW = 600
+AI_RATE_WINDOW = 60
+
+AI_HOURLY_LIMIT = 100
+
+AI_HOURLY_WINDOW = 3600
 
 AI_RATE_BUCKETS = {}
+
+# One message is a question, not a document. A system prompt is the page's own
+# instructions and is not held to this: the request body limit still covers
+# the whole call.
+AI_MAX_MESSAGE_CHARS = 2000
 
 
 def rate_limited(bucket, key, limit, window):
@@ -14578,31 +14568,23 @@ def redact_secrets(text):
 
 def ai_rate_limited(ip):
     """
-    Count requests per IP inside a moving window.
+    Count requests per IP in a minute and in an hour.
 
     Per instance: serverless instances do not share this dict, so the real
     ceiling is the limit times the number of warm instances. Good enough to
     stop one script from spending the key; not a substitute for a gateway.
     """
 
-    now = utc_now().timestamp()
-
-    hits = [
-        t for t in AI_RATE_BUCKETS.get(ip, [])
-        if now - t < AI_RATE_WINDOW
-    ]
-
-    if len(hits) >= AI_RATE_LIMIT:
-
-        AI_RATE_BUCKETS[ip] = hits
+    if rate_limited(AI_RATE_BUCKETS, ('minute', ip), AI_RATE_LIMIT, AI_RATE_WINDOW):
 
         return True
 
-    hits.append(now)
-
-    AI_RATE_BUCKETS[ip] = hits
-
-    return False
+    return rate_limited(
+        AI_RATE_BUCKETS,
+        ('hour', ip),
+        AI_HOURLY_LIMIT,
+        AI_HOURLY_WINDOW
+    )
 
 
 # The AI the admin panel controls: one switch per capability, a daily ceiling
@@ -14610,7 +14592,12 @@ def ai_rate_limited(ip):
 # change in the panel lands on the next call, not after the next deploy.
 AI_SETTINGS_ID = 'ai_settings'
 AI_USAGE_COLLECTION = 'ai_usage'
-AI_DEFAULT_DAILY_LIMIT = 500
+AI_DEFAULT_DAILY_LIMIT = 1000
+
+# The ceiling the panel cannot raise past. One number for the whole site,
+# counted in one document per day, so a mis-set panel value cannot turn the
+# key into an open tap.
+AI_GLOBAL_DAILY_LIMIT = 1000
 AI_FALLBACK_DEFAULT = 'The AI assistant is paused right now. Please try again later.'
 AI_CAPABILITIES = ('chat', 'places')
 
@@ -14627,7 +14614,7 @@ def ai_settings():
 
         limit = AI_DEFAULT_DAILY_LIMIT
 
-    limit = max(0, min(limit, 100000))
+    limit = max(0, min(limit, AI_GLOBAL_DAILY_LIMIT))
 
     message = str(doc.get('fallback_message') or '').strip() or AI_FALLBACK_DEFAULT
 
@@ -14735,6 +14722,25 @@ def ai_forward(route):
             return jsonify({
                 "error": {
                     "message": "each message needs content"
+                },
+                "field": "messages"
+            }), 400
+
+    # A page's own instructions can be long; what a person types is a
+    # question. Anything longer than the cap on a non-system turn is a
+    # document being pasted into a call that is paid for by the token.
+    for message in messages:
+
+        if message.get('role') == 'system':
+
+            continue
+
+        if len(message['content']) > AI_MAX_MESSAGE_CHARS:
+
+            return jsonify({
+                "error": {
+                    "message": "Keep a message under %d characters."
+                               % AI_MAX_MESSAGE_CHARS
                 },
                 "field": "messages"
             }), 400
@@ -15662,14 +15668,15 @@ def community_member_profile(username):
         })
 
         # The support account publishes the line it answers on. Any other
-        # account's number stays private: it is not in the card at all.
+        # account's number stays private: the key is not in the card at all,
+        # not even as an empty one.
         published_phone = (
             target.get('phone')
             if target.get('role') == 'service'
             else None
         )
 
-        return jsonify({
+        card = {
             "status": "success",
             "username": name,
             "profile_pic": target.get('profile_pic') or DEFAULT_PROFILE_PIC,
@@ -15677,7 +15684,6 @@ def community_member_profile(username):
             "display_name": target.get('display_name') or name,
             "bio": target.get('bio') or '',
             "country": target.get('country') or '',
-            "phone": published_phone,
             "joined_at": forum_time(joined),
             "counts": {
                 "posts": counts["posts"],
@@ -15686,7 +15692,14 @@ def community_member_profile(username):
             },
             "you_follow": is_following(me, name),
             "follows_you": is_following(name, me)
-        }), 200
+        }
+
+        # Only the support account's published line travels, and only when
+        # there is one. Every other card has no phone key at all.
+        if published_phone:
+            card['phone'] = published_phone
+
+        return jsonify(card), 200
 
     except Exception as e:
 
@@ -25963,6 +25976,15 @@ def community_appeal_ban():
         return jsonify({
             "status": "error",
             "message": "Too many appeals from here. Try again later."
+        }), 429
+
+    # A second bucket keyed on the account itself: the one above counts an
+    # address, and guessing one password from many addresses walks around it.
+    if rate_limited(APPEAL_BUCKETS, 'account|' + who.strip().lower(), 5, 900):
+
+        return jsonify({
+            "status": "error",
+            "message": "Too many appeals for this account. Try again later."
         }), 429
 
     user = find_user_by_identity(who)

@@ -17,8 +17,8 @@ def test_the_card_carries_the_country_and_the_description(client):
     assert card['country'] == 'Egypt'
     assert card['bio'] == 'Chasing cheap flights.'
     assert card['username'] == 'mona'
-    # Nothing private rides along: no phone for an ordinary account.
-    assert card['phone'] is None
+    # Nothing private rides along: no phone key at all for an ordinary account.
+    assert 'phone' not in card
 
 
 def test_an_account_without_a_description_reads_as_empty(client):

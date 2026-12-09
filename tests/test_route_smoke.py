@@ -14,6 +14,10 @@ SKIP = (
     '/api/upload',
     '/api/admin/backup/export',
     '/api/community/export',
+    # A status report, not a page: the test database is deliberately
+    # unreachable, so /health answers 503 degraded here by design. That it
+    # says so instead of raising is the point.
+    '/health',
 )
 
 
