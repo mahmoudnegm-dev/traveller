@@ -15,9 +15,29 @@ events, appeals with a human decision), admin dashboard (verification, reports,
 accounts, content, comments, points, stories, groups, games, contests, AI,
 staff, site settings), data retention, daily backup with admin download.
 
+## Roles
+
+Three levels, and the top one is a single account:
+
+- `super_admin` (the owner) may do everything an admin may do, plus the actions
+  nobody can undo: delete an account, remove a member from the community,
+  change who holds a staff role, change the site settings, change the points
+  rules, export or download a backup, and purge empty support threads. It is
+  named by `SUPER_ADMIN_USERNAMES` on the deployment (falling back to the name
+  built into the code) and carried as `role: super_admin` on the account; a
+  one-time backfill writes the role at the first request after a deploy.
+- `admin` keeps the daily work: the accounts list, bans, verification and its
+  queue, reports, content, comments, safety, groups, hashtags, badges, stories,
+  contests and support replies. Every moved route answers `403` with
+  `code: super_admin_required` for a plain admin, and the panel does not show
+  those tabs to one.
+- `moderator` acts on content and holds no panel powers beyond review.
+
+Nobody can grant the owner role from the panel (`403 super_admin_locked`), and
+the owner's own role cannot be changed there either.
+
 ## Partial
 
-- Super admin is not a separate role; admins and moderators are the two levels.
 - Badges exist as points and levels, not as a badge catalogue with awards.
 - Group creation passes staff review: a member's new group waits as `pending`
   until an admin approves it (`POST /api/admin/groups/<room_id>/review`), and
@@ -59,6 +79,3 @@ staff, site settings), data retention, daily backup with admin download.
 - Off-site backup. The daily copy lives in the same Atlas cluster as the data,
   so a lost cluster loses the copies with it. An off-site destination needs a
   paid or third-party account, which is the owner's call.
-- A separate Super Admin account. Today the admin role and ADMIN_USERNAMES both
-  grant the full panel; splitting a super-admin tier changes who can do what,
-  and that is the owner's decision, not a build step.

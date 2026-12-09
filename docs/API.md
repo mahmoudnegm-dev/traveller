@@ -4,6 +4,35 @@ Every route below is registered in `main.py`, generated from the source.
 
 Routes: 176
 
+## Roles and refusals
+
+An `/api/admin/...` route needs an admin: `role: admin` or a name in
+`ADMIN_USERNAMES`. The routes below need the platform owner (`super_admin`,
+named by `SUPER_ADMIN_USERNAMES` or carried as `role: super_admin` on the
+account). A plain admin calling one gets:
+
+```json
+{"status": "error", "message": "Only the platform owner can do that.", "code": "super_admin_required"}
+```
+
+| Route | Methods |
+| --- | --- |
+| `/api/admin/backup/export` | GET |
+| `/api/admin/backups/<backup_id>` | GET |
+| `/api/admin/settings` | GET,POST |
+| `/api/admin/staff/<username>/role` | POST |
+| `/api/admin/support/threads/cleanup` | POST |
+| `/api/admin/users/<username>/delete` | POST |
+| `/api/admin/users/<username>/remove-from-community` | POST |
+| `/api/admin/xp` | GET,POST |
+
+The staff role route refuses the owner role itself with
+`403 {"code": "super_admin_locked"}`, so the owner tier is never handed out
+from the panel, and it refuses any change to the owner's own role.
+`GET /api/admin/verification/<username>` answers `"owner": true|false` for the
+account making the call, which is how the panel decides whether to show the
+owner-only tabs.
+
 ## Pages and services
 
 | Route | Methods | Handler |

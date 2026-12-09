@@ -183,7 +183,7 @@ def test_blocking_hides_the_person_and_closes_the_room(client):
 
 
 def test_a_ban_stops_a_session_that_is_already_open(client):
-    admin = make_user('admin_one', role='admin')
+    admin = make_user('admin_one', role='super_admin')
     trouble = make_user('trouble')
 
     assert client.post('/api/community/send',
@@ -226,7 +226,7 @@ def test_a_ban_stops_a_session_that_is_already_open(client):
 
 
 def test_removing_from_the_community_keeps_the_account(client):
-    admin = make_user('admin_two', role='admin')
+    admin = make_user('admin_two', role='super_admin')
     leaver = make_user('leaver')
 
     client.post('/api/community/send',

@@ -1924,9 +1924,36 @@ AUTH_TOKEN_MAX_AGE = int(
 # Roles that may post as "System". A user document can carry "role";
 # ADMIN_USERNAMES is the way to promote an account without a database edit.
 STAFF_ROLES = (
+    'super_admin',
     'admin',
     'moderator'
 )
+
+# The owner account. A super admin may do everything an admin may do, plus the
+# actions that cannot be undone: wiping data, deleting accounts, changing who
+# is staff, changing the platform settings and the points rules, downloading a
+# backup, and purging support rooms. Set by name in SUPER_ADMIN_USERNAMES (the
+# way the owner is named on the deployment) or by role in the database.
+SUPER_ADMIN_ROLE = 'super_admin'
+
+
+# The owner account is named here as well as on the deployment, so the role
+# never depends on a variable being present: SUPER_ADMIN_USERNAMES overrides
+# this list when it is set, and the database role overrides both.
+DEFAULT_SUPER_ADMIN_USERNAMES = ('mahmoud_mohammed_24117',)
+
+
+def super_admin_usernames_from_env():
+    names = [
+        name.strip().lower()
+        for name in os.environ.get('SUPER_ADMIN_USERNAMES', '').split(',')
+        if name.strip()
+    ]
+
+    if names:
+        return names
+
+    return [name.strip().lower() for name in DEFAULT_SUPER_ADMIN_USERNAMES if name.strip()]
 
 MAX_USERNAME_LENGTH = 30
 
@@ -2288,7 +2315,11 @@ def is_admin(user=None):
     if not user:
         return False
 
-    if user.get('role') == 'admin':
+    if user.get('role') in ('admin', SUPER_ADMIN_ROLE):
+        return True
+
+    # The owner is the owner even before the role lands on the row.
+    if str(user.get('username', '')).lower() in super_admin_usernames_from_env():
         return True
 
     return str(user.get('username', '')).lower() in [
@@ -4508,6 +4539,85 @@ def admin_or_forbidden():
     return user, None
 
 
+SUPER_ADMIN_REQUIRED_BODY = {
+    "status": "error",
+    "message": "Only the platform owner can do that.",
+    "code": "super_admin_required"
+}
+
+
+def is_super_admin(user=None):
+    """Whether this account is the platform owner.
+
+    The owner is the one account that may take an action nobody can undo. It is
+    named in SUPER_ADMIN_USERNAMES on the deployment, or carries the role in
+    the database; either way it is a single account, and an admin cannot grant
+    the role to themselves or anyone else through the API.
+    """
+    if user is None:
+        user = getattr(g, 'current_user', None)
+
+    if not user:
+        return False
+
+    if (user.get('role') or '') == SUPER_ADMIN_ROLE:
+        return True
+
+    return str(user.get('username', '')).lower() in super_admin_usernames_from_env()
+
+
+def super_admin_or_forbidden():
+    """(user, None) for the platform owner, else (None, response)."""
+    user, denied = admin_or_forbidden()
+
+    if denied:
+        return None, denied
+
+    if not is_super_admin(user):
+        return None, (jsonify(SUPER_ADMIN_REQUIRED_BODY), 403)
+
+    return user, None
+
+
+_super_admin_backfill_done = {'done': False}
+
+
+@app.before_request
+def backfill_super_admin_once():
+    """Give the owner account its role once after a deploy.
+
+    The owner is named in SUPER_ADMIN_USERNAMES, so the deployment carries the
+    answer and nobody has to edit the database by hand. The write happens once
+    per process and only ever sets the role on the named accounts.
+    """
+    if _super_admin_backfill_done['done']:
+        return None
+
+    _super_admin_backfill_done['done'] = True
+
+    names = super_admin_usernames_from_env()
+
+    if not names:
+        return None
+
+    try:
+        for name in names:
+            mongo.db.users.update_one(
+                {
+                    "username": {
+                        "$regex": "^" + re.escape(name) + "$",
+                        "$options": "i"
+                    },
+                    "role": {"$ne": SUPER_ADMIN_ROLE}
+                },
+                {"$set": {"role": SUPER_ADMIN_ROLE}}
+            )
+    except Exception:
+        pass
+
+    return None
+
+
 def moderator_or_forbidden():
     """(user, None) for an admin or a moderator, else (None, response).
 
@@ -4705,7 +4815,9 @@ def admin_verification_state(username):
     if error:
         return error
 
-    return jsonify(verification_state(target)), 200
+    body = verification_state(target)
+    body['owner'] = is_super_admin(admin)
+    return jsonify(body), 200
 
 
 @app.route(
@@ -13903,7 +14015,7 @@ def admin_remove_from_community(username):
     and the account row is put back with the same id so a sign-in still
     finds it. Coming back means accepting the rules again.
     """
-    admin, error = admin_or_forbidden()
+    admin, error = super_admin_or_forbidden()
     if error:
         return error
     target, error = member_or_error(username)
@@ -13927,6 +14039,7 @@ def admin_remove_from_community(username):
     survivor.pop('rules_accepted_at', None)
     survivor['_id'] = keep_id
     mongo.db.users.insert_one(survivor)
+    audit(admin, "user.community_remove", target, {"removed": removed})
     return jsonify({
         "status": "success",
         "username": target.get('username'),
@@ -13949,7 +14062,7 @@ def admin_accounts_left(excluding_id=None):
         if excluding_id is not None and str(row.get('_id')) == str(excluding_id):
             continue
 
-        if (row.get('role') == 'admin'
+        if (row.get('role') in ('admin', SUPER_ADMIN_ROLE)
                 or str(row.get('username', '')).lower() in names):
             left += 1
 
@@ -13968,7 +14081,7 @@ def admin_delete_account(username):
     deleted at all. Everything else goes through purge_account, the same
     sweep a closed account goes through, and the row itself last.
     """
-    admin, error = admin_or_forbidden()
+    admin, error = super_admin_or_forbidden()
     if error:
         return error
     data = request.get_json(silent=True) or {}
@@ -14385,7 +14498,7 @@ def admin_support_threads_cleanup():
     if request.method == 'OPTIONS':
         return make_response('', 204)
 
-    admin, error = admin_or_forbidden()
+    admin, error = super_admin_or_forbidden()
 
     if error:
 
@@ -14427,6 +14540,12 @@ def admin_support_threads_cleanup():
 
         if not dry_run:
             mongo.db.custom_rooms.delete_many({"room_id": room})
+
+    if not dry_run and removed:
+        audit(admin, "support.cleanup", {"_id": "support_threads"}, {
+            "removed": len(removed),
+            "rooms": removed[:50]
+        })
 
     return jsonify({
         "status": "success",
@@ -14914,7 +15033,7 @@ def admin_reject_verification_request(request_id):
 # Staff: who may hold a role, and the record of what they did with it.
 # ---------------------------------------------------------------------------
 
-STAFF_ROLE_NAMES = ('admin', 'moderator', 'service')
+STAFF_ROLE_NAMES = ('super_admin', 'admin', 'moderator', 'service')
 
 
 def admin_usernames_from_env():
@@ -14936,6 +15055,7 @@ def admin_others(exclude_id):
     query = {
         "$or": [
             {"role": "admin"},
+            {"role": SUPER_ADMIN_ROLE},
             {"username": {"$in": names}}
         ]
     }
@@ -14992,7 +15112,7 @@ def admin_staff_list():
 @app.route('/api/admin/staff/<username>/role', methods=['POST'])
 def admin_staff_set_role(username):
     """Give an account a role, or take it away, with the change on the record."""
-    admin, error = admin_or_forbidden()
+    admin, error = super_admin_or_forbidden()
     if error:
         return error
 
@@ -15006,9 +15126,25 @@ def admin_staff_set_role(username):
             "field": "role"
         }), 400
 
+    # The owner role is not handed out from the panel: it is named on the
+    # deployment, so nobody can promote themselves to it.
+    if role == SUPER_ADMIN_ROLE:
+        return jsonify({
+            "status": "error",
+            "message": "The owner role is set on the deployment, not from here.",
+            "code": "super_admin_locked"
+        }), 403
+
     target, error = member_by_username_or_error(username)
     if error:
         return error
+
+    if is_super_admin(target):
+        return jsonify({
+            "status": "error",
+            "message": "The platform owner's role is not changed from here.",
+            "code": "super_admin_locked"
+        }), 403
 
     was_admin = (target.get('role') == 'admin'
                  or target.get('username') in admin_usernames_from_env())
@@ -15082,7 +15218,7 @@ def admin_site_settings():
     if request.method == 'OPTIONS':
         return ('', 204)
 
-    admin, error = admin_or_forbidden()
+    admin, error = super_admin_or_forbidden()
     if error:
         return error
 
@@ -20932,7 +21068,7 @@ def admin_xp():
 
         return make_response('', 204)
 
-    admin, error = admin_or_forbidden()
+    admin, error = super_admin_or_forbidden()
 
     if error:
 
@@ -22145,7 +22281,7 @@ def admin_backups():
 @app.route('/api/admin/backups/<backup_id>', methods=['GET'])
 def admin_backup_download(backup_id):
     """One kept copy, as the same gzipped file the export hands out."""
-    admin, error = admin_or_forbidden()
+    admin, error = super_admin_or_forbidden()
 
     if error:
 
@@ -22180,7 +22316,7 @@ def admin_backup_download(backup_id):
 @app.route('/api/admin/backup/export', methods=['GET'])
 def admin_backup_export():
     """One gzipped file with the community's own rows in it, taken now."""
-    admin, error = admin_or_forbidden()
+    admin, error = super_admin_or_forbidden()
 
     if error:
 

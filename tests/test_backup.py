@@ -28,7 +28,7 @@ def test_a_regular_member_cannot_read_the_storage_numbers(client):
 
 
 def test_storage_says_how_much_is_media(client):
-    admin = make_user('boss', role='admin')
+    admin = make_user('boss', role='super_admin')
     seed()
 
     response = client.get('/api/admin/storage', headers=auth(admin))
@@ -41,7 +41,7 @@ def test_storage_says_how_much_is_media(client):
 
 
 def test_the_export_is_one_gzipped_file_with_the_rows(client):
-    admin = make_user('boss', role='admin')
+    admin = make_user('boss', role='super_admin')
     seed()
 
     response = client.get('/api/admin/backup/export', headers=auth(admin))
@@ -108,7 +108,7 @@ def test_only_the_newest_fourteen_copies_are_kept(client):
 
 
 def test_an_admin_can_list_and_download_a_kept_copy(client):
-    admin = make_user('boss', role='admin')
+    admin = make_user('boss', role='super_admin')
     seed_a_post()
     cron(client)
 

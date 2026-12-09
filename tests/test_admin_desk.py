@@ -109,7 +109,7 @@ def test_deleting_a_comment_that_is_not_there_is_a_404(client):
 
 
 def test_the_points_rules_start_from_the_defaults(client):
-    admin = make_user('boss', role='admin')
+    admin = make_user('boss', role='super_admin')
 
     body = client.get('/api/admin/xp', headers=auth(admin)).get_json()
 
@@ -119,7 +119,7 @@ def test_the_points_rules_start_from_the_defaults(client):
 
 
 def test_a_bad_rule_is_refused(client):
-    admin = make_user('boss', role='admin')
+    admin = make_user('boss', role='super_admin')
 
     negative = client.post('/api/admin/xp', json={'post': -1}, headers=auth(admin))
     words = client.post('/api/admin/xp', json={'post': 'five'}, headers=auth(admin))
@@ -129,7 +129,7 @@ def test_a_bad_rule_is_refused(client):
 
 
 def test_levels_have_to_climb(client):
-    admin = make_user('boss', role='admin')
+    admin = make_user('boss', role='super_admin')
 
     response = client.post(
         '/api/admin/xp',
@@ -142,7 +142,7 @@ def test_levels_have_to_climb(client):
 
 
 def test_a_changed_rule_changes_the_leaderboard(client):
-    admin = make_user('boss', role='admin')
+    admin = make_user('boss', role='super_admin')
     user = make_user('nour')
 
     main.mongo.db.community_posts.insert_one({
@@ -172,7 +172,7 @@ def test_a_level_is_the_last_floor_passed():
 
 
 def test_only_an_admin_takes_a_group_down(client):
-    admin = make_user('boss', role='admin')
+    admin = make_user('boss', role='super_admin')
     moderator = make_user('mod', role='moderator')
     room_id = seed_group()
 

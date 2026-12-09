@@ -19,7 +19,7 @@ def seed_group(room_id='grp_one', creator='nour'):
 
 
 def test_the_groups_list_holds_groups_only(client):
-    admin = make_user('boss', role='admin')
+    admin = make_user('boss', role='super_admin')
     seed_group()
     main.mongo.db.custom_rooms.insert_one({
         'room_id': 'support_abc123',
@@ -91,7 +91,7 @@ def test_a_support_thread_with_words_stays(client):
 
 
 def test_cleanup_takes_only_empty_threads_of_gone_people(client):
-    admin = make_user('boss', role='admin')
+    admin = make_user('boss', role='super_admin')
     make_user('ghost')
     make_user('nour')
     make_user('hala')

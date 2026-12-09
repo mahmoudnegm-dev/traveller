@@ -4,7 +4,7 @@ from conftest import auth, main, make_user
 
 
 def admin(name='boss'):
-    return make_user(name, role='admin')
+    return make_user(name, role='super_admin')
 
 
 def test_an_admin_closes_a_member_and_every_row_goes(client):
@@ -37,13 +37,13 @@ def test_an_admin_cannot_close_the_account_they_are_signed_in_with(client):
 
 
 def test_the_guard_counts_the_admins_it_would_leave(client):
-    boss = make_user('boss', role='admin')
+    boss = make_user('boss', role='super_admin')
     make_user('mona')
 
     # One admin, and it is the one asking: nobody would be left to run the panel.
     assert main.admin_accounts_left(boss['_id']) == 0
 
-    make_user('second', role='admin')
+    make_user('second', role='super_admin')
 
     assert main.admin_accounts_left(boss['_id']) == 1
 
