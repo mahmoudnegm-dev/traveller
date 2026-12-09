@@ -275,3 +275,16 @@ def test_closing_an_account_takes_its_challenge_progress(client):
     assert not list(main.mongo.db[main.CHALLENGE_PROGRESS_COLLECTION].find(
         {'username': 'traveller'}
     ))
+
+
+def test_the_board_row_carries_the_challenge_count(client):
+    admin = make_user('boss', role='admin')
+    member = make_user('traveller')
+    challenge = make_challenge(client, admin, target=1)
+
+    add_post('traveller', main.utc_now() - timedelta(minutes=5))
+    only(client, challenge, member)
+
+    board = client.get('/api/community/leaderboard?limit=10', headers=auth(member)).get_json()
+
+    assert board['me']['challenges'] == 1

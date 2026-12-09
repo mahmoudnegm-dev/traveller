@@ -19962,10 +19962,18 @@ def community_leaderboard():
                 "contests": 0,
                 "quizzes": 0,
                 "games": 0,
+                "challenges": 0,
                 "points": 0,
                 "rank": None
             }
         )
+
+        if me:
+            # The Challenger cup reads this, and it is this member's own row.
+            mine = dict(mine)
+            mine["challenges"] = mongo.db[
+                CHALLENGE_PROGRESS_COLLECTION
+            ].count_documents({"username": me})
 
         return jsonify({
             "status": "success",
