@@ -12,6 +12,10 @@ finished while the rule behind it is not. What is pinned:
 from conftest import auth, main, make_user
 
 
+# An entry carries what the person put in.
+NOTE = 'A photo of the Nile at sunset.'
+
+
 def make_contest(client, admin, title='Best photo', **extra):
     payload = {'title': title, 'body': 'One photo of the Red Sea.', 'prize': 'A diving trip'}
     payload.update(extra)
@@ -45,12 +49,12 @@ def test_entering_once(client):
     contest = make_contest(client, admin)
     url = '/api/community/contests/%s/enter' % contest['id']
 
-    first = client.post(url, headers=auth(member))
+    first = client.post(url, json={'note': NOTE}, headers=auth(member))
     assert first.status_code in (200, 201), first.get_json()
     assert first.get_json()['contest']['entered'] is True
     assert first.get_json()['contest']['entries'] == 1
 
-    second = client.post(url, headers=auth(member))
+    second = client.post(url, json={'note': NOTE}, headers=auth(member))
     assert second.status_code == 409
     assert second.get_json()['code'] == 'already_entered'
 
@@ -61,7 +65,8 @@ def test_entering_needs_an_account(client):
     admin = make_user('boss', role='admin')
     contest = make_contest(client, admin)
 
-    response = client.post('/api/community/contests/%s/enter' % contest['id'])
+    response = client.post('/api/community/contests/%s/enter' % contest['id'],
+                           json={'note': NOTE})
 
     assert response.status_code == 401
 
@@ -71,6 +76,7 @@ def test_unknown_contest_is_a_404(client):
 
     response = client.post(
         '/api/community/contests/6b183cf42c105af15069e03f/enter',
+        json={'note': NOTE},
         headers=auth(member)
     )
 
@@ -83,7 +89,8 @@ def test_closing_names_the_winner_and_shuts_the_door(client):
     contest = make_contest(client, admin)
 
     # The winner has to be somebody who actually entered, so the member does.
-    entered = client.post('/api/community/contests/%s/enter' % contest['id'], headers=auth(member))
+    entered = client.post('/api/community/contests/%s/enter' % contest['id'],
+                          json={'note': NOTE}, headers=auth(member))
     assert entered.status_code in (200, 201), entered.get_json()
 
     closed = client.post(
@@ -97,7 +104,8 @@ def test_closing_names_the_winner_and_shuts_the_door(client):
     assert row['status'] == 'closed'
     assert row['winner'] == 'traveller'
 
-    late = client.post('/api/community/contests/%s/enter' % contest['id'], headers=auth(member))
+    late = client.post('/api/community/contests/%s/enter' % contest['id'],
+                       json={'note': NOTE}, headers=auth(member))
     assert late.status_code == 409
     assert late.get_json()['code'] == 'contest_closed'
 

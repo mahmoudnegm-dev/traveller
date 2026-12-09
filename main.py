@@ -17385,6 +17385,22 @@ CONTESTS_COLLECTION = 'community_contests'
 CONTEST_ENTRIES_COLLECTION = 'community_contest_entries'
 
 
+def contest_entry_state(row, viewer):
+    """One entry, with its votes and what the viewer did about it."""
+
+    votes = list(row.get('votes') or [])
+
+    return {
+        "entry_id": str(row['_id']),
+        "username": row.get('username'),
+        "note": row.get('note') or '',
+        "at": iso_utc(row.get('at')) if row.get('at') else None,
+        "votes": len(votes),
+        "my_vote": bool(viewer) and viewer in votes,
+        "mine": bool(viewer) and row.get('username') == viewer
+    }
+
+
 def contest_state(doc, username=None):
     now = utc_now()
     ends_at = doc.get('ends_at')
@@ -17449,6 +17465,23 @@ def community_enter_contest(contest_id):
             "code": "banned"
         }), 403
 
+    data = request.get_json(silent=True) or {}
+    note = (data.get('note') or '').strip()
+
+    if not note or len(note) > 300:
+        return jsonify({
+            "status": "error",
+            "message": "Say what you are entering, in 300 characters or fewer.",
+            "field": "note"
+        }), 400
+
+    if not buddy_text_is_clean(note):
+        return jsonify({
+            "status": "error",
+            "message": "Keep phone numbers, addresses and links out of an entry; talk here instead.",
+            "field": "note"
+        }), 400
+
     try:
         oid = ObjectId(contest_id)
     except Exception:
@@ -17482,6 +17515,8 @@ def community_enter_contest(contest_id):
         mongo.db[CONTEST_ENTRIES_COLLECTION].insert_one({
             "contest_id": str(doc['_id']),
             "username": user.get('username'),
+            "note": note,
+            "votes": [],
             "at": utc_now()
         })
     except Exception:
@@ -17503,6 +17538,122 @@ def community_enter_contest(contest_id):
         "status": "success",
         "contest": contest_state(doc, user.get('username'))
     }), 201
+
+
+@app.route('/api/community/contests/<contest_id>', methods=['GET'])
+def community_contest(contest_id):
+    """One contest, with every entry ranked by the votes it carries."""
+    user = getattr(g, 'current_user', None)
+    username = (user or {}).get('username')
+
+    try:
+        oid = ObjectId(contest_id)
+    except Exception:
+        oid = None
+
+    doc = mongo.db[CONTESTS_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not doc:
+        return jsonify({
+            "status": "error",
+            "message": "No such contest."
+        }), 404
+
+    rows = [
+        contest_entry_state(row, username)
+        for row in mongo.db[CONTEST_ENTRIES_COLLECTION]
+        .find({"contest_id": str(doc['_id'])})
+        .sort('at', 1)
+        .limit(200)
+    ]
+
+    rows.sort(key=lambda row: (-row['votes'], row['at'] or ''))
+
+    return jsonify({
+        "status": "success",
+        "contest": contest_state(doc, username),
+        "entries": rows
+    }), 200
+
+
+@app.route('/api/community/contests/<contest_id>/entries/<entry_id>/vote',
+           methods=['POST', 'DELETE', 'OPTIONS'])
+def community_vote_contest_entry(contest_id, entry_id):
+    """One vote per member, on somebody else's entry, while it is open."""
+    if request.method == 'OPTIONS':
+        return ('', 204)
+
+    user = getattr(g, 'current_user', None)
+    username = (user or {}).get('username')
+
+    if not username:
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to vote.",
+            "code": "auth_required"
+        }), 401
+
+    try:
+        oid = ObjectId(contest_id)
+        eid = ObjectId(entry_id)
+    except Exception:
+        oid = eid = None
+
+    doc = mongo.db[CONTESTS_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not doc:
+        return jsonify({
+            "status": "error",
+            "message": "No such contest."
+        }), 404
+
+    if contest_state(doc, username)['status'] != 'open':
+        return jsonify({
+            "status": "error",
+            "message": "Voting closed with the contest.",
+            "code": "contest_closed"
+        }), 409
+
+    entry = mongo.db[CONTEST_ENTRIES_COLLECTION].find_one({
+        "_id": eid,
+        "contest_id": str(doc['_id'])
+    }) if eid else None
+
+    if not entry:
+        return jsonify({
+            "status": "error",
+            "message": "No such entry."
+        }), 404
+
+    if entry.get('username') == username:
+        return jsonify({
+            "status": "error",
+            "message": "You cannot vote for your own entry.",
+            "code": "own_entry"
+        }), 400
+
+    if request.method == 'DELETE':
+        mongo.db[CONTEST_ENTRIES_COLLECTION].update_one(
+            {"_id": entry['_id']},
+            {"$pull": {"votes": username}}
+        )
+    else:
+        # A member holds one vote in a contest: voting again moves it.
+        mongo.db[CONTEST_ENTRIES_COLLECTION].update_many(
+            {"contest_id": str(doc['_id']), "votes": username},
+            {"$pull": {"votes": username}}
+        )
+        mongo.db[CONTEST_ENTRIES_COLLECTION].update_one(
+            {"_id": entry['_id']},
+            {"$addToSet": {"votes": username}}
+        )
+
+    fresh = mongo.db[CONTEST_ENTRIES_COLLECTION].find_one({"_id": entry['_id']})
+
+    return jsonify({
+        "status": "success",
+        "entry": contest_entry_state(fresh, username)
+    }), 200
 
 
 @app.route('/api/admin/contests', methods=['GET', 'POST', 'OPTIONS'])
