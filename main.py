@@ -1555,6 +1555,20 @@ def create_indexes():
             unique=True
         )
 
+        # The lookup keys: unique so two accounts cannot differ only in
+        # case, sparse so a row that lost a conflict still exists.
+        mongo.db.users.create_index(
+            "username_lc",
+            unique=True,
+            sparse=True
+        )
+
+        mongo.db.users.create_index(
+            "email_lc",
+            unique=True,
+            sparse=True
+        )
+
         mongo.db.community_messages.create_index(
             [
                 ("room", 1),
@@ -1965,6 +1979,7 @@ def backfill_post_hashtags(limit=2000):
 
 # Try creating indexes without breaking startup.
 try:
+    backfill_identity_keys()
     create_indexes()
     backfill_room_kinds()
     backfill_group_status()
@@ -2801,6 +2816,143 @@ def email_verified(user):
     return (user or {}).get('email_verified') is not False
 
 
+def name_matcher(name):
+    """A case-insensitive, escaped matcher for a username or an email.
+
+    Only rows written before the lowercase keys existed need this: it cannot
+    use an index, so it is the fallback rather than the first look.
+    """
+    return {
+        "$regex": "^%s$" % re.escape((name or '').strip()),
+        "$options": "i"
+    }
+
+
+def identity_keys(username=None, email=None):
+    """The lowercase keys a lookup reads, kept beside the name as typed.
+
+    The name people see stays exactly as they wrote it. These fields carry
+    the lowercase form so a sign-in finds its row through an index.
+    """
+    keys = {}
+
+    if username is not None:
+
+        keys['username_lc'] = str(username).strip().lower()
+
+    if email is not None:
+
+        keys['email_lc'] = str(email).strip().lower()
+
+    return keys
+
+
+def write_identity_keys(user):
+    """Give one row its lowercase keys, unless another row already owns them.
+
+    Two accounts that differ only in case can exist in data written before
+    the keys: the first one to be seen keeps the key and the other still
+    signs in through the case-insensitive fallback, so neither is locked out
+    and the unique index can still be built.
+    """
+    keys = identity_keys(user.get('username'), user.get('email'))
+    fresh = {}
+
+    # Each key is decided on its own: a name two rows share stays unwritten
+    # on the later row, while its email key is still worth having.
+    for field, value in keys.items():
+
+        if not mongo.db.users.find_one({field: value, "_id": {"$ne": user['_id']}}):
+
+            fresh[field] = value
+
+    if not fresh:
+
+        return False
+
+    mongo.db.users.update_one({"_id": user['_id']}, {"$set": fresh})
+    user.update(fresh)
+
+    return True
+
+
+def backfill_identity_keys():
+    """Give every account made before these keys existed its lowercase keys.
+
+    Safe to run on every start: a row that already has both keys is skipped.
+    """
+    changed = 0
+
+    for user in mongo.db.users.find({
+        "$or": [
+            {"username_lc": {"$exists": False}},
+            {"email_lc": {"$exists": False}}
+        ]
+    }):
+
+        if write_identity_keys(user):
+
+            changed += 1
+
+    return changed
+
+
+def find_user_by_name(name):
+    """The account with this username, whatever case it was typed in."""
+    who = (name or '').strip()
+
+    if not who:
+
+        return None
+
+    user = mongo.db.users.find_one({"username_lc": who.lower()})
+
+    if user:
+
+        return user
+
+    user = mongo.db.users.find_one({"username": name_matcher(who)})
+
+    if user:
+
+        write_identity_keys(user)
+
+    return user
+
+
+def find_user_by_identity(name):
+    """The account a username or email names, whatever case it was typed in."""
+    who = (name or '').strip()
+
+    if not who:
+
+        return None
+
+    low = who.lower()
+
+    user = mongo.db.users.find_one({
+        "$or": [{"username_lc": low}, {"email_lc": low}]
+    })
+
+    if user:
+
+        return user
+
+    # A row written before the keys existed and not backfilled yet.
+    user = mongo.db.users.find_one({
+        "$or": [
+            {"username": name_matcher(who)},
+            {"email": name_matcher(who)}
+        ]
+    })
+
+    if user:
+
+        write_identity_keys(user)
+
+    return user
+
+
 def store_email_code(username, code):
     now = utc_now()
 
@@ -2943,6 +3095,9 @@ def register():
                 )
             }), 429
 
+        # The name is kept as typed; the lowercase keys beside it are
+        # what a sign-in matches, so "Ahmed" at sign-up and "ahmed"
+        # at sign-in reach the same row instead of locking someone out.
         new_username = str(
             data.get('username')
         ).strip()
@@ -3025,6 +3180,8 @@ def register():
 
             "created_at": now
         }
+
+        user_doc.update(identity_keys(new_username, new_email))
 
         mongo.db.users.insert_one(
             user_doc
@@ -3342,16 +3499,10 @@ def login():
                 )
             }), 429
 
-        user = mongo.db.users.find_one({
-            "$or": [
-                {
-                    "email": email_field
-                },
-                {
-                    "username": username_field
-                }
-            ]
-        })
+        user = (
+            find_user_by_identity(username_field)
+            or find_user_by_identity(email_field)
+        )
 
         if user and bcrypt.check_password_hash(
             user['password'],
@@ -4803,12 +4954,7 @@ def member_by_username_or_error(username):
 
     # Usernames are unique regardless of case, and a page may have the name
     # the person typed rather than the one they registered.
-    target = mongo.db.users.find_one({
-        "username": {
-            "$regex": "^%s$" % re.escape(name),
-            "$options": "i"
-        }
-    })
+    target = find_user_by_name(name)
 
     if not target:
 
@@ -5242,12 +5388,7 @@ def member_profile(username):
     if request.method == 'OPTIONS':
         return make_response('', 204)
 
-    target = mongo.db.users.find_one({
-        "username": {
-            "$regex": f"^{re.escape(username)}$",
-            "$options": "i"
-        }
-    })
+    target = find_user_by_name(username)
 
     if not target:
         return jsonify({
@@ -10121,7 +10262,7 @@ def community_group_invite(room_id):
                 "field": "username"
             }), 400
 
-        target = mongo.db.users.find_one({"username": wanted})
+        target = find_user_by_name(wanted)
 
         if not target:
 
@@ -10130,7 +10271,7 @@ def community_group_invite(room_id):
                 "message": "That account does not exist."
             }), 404
 
-        if wanted == me:
+        if (target.get('username') or '') == me:
 
             return jsonify({
                 "status": "error",
@@ -25760,9 +25901,7 @@ def community_appeal_ban():
             "message": "Too many appeals from here. Try again later."
         }), 429
 
-    user = mongo.db.users.find_one({
-        "$or": [{"username": who}, {"email": who.lower()}]
-    })
+    user = find_user_by_identity(who)
 
     if not user or not bcrypt.check_password_hash(user['password'], password):
 
