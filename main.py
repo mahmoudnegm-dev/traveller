@@ -12428,26 +12428,95 @@ def update_presence():
         return server_error(e)
 
 
+def rooms_i_am_in(username):
+    """The rooms this person is in: the member list, or as their own room.
+
+    The open room is left out on purpose. It is everybody's room, so counting
+    it would put the whole site back in the answer this scoping exists to
+    close.
+    """
+
+    if not username:
+        return []
+
+    found = []
+
+    for row in mongo.db.custom_rooms.find(
+        {
+            "$or": [
+                {"members": username},
+                {"creator": username}
+            ]
+        },
+        {"_id": 0, "room_id": 1}
+    ):
+
+        room = row.get('room_id')
+
+        if room and room != GLOBAL_ROOM:
+
+            found.append(room)
+
+    return found
+
+
+def presence_names_for(username):
+    """Who this person may see a presence for: their room-mates and themselves.
+
+    Somebody outside every room this person is in is not in the answer at all,
+    so there is nothing to read a last_seen off.
+    """
+
+    names = set()
+
+    if username:
+
+        names.add(username)
+
+    rooms = rooms_i_am_in(username)
+
+    if not rooms:
+
+        return names
+
+    for row in mongo.db.custom_rooms.find(
+        {"room_id": {"$in": rooms}},
+        {"_id": 0, "members": 1, "creator": 1}
+    ):
+
+        for name in (row.get('members') or []):
+
+            if name:
+
+                names.add(name)
+
+        if row.get('creator'):
+
+            names.add(row['creator'])
+
+    return names
+
+
 @app.route(
     '/api/community/presence',
     methods=['GET']
 )
 def get_presence():
+    """The people this caller shares a room with, and the caller themselves.
+
+    Presence used to be the whole site: one request answered with every
+    account and when each one was last online. It is now the rooms the caller
+    is in, which is what the page draws, and nothing beyond them.
+    """
 
     try:
 
         username = actor_username()
 
-        query = {}
-
-        if username:
-
-            query["username"] = {
-                "$ne": username
-            }
+        visible = presence_names_for(username)
 
         users = mongo.db.users.find(
-            query,
+            {"username": {"$in": sorted(visible)}},
             {
                 "_id": 0,
                 "username": 1,
