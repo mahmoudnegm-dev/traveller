@@ -1752,6 +1752,16 @@ def create_indexes():
             expireAfterSeconds=0
         )
 
+        mongo.db['community_story_views'].create_index(
+            [("story_id", 1), ("viewer", 1)],
+            unique=True
+        )
+
+        mongo.db['community_mutes'].create_index(
+            [("muter", 1), ("muted", 1)],
+            unique=True
+        )
+
     except Exception:
         # Never prevent the application from starting
         # because an index already exists or MongoDB temporarily
@@ -5165,6 +5175,19 @@ def member_profile(username):
             "message": "That member does not exist."
         }), 404
 
+    if profile_closed_to(target.get('username'), target):
+
+        return jsonify({
+            "status": "success",
+            "profile": {
+                "username": target.get('username'),
+                "display_name": target.get('display_name') or target.get('username'),
+                "profile_pic": target.get('profile_pic'),
+                "verified": bool(target.get('verified')),
+                "restricted": True
+            }
+        }), 200
+
     return jsonify({
         "status": "success",
         "profile": profile_payload(target)
@@ -5596,7 +5619,7 @@ def get_room_history():
 
         # Nobody you blocked, and nobody who blocked you, is in your view of
         # the room. One rule for the whole page: the block row decides.
-        hidden = blocked_usernames(
+        hidden = hidden_usernames(
             getattr(
                 g,
                 'current_user',
@@ -5965,6 +5988,11 @@ def new_messages_for(room, username, after):
         if joined_at:
 
             query["created_at"]["$gte"] = max(after, joined_at)
+
+    hidden = hidden_usernames(getattr(g, 'current_user', None))
+
+    if hidden:
+        query["username"] = {"$nin": hidden}
 
     rows = (
         mongo.db.community_messages
@@ -6731,6 +6759,12 @@ def purge_account(user):
         {"username": username}
     ).deleted_count
     removed['replies_under_own_posts'] = replies_under_own_posts
+    removed['story_views'] = mongo.db[STORY_VIEWS_COLLECTION].delete_many(
+        {"$or": [{"viewer": username}, {"owner": username}]}
+    ).deleted_count
+    removed['mutes'] = mongo.db[MUTES_COLLECTION].delete_many(
+        {"$or": [{"muter": username}, {"muted": username}]}
+    ).deleted_count
     removed['saved_posts'] = mongo.db[SAVED_COLLECTION].delete_many(
         {"username": username}
     ).deleted_count
@@ -7896,6 +7930,10 @@ def forum_delete_post(post_id):
 
         mongo.db[SAVED_COLLECTION].delete_many({"post_id": str(post['_id'])})
 
+        mongo.db[STORY_VIEWS_COLLECTION].delete_many(
+            {"story_id": str(post['_id'])}
+        )
+
         # A report about this post has nothing left to point at.
         mongo.db[REPORTS_COLLECTION].delete_many(
             {"target_id": str(post['_id'])}
@@ -8761,6 +8799,8 @@ def notify(user, kind, actor, **extra):
     if not user or not actor or user == actor:
         return None
     if not notification_allowed(user, kind):
+        return None
+    if kind != 'announcement' and muted_by(user, actor):
         return None
 
     row = {
@@ -9637,6 +9677,22 @@ def community_stories():
         if author:
             query["username"] = author
 
+        if author and profile_closed_to(author):
+
+            return jsonify({
+                "status": "success",
+                "count": 0,
+                "authors": [],
+                "restricted": True
+            }), 200
+
+        muted = muted_usernames(getattr(g, 'current_user', None))
+
+        if muted:
+            query.setdefault("$and", []).append(
+                {"username": {"$nin": muted}}
+            )
+
         before = parse_iso_datetime(request.args.get('before'))
 
         if before:
@@ -9661,6 +9717,16 @@ def community_stories():
                 order.append(name)
 
             strips[name].append(build_post_response(row, me))
+
+        # Only the person who posted a story sees how many looked at it.
+        if me and me in strips:
+
+            views = story_view_counts(
+                [str(row['_id']) for row in rows if row.get('username') == me]
+            )
+
+            for item in strips[me]:
+                item['view_count'] = views.get(item.get('post_id'), 0)
 
         return jsonify({
             "status": "success",
@@ -9726,6 +9792,14 @@ def follow_member(username):
 
         else:
 
+            if not is_following(me, name) and follow_closed_to(me, target):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "This member is not taking new followers.",
+                    "code": "follow_closed"
+                }), 403
+
             if not is_following(me, name):
 
                 mongo.db[FOLLOW_COLLECTION].insert_one({
@@ -9770,6 +9844,20 @@ def member_follows(username):
             return error
 
         name = target.get('username')
+
+        if profile_closed_to(name, target):
+
+            return jsonify({
+                "status": "success",
+                "username": name,
+                "followers": 0,
+                "following_count": 0,
+                "followers_list": [],
+                "following_list": [],
+                "you_follow": is_following(actor_username(), name),
+                "follows_you": is_following(name, actor_username()),
+                "restricted": True
+            }), 200
 
         followers = [
             row['follower']
@@ -10046,6 +10134,25 @@ def community_feed():
             after,
             request.args.get('before_id')
         )
+
+        if author and profile_closed_to(author):
+
+            return jsonify({
+                "status": "success",
+                "scope": scope,
+                "count": 0,
+                "data": [],
+                "restricted": True
+            }), 200
+
+        # A muted person's posts stop surfacing in the lists. Asking for their
+        # page by name still works: that is a choice, not a surprise.
+        if scope != 'mine' and not author:
+
+            muted = muted_usernames(getattr(g, 'current_user', None))
+
+            if muted:
+                query = {"$and": [query, {"username": {"$nin": muted}}]}
 
         rows = list(
             mongo.db.community_posts
@@ -11379,6 +11486,17 @@ def create_custom_room():
 
         if member_error:
             return member_error
+
+        for other in members:
+
+            if other != creator and not may_message(creator, other):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "You cannot message or add %s." % other,
+                    "code": "messages_closed",
+                    "field": "members"
+                }), 403
 
         mongo.db.custom_rooms.insert_one({
 
@@ -13728,6 +13846,19 @@ def community_member_profile(username):
 
         me = actor_username()
 
+        if profile_closed_to(name, target):
+
+            return jsonify({
+                "status": "success",
+                "username": name,
+                "profile_pic": target.get('profile_pic') or DEFAULT_PROFILE_PIC,
+                "verified": bool(target.get('verified')),
+                "display_name": target.get('display_name') or name,
+                "restricted": True,
+                "you_follow": is_following(me, name),
+                "follows_you": is_following(name, me)
+            }), 200
+
         joined = target.get('community_joined_at') or target.get('created_at')
 
         counts = follow_counts(name)
@@ -13786,6 +13917,10 @@ def community_highlights(username):
         name = target.get('username')
 
         me = actor_username()
+
+        if profile_closed_to(name, target):
+
+            return jsonify([]), 200
 
         rows = list(
             mongo.db[HIGHLIGHTS_COLLECTION]
@@ -14063,6 +14198,449 @@ def private_room_partner(room, me):
     if len(members) == 2 and len(others) == 1:
         return others[0]
     return None
+
+
+# ---------------------------------------------------------------------------
+# Story views, muting a person, and who may reach an account.
+#
+# Every rule here is answered on the server. A hidden button is never the
+# protection, and an account that never set anything behaves as it did before:
+# the defaults are "everyone".
+# ---------------------------------------------------------------------------
+
+STORY_VIEWS_COLLECTION = 'community_story_views'
+
+MUTES_COLLECTION = 'community_mutes'
+
+MESSAGE_SEND_PATHS = ('/api/community/send', '/api/community/reply')
+
+PRIVACY_CHOICES = {
+    'who_can_message': ('everyone', 'following', 'nobody'),
+    'who_can_follow': ('everyone', 'nobody'),
+    'profile_visibility': ('everyone', 'followers')
+}
+
+PRIVACY_DEFAULTS = {
+    'who_can_message': 'everyone',
+    'who_can_follow': 'everyone',
+    'profile_visibility': 'everyone'
+}
+
+
+def privacy_of(user):
+    """The three switches, with the default for anything not set or not valid."""
+    settings = dict(PRIVACY_DEFAULTS)
+
+    stored = (user or {}).get('privacy_settings')
+
+    if isinstance(stored, dict):
+
+        for key, allowed in PRIVACY_CHOICES.items():
+
+            if stored.get(key) in allowed:
+                settings[key] = stored[key]
+
+    return settings
+
+
+def muted_usernames(user):
+    """The people this account muted. One direction: a mute is private."""
+    name = (user or {}).get('username')
+
+    if not name:
+        return []
+
+    return sorted({
+        row.get('muted')
+        for row in mongo.db[MUTES_COLLECTION].find(
+            {"muter": name}, {"muted": 1, "_id": 0}
+        )
+        if row.get('muted')
+    })
+
+
+def hidden_usernames(user):
+    """Everyone a reader does not see in a room: blocked either way, or muted."""
+    return sorted(set(blocked_usernames(user)) | set(muted_usernames(user)))
+
+
+def muted_by(muter, person):
+    if not muter or not person:
+        return False
+
+    return mongo.db[MUTES_COLLECTION].find_one(
+        {"muter": muter, "muted": person}
+    ) is not None
+
+
+def may_message(sender, target_name):
+    """Whether sender may start or continue a chat with target_name."""
+    if not sender or not target_name or sender == target_name:
+        return True
+
+    target = mongo.db.users.find_one({"username": target_name})
+
+    if not target:
+        return True
+
+    choice = privacy_of(target)['who_can_message']
+
+    if choice == 'everyone':
+        return True
+
+    # Staff and the support account always get through: that is how a report
+    # or a question reaches somebody who has closed their messages.
+    if target.get('role') == 'service':
+        return True
+
+    sender_row = mongo.db.users.find_one({"username": sender})
+
+    if sender_row and (is_staff(sender_row) or sender_row.get('role') == 'service'):
+        return True
+
+    if choice == 'nobody':
+        return False
+
+    return is_following(target_name, sender)
+
+
+def follow_closed_to(follower, target):
+    """True when target takes no new followers and follower is not staff."""
+    if privacy_of(target)['who_can_follow'] != 'nobody':
+        return False
+
+    row = mongo.db.users.find_one({"username": follower})
+
+    return not (row and is_staff(row))
+
+
+def profile_closed_to(name, target=None):
+    """True when the reader may only see the name and the picture."""
+    viewer = getattr(g, 'current_user', None)
+    viewer_name = (viewer or {}).get('username')
+
+    if target is None:
+        target = mongo.db.users.find_one({"username": name})
+
+    if not target:
+        return False
+
+    if privacy_of(target)['profile_visibility'] != 'followers':
+        return False
+
+    if viewer_name and viewer_name == target.get('username'):
+        return False
+
+    if viewer and is_staff(viewer):
+        return False
+
+    return not is_following(viewer_name, target.get('username'))
+
+
+def story_view_counts(story_ids):
+    ids = [value for value in story_ids if value]
+
+    if not ids:
+        return {}
+
+    return {
+        row['_id']: row['n']
+        for row in mongo.db[STORY_VIEWS_COLLECTION].aggregate([
+            {"$match": {"story_id": {"$in": ids}}},
+            {"$group": {"_id": "$story_id", "n": {"$sum": 1}}}
+        ])
+    }
+
+
+def signed_in_or_401():
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401)
+
+    return user, None
+
+
+def story_or_404(story_id):
+    oid = safe_object_id(story_id)
+
+    post = mongo.db.community_posts.find_one(
+        {"_id": oid, "kind": 'story'}
+    ) if oid else None
+
+    if not post or hidden_from_viewer(post):
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That story does not exist."
+        }), 404)
+
+    return post, None
+
+
+@app.route(
+    '/api/community/stories/<story_id>/view',
+    methods=['POST', 'OPTIONS']
+)
+def community_story_view(story_id):
+    """Note that the caller looked at a story. One row per person per story."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        user, error = signed_in_or_401()
+
+        if error:
+            return error
+
+        post, error = story_or_404(story_id)
+
+        if error:
+            return error
+
+        me = user.get('username')
+        owner = post.get('username')
+
+        # Looking at your own story, or at one from somebody in a block with
+        # you, is not a view anybody is told about.
+        if me == owner or blocks_between(me, owner):
+
+            return jsonify({"status": "success", "recorded": False}), 200
+
+        mongo.db[STORY_VIEWS_COLLECTION].update_one(
+            {"story_id": str(post['_id']), "viewer": me},
+            {"$setOnInsert": {"owner": owner, "created_at": utc_now()}},
+            upsert=True
+        )
+
+        return jsonify({"status": "success", "recorded": True}), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/stories/<story_id>/viewers',
+    methods=['GET', 'OPTIONS']
+)
+def community_story_viewers(story_id):
+    """Who looked at a story. Its owner and staff only."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        user, error = signed_in_or_401()
+
+        if error:
+            return error
+
+        post, error = story_or_404(story_id)
+
+        if error:
+            return error
+
+        if post.get('username') != user.get('username') and not is_staff(user):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the person who posted a story sees who looked.",
+                "code": "forbidden"
+            }), 403
+
+        key = str(post['_id'])
+
+        total = mongo.db[STORY_VIEWS_COLLECTION].count_documents(
+            {"story_id": key}
+        )
+
+        rows = list(
+            mongo.db[STORY_VIEWS_COLLECTION]
+            .find({"story_id": key})
+            .sort([("created_at", -1), ("_id", -1)])
+            .limit(200)
+        )
+
+        return jsonify({
+            "status": "success",
+            "story_id": key,
+            "count": total,
+            "viewers": [
+                {
+                    "author": forum_author(row.get('viewer')),
+                    "viewed_at": forum_time(row.get('created_at'))
+                }
+                for row in rows
+            ]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/mutes',
+    methods=['GET']
+)
+def community_mutes():
+    """The people this account muted."""
+    user, error = signed_in_or_401()
+
+    if error:
+        return error
+
+    return jsonify({
+        "status": "success",
+        "muted": muted_usernames(user)
+    }), 200
+
+
+@app.route(
+    '/api/community/mute/<username>',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
+def community_mute(username):
+    """Mute or unmute one person. The other person is never told."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        user, error = signed_in_or_401()
+
+        if error:
+            return error
+
+        me = user.get('username')
+
+        target = mongo.db.users.find_one({
+            "username": {
+                "$regex": "^" + re.escape(str(username)) + "$",
+                "$options": "i"
+            }
+        })
+
+        if not target:
+
+            return jsonify({
+                "status": "error",
+                "message": "That member does not exist."
+            }), 404
+
+        name = target.get('username')
+
+        if name == me:
+
+            return jsonify({
+                "status": "error",
+                "message": "You cannot mute yourself."
+            }), 409
+
+        if request.method == 'DELETE':
+
+            mongo.db[MUTES_COLLECTION].delete_one(
+                {"muter": me, "muted": name}
+            )
+
+            muted_now = False
+
+        else:
+
+            mongo.db[MUTES_COLLECTION].update_one(
+                {"muter": me, "muted": name},
+                {"$setOnInsert": {"created_at": utc_now()}},
+                upsert=True
+            )
+
+            muted_now = True
+
+        return jsonify({
+            "status": "success",
+            "username": name,
+            "muted": muted_now
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/privacy',
+    methods=['GET', 'PUT', 'OPTIONS']
+)
+def community_privacy():
+    """Read or change the three privacy switches of the signed-in account."""
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        user, error = signed_in_or_401()
+
+        if error:
+            return error
+
+        settings = privacy_of(user)
+
+        if request.method == 'PUT':
+
+            data = request.get_json(silent=True)
+
+            if not isinstance(data, dict):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Send the settings as an object."
+                }), 400
+
+            changed = False
+
+            for key, allowed in PRIVACY_CHOICES.items():
+
+                if key not in data:
+                    continue
+
+                if data[key] not in allowed:
+
+                    return jsonify({
+                        "status": "error",
+                        "message": "Choose one of: %s." % ', '.join(allowed),
+                        "field": key
+                    }), 400
+
+                settings[key] = data[key]
+                changed = True
+
+            if not changed:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Nothing to change."
+                }), 400
+
+            mongo.db.users.update_one(
+                {"_id": user['_id']},
+                {"$set": {"privacy_settings": settings}}
+            )
+
+        return jsonify({
+            "status": "success",
+            "settings": settings,
+            "choices": {key: list(value) for key, value in PRIVACY_CHOICES.items()}
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
 
 
 @app.route(
@@ -14443,6 +15021,17 @@ def enforce_bans_and_rules():
             "status": "error",
             "message": "This conversation is closed because one of you blocked the other.",
             "code": "blocked"
+        }), 403
+    if (
+        partner
+        and request.method == 'POST'
+        and path in MESSAGE_SEND_PATHS
+        and not may_message(me, partner)
+    ):
+        return jsonify({
+            "status": "error",
+            "message": "This member is not taking messages right now.",
+            "code": "messages_closed"
         }), 403
     if path in RULES_REQUIRED_PATHS and not rules_accepted(user):
         return jsonify({
@@ -15739,6 +16328,8 @@ def admin_delete_post(post_id):
     comments = mongo.db.community_post_comments.delete_many(
         {"post_id": str(post['_id'])}
     ).deleted_count
+
+    mongo.db[STORY_VIEWS_COLLECTION].delete_many({"story_id": str(oid)})
 
     mongo.db.community_posts.delete_one({"_id": oid})
 
