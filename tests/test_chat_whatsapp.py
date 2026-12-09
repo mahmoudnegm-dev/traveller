@@ -623,9 +623,21 @@ def test_a_private_group_cannot_be_joined_and_only_its_owner_opens_it(client):
 
     room = group(client, creator, ['creator', 'maya'])
 
-    shut = client.post('/api/community/room/%s/join' % room, json={}, headers=auth(maya))
-    assert shut.status_code == 403
-    assert shut.get_json()['code'] == 'not_public'
+    # A member is already in; a stranger asks, and the door stays shut
+    # until the owner or a moderator answers.
+    member = client.post('/api/community/room/%s/join' % room, json={},
+                         headers=auth(maya))
+    assert member.status_code == 200
+    assert member.get_json()['already'] is True
+
+    stranger = make_user('stranger')
+
+    shut = client.post('/api/community/room/%s/join' % room, json={},
+                       headers=auth(stranger))
+    assert shut.status_code == 202
+    assert shut.get_json()['requested'] is True
+    assert 'stranger' not in main.mongo.db.custom_rooms.find_one(
+        {'room_id': room})['members']
 
     refused = client.post('/api/community/room/%s/public' % room,
                           json={'public': True},

@@ -119,12 +119,15 @@ def test_joining_an_open_group_works_and_a_private_one_needs_the_owner(client):
     assert joined.get_json()['data']['member_count'] == 2
     assert joined.get_json()['data']['is_member'] is True
 
-    # A private group that is not mine answers exactly like one that is not
-    # there, so its id cannot be probed.
-    refused = client.post('/api/community/groups/' + private_id + '/join',
-                          headers=auth(friend))
+    # A private group takes a request instead of a member, and it still
+    # reads like a group that is not there until its staff answers.
+    asked = client.post('/api/community/groups/' + private_id + '/join',
+                        headers=auth(friend))
 
-    assert refused.status_code == 404
+    assert asked.status_code == 202
+    assert asked.get_json()['requested'] is True
+    assert client.get('/api/community/groups/' + private_id,
+                      headers=auth(friend)).status_code == 404
 
     left = client.delete('/api/community/groups/' + open_id + '/join',
                          headers=auth(friend))

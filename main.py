@@ -1450,6 +1450,14 @@ def build_message_response(msg):
             )
         ),
 
+        "removed_by": msg.get(
+            'removed_by'
+        ),
+
+        "removed_by_role": msg.get(
+            'removed_by_role'
+        ),
+
         "location": msg.get(
             'location'
         ),
@@ -6510,32 +6518,51 @@ def delete_message():
                 "message": "Message not found"
             }), 404
 
+        removed_by_staff = False
+
         if message.get(
             'username'
         ) != username:
 
-            return jsonify({
-                "status": "error",
-                "message": "You can only delete your own messages"
-            }), 403
+            # A group's owner, its moderators and the admins can take a
+            # message down in the group they run, and in no other room.
+            room_row = mongo.db.custom_rooms.find_one({
+                "room_id": message.get('room')
+            })
+
+            if not (room_row and group_staff(room_row, username)):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "You can only delete your own messages"
+                }), 403
+
+            removed_by_staff = True
 
         # Soft delete:
         # We keep the message in MongoDB so conversation history
-        # remains consistent.
+        # remains consistent. A removal by the group's staff says so:
+        # the gap stays in the room and reads as a removal, not a vanish.
+        changes = {
+            "deleted": True,
+            "deleted_at": utc_now(),
+            "message": (
+                "This message was removed by a group moderator."
+                if removed_by_staff
+                else "This message was deleted."
+            ),
+            "file_url": "",
+            "file_type": "",
+            "file_name": ""
+        }
+
+        if removed_by_staff:
+            changes["removed_by"] = username
+            changes["removed_by_role"] = "moderator"
+
         mongo.db.community_messages.update_one(
-            {
-                "_id": object_id
-            },
-            {
-                "$set": {
-                    "deleted": True,
-                    "deleted_at": utc_now(),
-                    "message": "This message was deleted.",
-                    "file_url": "",
-                    "file_type": "",
-                    "file_name": ""
-                }
-            }
+            {"_id": object_id},
+            {"$set": changes}
         )
 
         updated = mongo.db.community_messages.find_one(
@@ -9029,6 +9056,15 @@ def owned_plan_or_error(plan_id):
 
 GROUP_PRIVACY = ('open', 'private')
 
+# Asking to join a private group is a row a moderator answers, so the
+# request has a state of its own and the group keeps the member list as
+# the only place membership lives.
+GROUP_REQUESTS_COLLECTION = 'group_join_requests'
+
+GROUP_REQUEST_PENDING = 'pending'
+GROUP_REQUEST_APPROVED = 'approved'
+GROUP_REQUEST_REFUSED = 'refused'
+
 MAX_GROUP_NAME = 80
 
 MAX_GROUP_DESCRIPTION = 500
@@ -9050,6 +9086,40 @@ def group_member(room, username):
     return username in ((room or {}).get('members') or [])
 
 
+def group_moderator(room, username):
+    """Whether this account runs this group: its owner, or one of the
+    moderators the admins put on it."""
+
+    if not username:
+        return False
+
+    if (room or {}).get('creator') == username:
+        return True
+
+    return username in ((room or {}).get('moderators') or [])
+
+
+def group_staff(room, username):
+    """The three who may act on a group: its owner, its moderators, and
+    a site admin."""
+
+    if is_admin():
+        return True
+
+    return group_moderator(room, username)
+
+
+def group_request_rows(room_id, status=GROUP_REQUEST_PENDING):
+    """The requests on one group that are waiting for an answer."""
+
+    return list(
+        mongo.db[GROUP_REQUESTS_COLLECTION]
+        .find({"room_id": room_id, "status": status})
+        .sort([("created_at", 1), ("_id", 1)])
+        .limit(200)
+    )
+
+
 def group_post_count(room_id):
     return mongo.db.community_posts.count_documents({"room": room_id})
 
@@ -9067,12 +9137,31 @@ def build_group_response(room, viewer, full=True):
         "post_count": group_post_count(room.get('room_id')),
         "is_member": group_member(room, viewer),
         "is_owner": room.get('creator') == viewer,
+        "is_moderator": bool(viewer)
+        and viewer in (room.get('moderators') or []),
+        "is_staff": group_staff(room, viewer),
         "status": group_status(room),
         "created_at": forum_time(room.get('created_at'))
     }
 
     if full:
         out["members"] = members
+        out["moderators"] = [
+            name for name in (room.get('moderators') or []) if name
+        ]
+
+    if group_staff(room, viewer):
+        out["pending_requests"] = len(group_request_rows(
+            room.get('room_id')
+        ))
+
+    if viewer:
+        mine = mongo.db[GROUP_REQUESTS_COLLECTION].find_one({
+            "room_id": room.get('room_id'),
+            "username": viewer,
+            "status": GROUP_REQUEST_PENDING
+        })
+        out["my_request"] = GROUP_REQUEST_PENDING if mine else None
 
     return out
 
@@ -9400,12 +9489,20 @@ def community_group_join(room_id):
 
         me = actor_username()
 
-        room, error = room_or_error(room_id, must_read=True)
+        # Asking to come in is the one thing a private group must answer for
+        # a stranger, so this route looks the room up without the door check.
+        room, error = room_or_error(room_id)
 
         if error:
             return error
 
         if request.method == 'DELETE':
+
+            withdrawn = mongo.db[GROUP_REQUESTS_COLLECTION].delete_many({
+                "room_id": room_id,
+                "username": me,
+                "status": GROUP_REQUEST_PENDING
+            }).deleted_count
 
             mongo.db.custom_rooms.update_one(
                 {"room_id": room_id},
@@ -9416,6 +9513,7 @@ def community_group_join(room_id):
 
             return jsonify({
                 "status": "success",
+                "withdrawn": withdrawn,
                 "data": build_group_response(updated, me)
             }), 200
 
@@ -9441,12 +9539,31 @@ def community_group_join(room_id):
                 )
             }), 403
 
-        if group_privacy(room) != 'open' and not group_member(room, me):
+        if not me:
 
             return jsonify({
                 "status": "error",
-                "message": "This group is private. Ask its owner to add you."
-            }), 403
+                "message": "Sign in to join a group.",
+                "code": "auth_required"
+            }), 401
+
+        if group_privacy(room) != 'open' and not group_member(room, me):
+
+            # A private door is answered by its owner or a moderator, so
+            # asking is a row they act on rather than a dead end.
+            mongo.db[GROUP_REQUESTS_COLLECTION].update_one(
+                {"room_id": room_id,
+                 "username": me,
+                 "status": GROUP_REQUEST_PENDING},
+                {"$setOnInsert": {"created_at": utc_now()}},
+                upsert=True
+            )
+
+            return jsonify({
+                "status": "success",
+                "requested": True,
+                "data": build_group_response(room, me, full=False)
+            }), 202
 
         mongo.db.custom_rooms.update_one(
             {"room_id": room_id},
@@ -9458,6 +9575,136 @@ def community_group_join(room_id):
         return jsonify({
             "status": "success",
             "data": build_group_response(updated, me)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/groups/<room_id>/requests',
+    methods=['GET', 'OPTIONS']
+)
+def community_group_requests(room_id):
+    """Who is asking to come into a private group."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        room, error = room_or_error(room_id)
+
+        if error:
+            return error
+
+        if not group_staff(room, me):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the group's owner or a moderator can see join requests."
+            }), 403
+
+        rows = group_request_rows(room_id)
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "data": [
+                {
+                    "username": row.get('username'),
+                    "created_at": forum_time(row.get('created_at'))
+                }
+                for row in rows
+            ]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/groups/<room_id>/requests/<username>',
+    methods=['POST', 'OPTIONS']
+)
+def community_group_request_decision(room_id, username):
+    """Approve or refuse one waiting request, for the group's staff."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        room, error = room_or_error(room_id)
+
+        if error:
+            return error
+
+        if not group_staff(room, me):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the group's owner or a moderator can answer a join request."
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        action = (data.get('action') or '').strip().lower()
+
+        if action not in ('approve', 'refuse'):
+
+            return jsonify({
+                "status": "error",
+                "message": "action must be approve or refuse.",
+                "field": "action"
+            }), 400
+
+        row = mongo.db[GROUP_REQUESTS_COLLECTION].find_one({
+            "room_id": room_id,
+            "username": username,
+            "status": GROUP_REQUEST_PENDING
+        })
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That request is not waiting."
+            }), 404
+
+        if action == 'approve':
+
+            mongo.db.custom_rooms.update_one(
+                {"room_id": room_id},
+                {"$addToSet": {"members": username}}
+            )
+
+        mongo.db[GROUP_REQUESTS_COLLECTION].update_one(
+            {"_id": row['_id']},
+            {"$set": {
+                "status": (
+                    GROUP_REQUEST_APPROVED
+                    if action == 'approve'
+                    else GROUP_REQUEST_REFUSED
+                ),
+                "answered_by": me,
+                "answered_at": utc_now()
+            }}
+        )
+
+        updated = mongo.db.custom_rooms.find_one({"room_id": room_id})
+
+        return jsonify({
+            "status": "success",
+            "action": action,
+            "username": username,
+            "data": build_group_response(updated, me, full=False)
         }), 200
 
     except Exception as e:
@@ -17083,14 +17330,14 @@ def pin_message():
 
         allowed = is_admin() or bool(
             room_row
-            and room_row.get('creator') == username
+            and group_moderator(room_row, username)
         )
 
         if not allowed:
 
             return jsonify({
                 "status": "error",
-                "message": "Only the admin or the group's creator can pin.",
+                "message": "Only the group's owner, a moderator, or an admin can pin.",
                 "code": "not_allowed"
             }), 403
 
@@ -17300,6 +17547,17 @@ def room_info(room_id):
             "creator": row.get('creator'),
             "is_group": bool(row.get('is_group')),
             "you_run_it": room_runs(username, row),
+            "moderators": [
+                name for name in (row.get('moderators') or []) if name
+            ],
+            "is_moderator": bool(username)
+            and username in (row.get('moderators') or []),
+            "is_staff": group_staff(row, username),
+            "pending_requests": (
+                len(group_request_rows(room_id))
+                if group_staff(row, username)
+                else 0
+            ),
             "disappear_seconds": int(row.get('disappear_seconds') or 0),
             "public": bool(row.get('is_public')),
             "members": [
@@ -17937,14 +18195,6 @@ def join_public_group(room_id):
                 "code": "no_such_room"
             }), 404
 
-        if not row.get('is_public'):
-
-            return jsonify({
-                "status": "error",
-                "message": "This group is by invitation.",
-                "code": "not_public"
-            }), 403
-
         members = list(row.get('members') or [])
 
         if username in members:
@@ -17956,6 +18206,25 @@ def join_public_group(room_id):
                 "room_name": row.get('room_name'),
                 "member_count": len(members)
             }), 200
+
+        if not row.get('is_public'):
+
+            # A private group takes a request its owner or a moderator
+            # answers, instead of turning the person away at the door.
+            mongo.db[GROUP_REQUESTS_COLLECTION].update_one(
+                {"room_id": room_id,
+                 "username": username,
+                 "status": GROUP_REQUEST_PENDING},
+                {"$setOnInsert": {"created_at": utc_now()}},
+                upsert=True
+            )
+
+            return jsonify({
+                "status": "success",
+                "joined": False,
+                "requested": True,
+                "room_name": row.get('room_name')
+            }), 202
 
         if group_status(row) != GROUP_STATUS_APPROVED:
 
