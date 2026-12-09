@@ -3,6 +3,14 @@ import io, os, types, json
 import gridfs, mongomock
 from mongomock.gridfs import enable_gridfs_integration
 enable_gridfs_integration()
+
+# The checks below run against a module built from this file's own
+# environment. Everything they write is put back before the module body
+# ends, so the next test file in the same pytest process starts clean.
+_ENV_SNAPSHOT = dict(os.environ)
+_ORIGINAL_POST = __import__('requests').post
+_ORIGINAL_SLEEP = __import__('time').sleep
+
 os.environ.setdefault('MONGO_URI','mongodb://127.0.0.1:1/traveller_local?serverSelectionTimeoutMS=50')
 os.environ.setdefault('SECRET_KEY','local-secret')
 os.environ['GEMINI_API_KEY']='gemini-test'
@@ -167,4 +175,25 @@ if groq_calls:
     check('reasoning_effort kept for Groq', 'reasoning_effort' in sent, list(sent.keys()))
 
 print('\n%d ok, %d failed'%(ok,bad))
-raise SystemExit(1 if bad else 0)
+
+
+
+# Put the environment back the way pytest found it.
+os.environ.clear()
+os.environ.update(_ENV_SNAPSHOT)
+# The exec'd module swaps requests.post for its stub on the shared module;
+# put the real one back so later files are not talking to a fake.
+__import__('requests').post = _ORIGINAL_POST
+# The script also swaps time.sleep for a no-op on the shared module, which
+# would quietly stop every later test's waits.
+__import__('time').sleep = _ORIGINAL_SLEEP
+
+
+def test_router():
+    """Collected by pytest: the checks above run at import, this reports them."""
+    assert bad == 0, '%d of %d router checks failed' % (bad, ok + bad)
+
+
+if __name__ == '__main__':
+    raise SystemExit(1 if bad else 0)
+

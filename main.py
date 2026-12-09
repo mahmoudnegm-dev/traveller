@@ -4829,6 +4829,119 @@ def admin_revoke_by_username(username):
 
 
 @app.route(
+    '/api/admin/verification/<username>/email-verify',
+    methods=['POST']
+)
+def admin_email_verify_by_username(username):
+    """Confirm an account's email address without the code, owner only.
+
+    The badge says a person vouched for someone. This says the address behind
+    the account is theirs, which is what the posting gate asks. Only the
+    platform owner may do it, every call writes an audit row, and the route
+    below takes it back, so a confirmation made in error is reversible.
+    """
+    owner, error = super_admin_or_forbidden()
+
+    if error:
+        return error
+
+    target, error = member_by_username_or_error(username)
+
+    if error:
+        return error
+
+    if target.get('email_verified') is not False:
+
+        return jsonify({
+            "status": "error",
+            "message": "That email is already confirmed.",
+            "code": "already_confirmed"
+        }), 409
+
+    reason, error = verification_reason_or_error(request.get_json(silent=True))
+
+    if error:
+        return error
+
+    now = utc_now()
+
+    mongo.db.users.update_one(
+        {"_id": target['_id']},
+        {"$set": {
+            "email_verified": True,
+            "email_confirmed_by": str(owner['_id']),
+            "email_confirmed_by_username": owner.get('username'),
+            "email_confirmed_at": now,
+            "email_confirmed_reason": reason
+        }}
+    )
+
+    audit(owner, 'email_confirm', {"_id": target['_id']},
+          {"username": username, "reason": reason})
+
+    return jsonify({
+        "status": "success",
+        "user_id": str(target['_id']),
+        "username": target.get('username'),
+        "email_verified": True,
+        "confirmed_by": owner.get('username'),
+        "reason": reason
+    }), 200
+
+
+@app.route(
+    '/api/admin/verification/<username>/email-unverify',
+    methods=['POST']
+)
+def admin_email_unverify_by_username(username):
+    """Take the confirmation back, owner only, with the reason on the record."""
+    owner, error = super_admin_or_forbidden()
+
+    if error:
+        return error
+
+    target, error = member_by_username_or_error(username)
+
+    if error:
+        return error
+
+    if target.get('email_verified') is False:
+
+        return jsonify({
+            "status": "error",
+            "message": "That email is not confirmed.",
+            "code": "not_confirmed"
+        }), 409
+
+    reason, error = verification_reason_or_error(request.get_json(silent=True))
+
+    if error:
+        return error
+
+    mongo.db.users.update_one(
+        {"_id": target['_id']},
+        {"$set": {
+            "email_verified": False,
+            "email_unconfirmed_by_username": owner.get('username'),
+            "email_unconfirmed_at": utc_now(),
+            "email_unconfirmed_reason": reason
+        }}
+    )
+
+    audit(owner, 'email_unconfirm', {"_id": target['_id']},
+          {"username": username, "reason": reason})
+
+    return jsonify({
+        "status": "success",
+        "user_id": str(target['_id']),
+        "username": target.get('username'),
+        "email_verified": False,
+        "unconfirmed_by": owner.get('username'),
+        "reason": reason
+    }), 200
+
+
+@app.route(
     '/api/admin/verification/<username>',
     methods=['GET']
 )
