@@ -2993,6 +2993,34 @@ def store_email_code(username, code):
     return now
 
 
+def send_verify_mail(to_address, username, code):
+    """The confirmation code: the site's own mail first, EmailJS last.
+
+    EmailJS sends through whichever account it was connected with, so the
+    address a new member sees is that account's. A Brevo key or an SMTP host
+    sends from the site's own address instead, under the site's own name.
+    """
+
+    del MAIL_LAST_ATTEMPTS[:]
+
+    body = (
+        "Hello " + str(username or '') + ",\n\n"
+        "Your Smart Traveller confirmation code is " + str(code) + ".\n\n"
+        "It works for " + str(EMAIL_CODE_TTL_MINUTES) + " minutes. "
+        "If you did not sign up, ignore this message.\n"
+    )
+
+    if deliver_mail(
+        to_address,
+        "Your Smart Traveller confirmation code",
+        body
+    ):
+
+        return True
+
+    return send_verify_via_emailjs(to_address, username, code)
+
+
 def send_verify_via_emailjs(to_address, username, code):
     """Hand the code to EmailJS. True only when it took the message."""
     template = verify_template_id()
@@ -3017,6 +3045,7 @@ def send_verify_via_emailjs(to_address, username, code):
             "username": str(username or ''),
             "code": str(code),
             "expires": str(EMAIL_CODE_TTL_MINUTES),
+            "from_name": MAIL_FROM_NAME,
             "subject": "Your Smart Traveller confirmation code"
         }
     }
@@ -3218,7 +3247,7 @@ def register():
 
         store_email_code(new_username, code)
 
-        sent = send_verify_via_emailjs(new_email, new_username, code)
+        sent = send_verify_mail(new_email, new_username, code)
 
         return jsonify({
             "status": "success",
@@ -3419,7 +3448,7 @@ def verify_email_resend():
 
         store_email_code(me, code)
 
-        sent = send_verify_via_emailjs(doc.get('email') or '', me, code)
+        sent = send_verify_mail(doc.get('email') or '', me, code)
 
         return jsonify({
             "status": "success",
@@ -3887,34 +3916,25 @@ def mail_failure_reason():
     return '; '.join(MAIL_LAST_ATTEMPTS) or 'no transport tried'
 
 
-def send_reset_mail(to_address, username, token):
+# The name a person sees in front of the address in their inbox. The address
+# itself is whatever the transport is configured with: this is only the label.
+MAIL_FROM_NAME = 'Smart Traveller AI'
+
+
+def deliver_mail(to_address, subject, body):
+    """One plain message by the site's own mail. True when it was taken.
+
+    Brevo first when a key is set, then a plain SMTP server. Both belong to
+    the site, so the address in the recipient's inbox is the one configured
+    here, and the name in front of it is the site's own.
     """
-    One plain message with the link. True when the server took it.
-    """
+
     settings = mail_settings()
 
-    del MAIL_LAST_ATTEMPTS[:]
-
-    if not mail_configured():
-
-        note_mail_attempt('no mail transport configured')
-
-        return False
-
-    body = (
-        "Hello " + str(username or '') + ",\n\n"
-        "Someone asked to reset the password for your Smart Traveller "
-        "account.\n\n"
-        "If that was you, open this link within an hour:\n\n"
-        + reset_link(token) + "\n\n"
-        "If it was not you, ignore this message. Nothing changes until the "
-        "link above is used.\n"
-    )
-
     message = (
-        "From: " + settings['sender'] + "\r\n"
+        "From: " + MAIL_FROM_NAME + " <" + settings['sender'] + ">\r\n"
         "To: " + to_address + "\r\n"
-        "Subject: Reset your Smart Traveller password\r\n"
+        "Subject: " + subject + "\r\n"
         "MIME-Version: 1.0\r\n"
         "Content-Type: text/plain; charset=utf-8\r\n"
         "\r\n"
@@ -3935,14 +3955,14 @@ def send_reset_mail(to_address, username, token):
                 json={
                     "sender": {
                         "email": settings['sender'],
-                        "name": "Smart Traveller"
+                        "name": MAIL_FROM_NAME
                     },
                     "to": [
                         {
                             "email": to_address
                         }
                     ],
-                    "subject": "Reset your Smart Traveller password",
+                    "subject": subject,
                     "textContent": body
                 },
                 timeout=20
@@ -3966,7 +3986,7 @@ def send_reset_mail(to_address, username, token):
 
             note_mail_attempt('brevo error: ' + str(error))
 
-            app.logger.exception('brevo reset mail failed')
+            app.logger.exception('brevo mail failed')
 
     if not sent and settings['host']:
 
@@ -4009,7 +4029,38 @@ def send_reset_mail(to_address, username, token):
 
             note_mail_attempt('smtp error: ' + str(error))
 
-            app.logger.exception('smtp reset mail failed')
+            app.logger.exception('smtp mail failed')
+
+    return sent
+
+
+def send_reset_mail(to_address, username, token):
+    """
+    One plain message with the link. True when the server took it.
+    """
+    del MAIL_LAST_ATTEMPTS[:]
+
+    if not mail_configured():
+
+        note_mail_attempt('no mail transport configured')
+
+        return False
+
+    body = (
+        "Hello " + str(username or '') + ",\n\n"
+        "Someone asked to reset the password for your Smart Traveller "
+        "account.\n\n"
+        "If that was you, open this link within an hour:\n\n"
+        + reset_link(token) + "\n\n"
+        "If it was not you, ignore this message. Nothing changes until the "
+        "link above is used.\n"
+    )
+
+    sent = deliver_mail(
+        to_address,
+        "Reset your Smart Traveller password",
+        body
+    )
 
     # Last resort: the same account the browser uses. It only works when the
     # EmailJS account allows server-side calls.
@@ -4040,6 +4091,7 @@ def send_reset_via_emailjs(to_address, username, token, body):
             "username": str(username or ''),
             "reset_link": reset_link(token),
             "message": body,
+            "from_name": MAIL_FROM_NAME,
             "subject": "Reset your Smart Traveller password"
         }
     }
