@@ -1140,7 +1140,33 @@ MAX_FEEDBACK_MESSAGE = 2000
 
 # One upload, in bytes. Vercel refuses anything past 4.5 MB anyway; this
 # is the limit that holds when the app runs somewhere else.
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+# Photos are shrunk in the browser before they are sent, so what arrives
+# is a few hundred KB. This cap is the backstop: on the free 512 MB cluster
+# a 10 MB upload filled the database in about fifty pictures, and a full
+# database takes logins and posts down with it, not only the picture.
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+
+
+def upload_size_label(size=None):
+    """How the cap reads in a sentence, so the message names the real limit."""
+
+    size = MAX_UPLOAD_BYTES if size is None else size
+
+    if size >= 1024 * 1024:
+
+        megabytes = round(size / (1024.0 * 1024.0), 1)
+
+        if megabytes == int(megabytes):
+
+            return "%d MB" % int(megabytes)
+
+        return "%.1f MB" % megabytes
+
+    if size >= 1024:
+
+        return "%d KB" % int(round(size / 1024.0))
+
+    return "%d bytes" % size
 
 
 def utc_now():
@@ -11594,7 +11620,8 @@ def upload_community_file():
 
             return jsonify({
                 "status": "error",
-                "message": "That file is too large."
+                "message": "That file is too large. The limit is %s."
+                % upload_size_label()
             }), 413
 
         filename = (
@@ -11643,7 +11670,8 @@ def upload_community_file():
 
                 return jsonify({
                     "status": "error",
-                    "message": "That file is too large."
+                    "message": "That file is too large. The limit is %s."
+                % upload_size_label()
                 }), 413
 
             buffer.write(chunk)
@@ -18660,6 +18688,33 @@ def game_question_rows(game):
     ]
 
 
+# The free cluster is 512 MB, shared with the media GridFS. These two
+# numbers are what the owner sees in the panel; nothing else reads them.
+STORAGE_LIMIT_BYTES = 512 * 1024 * 1024
+STORAGE_WARN_PERCENT = 70
+
+
+def database_storage():
+    """What the cluster holds, or None when the deployment will not say."""
+
+    try:
+
+        stats = mongo.db.command("dbStats")
+
+    except Exception:
+
+        return None
+
+    used = int(stats.get("dataSize") or 0) + int(stats.get("indexSize") or 0)
+
+    return {
+        "used_bytes": used,
+        "limit_bytes": STORAGE_LIMIT_BYTES,
+        "percent": round(used * 100.0 / STORAGE_LIMIT_BYTES, 1),
+        "warn": used * 100 >= STORAGE_LIMIT_BYTES * STORAGE_WARN_PERCENT
+    }
+
+
 @app.route('/api/admin/analytics', methods=['GET'])
 def admin_analytics():
     """The numbers the panel opens on, counted from the rows themselves."""
@@ -18684,7 +18739,7 @@ def admin_analytics():
         active_today |= admin_distinct_users(collection, today)
         active_month |= admin_distinct_users(collection, month)
 
-    return jsonify({
+    payload = {
         "status": "success",
         "generated_at": iso_utc(today),
         "users": {
@@ -18726,7 +18781,19 @@ def admin_analytics():
                 {"status": 'open'}
             )
         }
-    }), 200
+    }
+
+    # Only the owner sees the number: the plan is his, and a plain admin has
+    # no say over what it costs.
+    if is_super_admin():
+
+        storage = database_storage()
+
+        if storage:
+
+            payload["storage"] = storage
+
+    return jsonify(payload), 200
 
 
 @app.route('/api/admin/games', methods=['GET'])

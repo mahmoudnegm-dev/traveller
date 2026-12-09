@@ -44,8 +44,10 @@ the owner's own role cannot be changed there either.
   until an admin approves it (`POST /api/admin/groups/<room_id>/review`), and
   the decision is audited and the creator notified.
 - Real-time is a short poll, not websockets: the chat asks for anything newer
-  than the last message every two seconds with one call, the feed refreshes
-  every ten seconds, and a tab in the background asks for nothing.
+  than the last message every five seconds with one call (two seconds until
+  the storage pass; five cuts the call rate by 60 percent and still reads as
+  immediate), the feed refreshes every ten seconds, and a tab in the
+  background asks for nothing.
   A held request (`/api/community/messages/wait`, nine second hold) is built
   and tested but not the default: on Hobby the held request is billed for
   provisioned memory the whole time it waits, which costs more of the monthly
@@ -62,8 +64,10 @@ the owner's own role cannot be changed there either.
 
 ## Known limits of the free tier
 
-- Atlas M0: 512 MB shared with media; the current data is about 46 KB and media
-  about 100 bytes.
+- Atlas M0: 512 MB shared with media. A photo is shrunk in the browser to a
+  few hundred KB before it is sent, and the server refuses anything over 2 MB,
+  so a full cluster is now about 1,700 typical photos rather than about 50 at
+  the old 10 MB cap.
 - Vercel Hobby: no websockets, function time limits, a million function
   calls a month shared with every other project on the account.
 - MonsterASP: static hosting only.
@@ -82,6 +86,12 @@ the owner's own role cannot be changed there either.
   sends the kinds that concern one person, dead subscriptions are cleaned up,
   and with no keys set the site behaves exactly as before. Needs
   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT in the environment.
+
+- Storage guard: photos are resized in the browser (longest edge 1600px, JPEG
+  quality 0.82) before upload, the server cap is 2 MB with a message that names
+  the limit, and the analytics tab shows the owner a warning once the cluster
+  passes 70 percent full. The number is returned only to the owner; a plain
+  admin does not see it.
 
 ## Blocked, waiting on a decision
 
