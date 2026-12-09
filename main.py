@@ -2420,13 +2420,16 @@ ROOMS_REQUIRE_MEMBERSHIP = os.environ.get(
 
 # The routes that name a room. Everything else reaches a room through a
 # message id, which cannot be guessed.
+# Every route that names a room and reads or writes what is said in it. The
+# rule is membership, for a chat between two people exactly as for a group: a
+# room id is not a password. /unread and /read answer in their own handlers,
+# because one asks about every room at once and the other takes a message id.
 ROOM_ROUTES = (
     '/api/community/history',
     '/api/community/search',
     '/api/community/send',
     '/api/community/messages/new',
-    '/api/community/unread',
-    '/api/community/read',
+    '/api/community/messages/wait',
     '/api/community/typing',
     '/api/community/poll/create',
     '/api/community/share-location',
@@ -2470,10 +2473,6 @@ def room_access_error(room):
     if room == GLOBAL_ROOM:
         return None
 
-    # A group is by invitation whatever the global switch says.
-    if not room_is_closed(room) and not ROOMS_REQUIRE_MEMBERSHIP:
-        return None
-
     username = actor_username()
 
     if not username:
@@ -2514,8 +2513,8 @@ def room_access_error(room):
 def enforce_room_membership():
     """One place that decides whether the caller may use the room it names.
 
-    Runs after the sign-in guard, so the caller is already resolved. Off by
-    default while every room is public.
+    Runs after the sign-in guard, so the caller is already resolved. It is on
+    for every room: a private chat is as private as a private group.
     """
     if request.method == 'OPTIONS':
         return None
@@ -2528,8 +2527,8 @@ def enforce_room_membership():
         or (request.get_json(silent=True) or {}).get('room')
     )
 
-    # A group is closed whatever the global switch says.
-    if not room_is_closed(room) and not ROOMS_REQUIRE_MEMBERSHIP:
+    # A handler that was given no room answers with its own 400.
+    if not room:
         return None
 
     return room_access_error(room)
@@ -6283,6 +6282,11 @@ def add_msg_reaction():
                 "status": "error",
                 "message": "Message not found"
             }), 404
+
+        blocked = room_access_error(message.get('room'))
+
+        if blocked:
+            return blocked
 
         current_reactions = message.get(
             'reactions',
@@ -11850,11 +11854,31 @@ def mark_message_read():
             data.get('room')
         )
 
+        if room:
+
+            blocked = room_access_error(room)
+
+            if blocked:
+                return blocked
+
         if msg_id:
 
             object_id = safe_object_id(
                 msg_id
             )
+
+            # A read receipt is written into the room the message lives in, so
+            # that room decides whether the caller may touch it.
+            said = mongo.db.community_messages.find_one(
+                {"_id": object_id}, {"room": 1}
+            ) if object_id else None
+
+            if said:
+
+                blocked = room_access_error(said.get('room'))
+
+                if blocked:
+                    return blocked
 
             if object_id:
 
@@ -11911,10 +11935,32 @@ def get_unread_counts():
 
         username = actor_username()
 
+        # Only the rooms this account is in. Counting every room in the
+        # database handed out the ids of conversations the caller was not part
+        # of, which is how a private chat became reachable by name.
+        mine = [GLOBAL_ROOM]
+
+        if username:
+
+            for row in mongo.db.custom_rooms.find(
+                {"$or": [
+                    {"members": username},
+                    {"creator": username}
+                ]},
+                {"room_id": 1}
+            ):
+
+                if row.get('room_id'):
+
+                    mine.append(row['room_id'])
+
         pipeline = [
 
             {
                 "$match": {
+                    "room": {
+                        "$in": mine
+                    },
                     "username": {
                         "$ne": username
                     }
@@ -12751,6 +12797,11 @@ def vote_poll():
                 "status": "error",
                 "message": "Poll not found"
             }), 404
+
+        blocked = room_access_error(message.get('room'))
+
+        if blocked:
+            return blocked
 
         poll = message.get(
             'poll',

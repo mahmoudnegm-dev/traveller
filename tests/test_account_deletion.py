@@ -254,6 +254,13 @@ def test_a_room_the_account_opened_stays_open(client):
     assert room.status_code in (200, 201), room.get_json()
     room_id = room.get_json()['room_id']
 
+    # A room takes words only from the people in it, so the guest is put in
+    # first; what this test is about is what closing the account leaves behind.
+    main.mongo.db.custom_rooms.update_one(
+        {'room_id': room_id},
+        {'$addToSet': {'members': 'guest'}}
+    )
+
     client.post('/api/community/send', headers=auth(guest),
                 json={'room': room_id, 'message': 'guest stays'})
 

@@ -1,8 +1,8 @@
-"""Room ids, and the membership rule that is ready but not switched on.
+"""Room ids, and the membership rule every room answers to.
 
-Every room is public this morning, so the rule answers "allowed" for everyone
-by default. These tests pin both halves: what the page gets today, and the
-exact 403 the day the switch is on.
+A room id is not a password: a chat between two people is as private as a
+private group. These tests pin the rule from both sides, and the codes the
+page acts on.
 """
 
 from conftest import auth, main, make_user
@@ -32,7 +32,7 @@ def test_a_new_room_id_is_not_a_clock(client):
     assert len(first.rsplit('_', 1)[-1]) >= 8
 
 
-def test_every_room_is_open_while_the_rule_is_off(client):
+def test_a_stranger_cannot_read_a_room_by_naming_it(client):
     owner = make_user('roomowner')
     stranger = make_user('stranger')
 
@@ -42,11 +42,17 @@ def test_every_room_is_open_while_the_rule_is_off(client):
                 json={'room': room_id, 'message': 'hello'},
                 headers=auth(owner))
 
-    history = client.get('/api/community/history?room=' + room_id,
+    refused = client.get('/api/community/history?room=' + room_id,
                          headers=auth(stranger))
 
-    assert history.status_code == 200
-    assert len(history.get_json()) == 1
+    assert refused.status_code == 403
+    assert refused.get_json()['code'] == 'not_a_member'
+
+    allowed = client.get('/api/community/history?room=' + room_id,
+                         headers=auth(owner))
+
+    assert allowed.status_code == 200
+    assert len(allowed.get_json()) == 1
 
 
 def test_the_rule_answers_not_a_member_with_a_stable_code(client, monkeypatch):
