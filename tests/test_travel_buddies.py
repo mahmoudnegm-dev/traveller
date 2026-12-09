@@ -341,3 +341,27 @@ def test_closing_an_account_takes_its_trips_and_its_asks(client):
         {'buddy_id': kept_trip}) == 0
     assert main.mongo.db[main.BUDDY_COLLECTION].count_documents(
         {'_id': main.safe_object_id(kept_trip)}) == 1
+
+
+def test_the_chat_goes_when_the_last_person_in_it_closes_their_account(client):
+    owner = make_user('owner')
+    guest = make_user('guest')
+
+    trip = make_buddy(client, owner)
+    client.post('/api/community/buddies/' + trip + '/interest', json={},
+                headers=auth(guest))
+    accepted = client.post(
+        '/api/community/buddies/' + trip + '/interests/guest',
+        json={'action': 'accept'}, headers=auth(owner))
+    assert accepted.status_code == 200, accepted.get_json()
+    room_id = accepted.get_json()['room_id']
+
+    # The owner goes first. The guest is still in the chat, so it stays.
+    client.delete('/api/account', headers=auth(owner))
+    assert main.mongo.db.custom_rooms.find_one({'room_id': room_id}) is not None
+
+    closed = client.delete('/api/account', headers=auth(guest))
+
+    assert closed.status_code == 200, closed.get_json()
+    assert closed.get_json()['removed']['empty_rooms'] >= 1
+    assert main.mongo.db.custom_rooms.find_one({'room_id': room_id}) is None

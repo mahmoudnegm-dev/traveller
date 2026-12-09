@@ -212,10 +212,15 @@ def test_closing_an_account_takes_its_poll_vote(client):
 
 def test_closing_an_account_leaves_the_room_but_not_the_name(client):
     owner = make_user('roomowner')
+    make_user('roomfriend')
 
     room = client.post('/api/community/create-room',
                        json={'room_name': 'Luxor tips'},
                        headers=auth(owner)).get_json()
+
+    # Somebody else is still in the room, so it stays open for them.
+    main.mongo.db.custom_rooms.update_one(
+        {'room_id': room['room_id']}, {'$push': {'members': 'roomfriend'}})
 
     assert client.delete('/api/account',
                          headers=auth(owner)).status_code == 200
@@ -224,6 +229,21 @@ def test_closing_an_account_leaves_the_room_but_not_the_name(client):
 
     assert row is not None
     assert 'roomowner' not in (row.get('members') or [])
+
+
+def test_closing_an_account_takes_a_room_nobody_is_left_in(client):
+    owner = make_user('roomowner')
+
+    room = client.post('/api/community/create-room',
+                       json={'room_name': 'Nobody left'},
+                       headers=auth(owner)).get_json()
+
+    closed = client.delete('/api/account', headers=auth(owner))
+
+    assert closed.status_code == 200
+    assert closed.get_json()['removed']['empty_rooms'] >= 1
+    assert main.mongo.db.custom_rooms.find_one(
+        {'room_id': room['room_id']}) is None
 
 
 # ---------------------------------------------------------------- upstream

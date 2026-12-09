@@ -31,7 +31,13 @@ def moved_routes():
 
 def test_a_plain_admin_is_refused_on_every_moved_route(client):
     boss = plain_admin()
-    make_user('mona')
+    mona = make_user('mona')
+
+    # Closing an account is the owner's, except for one with nothing in it.
+    # mona has written something, so this route is refused here like the rest.
+    client.post('/api/community/send',
+                json={'room': 'global_group', 'message': 'hello'},
+                headers=auth(mona))
 
     for method, path, body in moved_routes():
         kwargs = {'headers': auth(boss)}

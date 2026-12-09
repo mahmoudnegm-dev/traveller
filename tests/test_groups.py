@@ -218,3 +218,29 @@ def test_group_routes_are_signed_in_only(client):
     assert client.get('/api/community/groups/' + room_id).status_code == 401
     assert client.post('/api/community/groups/' + room_id + '/join').status_code == 401
     assert client.get('/api/community/groups/' + room_id + '/posts').status_code == 401
+
+
+def test_staff_close_a_room_with_nobody_in_it(client):
+    owner = make_user('owner')
+    staffer = make_user('staffer9', role='admin')
+    room_id = group_id(client, owner)
+
+    # The last person leaves, so there is no owner left to close it.
+    main.mongo.db.custom_rooms.update_one({'room_id': room_id},
+                                          {'$set': {'members': []}})
+
+    out = client.delete('/api/community/groups/' + room_id, headers=auth(staffer))
+
+    assert out.status_code == 200, out.get_json()
+    assert main.mongo.db.custom_rooms.find_one({'room_id': room_id}) is None
+
+
+def test_staff_leave_a_room_with_people_in_it_alone(client):
+    owner = make_user('owner')
+    staffer = make_user('staffer10', role='admin')
+    room_id = group_id(client, owner)
+
+    out = client.delete('/api/community/groups/' + room_id, headers=auth(staffer))
+
+    assert out.status_code == 403
+    assert main.mongo.db.custom_rooms.find_one({'room_id': room_id}) is not None

@@ -4611,6 +4611,58 @@ def is_super_admin(user=None):
     return str(user.get('username', '')).lower() in super_admin_usernames_from_env()
 
 
+# What counts as content when deciding whether an admin may close an
+# account instead of the owner: words it wrote, trips it posted, asks it
+# made, people it gathered. Anything another person can see or joined.
+ACCOUNT_CONTENT_CHECKS = (
+    ('community_messages', 'username'),
+    ('community_posts', 'username'),
+    ('community_post_comments', 'username'),
+    ('custom_rooms', 'creator'),
+    ('buddy_requests', 'username'),
+    ('buddy_interests', 'username'),
+    ('community_plans', 'owner'),
+)
+
+
+def account_is_empty(username):
+    """True when the account holds nothing another person could see."""
+
+    if not username:
+
+        return False
+
+    for collection, field in ACCOUNT_CONTENT_CHECKS:
+
+        if mongo.db[collection].count_documents({field: username}):
+
+            return False
+
+    return True
+
+
+def accounts_with_content(usernames):
+    """The names among these that hold something another person can see."""
+
+    names = [name for name in (usernames or []) if name]
+
+    found = set()
+
+    if not names:
+
+        return found
+
+    for collection, field in ACCOUNT_CONTENT_CHECKS:
+
+        found.update(
+            name for name in mongo.db[collection].distinct(
+                field, {field: {"$in": names}}
+            ) if name
+        )
+
+    return found
+
+
 def super_admin_or_forbidden():
     """(user, None) for the platform owner, else (None, response)."""
     user, denied = admin_or_forbidden()
@@ -6916,6 +6968,23 @@ def purge_account(user):
         {"members": username},
         {"$pull": {"members": username}}
     ).modified_count
+    # A room nobody is left in, with nothing said in it, goes with the
+    # account: no one can read it, and a room whose owner is gone cannot be
+    # closed by anyone. A room that still holds words stays where it is.
+    empty_rooms = 0
+    for candidate in mongo.db.custom_rooms.find(
+        {"members": {"$size": 0}, "is_support": {"$ne": True}},
+        {"room_id": 1}
+    ):
+        room_key = candidate.get('room_id')
+        if mongo.db.community_messages.count_documents({"room": room_key}):
+            continue
+        if mongo.db.community_posts.count_documents({"room": room_key}):
+            continue
+        empty_rooms += mongo.db.custom_rooms.delete_one(
+            {"_id": candidate['_id']}
+        ).deleted_count
+    removed['empty_rooms'] = empty_rooms
 
     # A support thread that only the closed account ever used goes with it:
     # nothing was said in it, so there is nothing to keep. A thread that
@@ -9192,7 +9261,13 @@ def build_group_response(room, viewer, full=True):
     return out
 
 
-def room_or_error(room_id, need_owner=False, need_member=False, must_read=False):
+def room_or_error(
+    room_id,
+    need_owner=False,
+    need_member=False,
+    must_read=False,
+    staff_may_delete_empty=False
+):
     """(room, None) or (None, response)."""
 
     room = mongo.db.custom_rooms.find_one({"room_id": room_id})
@@ -9206,10 +9281,14 @@ def room_or_error(room_id, need_owner=False, need_member=False, must_read=False)
         }), 404)
 
     if need_owner and room.get('creator') != me:
-        return None, (jsonify({
-            "status": "error",
-            "message": "Only the group's owner can do that."
-        }), 403)
+        # A room with nobody in it has no owner left to close it, so staff
+        # may close that one. A room with people in it stays the owner's.
+        nobody_left = not (room.get('members') or [])
+        if not (staff_may_delete_empty and nobody_left and is_staff()):
+            return None, (jsonify({
+                "status": "error",
+                "message": "Only the group's owner can do that."
+            }), 403)
 
     if must_read and group_privacy(room) != 'open' and not group_member(room, me):
         # A private room that is not mine looks the same as one that is not
@@ -9382,7 +9461,11 @@ def community_group(room_id):
 
         if request.method == 'DELETE':
 
-            room, error = room_or_error(room_id, need_owner=True)
+            room, error = room_or_error(
+                room_id,
+                need_owner=True,
+                staff_may_delete_empty=True
+            )
 
             if error:
                 return error
@@ -12290,11 +12373,28 @@ def get_community_users():
             }
         )
 
+        rows = list(users)
+
+        # An account that never finished signing up and never wrote
+        # anything is not somebody to start a chat with, so it does not
+        # sit in the list of people who are here. A verified account
+        # stays, and so does one with anything in it.
+        silent = [
+            row.get('username') for row in rows
+            if row.get('username') and not row.get('verified')
+        ]
+
+        hidden = set(silent) - accounts_with_content(silent)
+
         now = utc_now()
 
         result = []
 
-        for user in users:
+        for user in rows:
+
+            if user.get('username') in hidden:
+
+                continue
 
             last_seen = user.get(
                 'last_seen'
@@ -15840,9 +15940,20 @@ def admin_delete_account(username):
     deleted at all. Everything else goes through purge_account, the same
     sweep a closed account goes through, and the row itself last.
     """
-    admin, error = super_admin_or_forbidden()
+    admin, error = admin_or_forbidden()
     if error:
         return error
+
+    # The owner closes any account. An admin may close an empty one, so a
+    # stray probe does not need the owner's session; anything with words or
+    # people attached stays the owner's decision.
+    if not is_super_admin(admin) and not account_is_empty(username):
+
+        return jsonify({
+            "status": "error",
+            "message": "Only the platform owner can close an account that holds content.",
+            "code": "super_admin_required"
+        }), 403
     data = request.get_json(silent=True) or {}
     reason = (data.get('reason') or '').strip()
     if not reason:

@@ -119,8 +119,13 @@ def test_the_badge_is_read_from_the_account_on_every_row(client):
                       headers=auth(reader)).get_json()
     assert rows[0]['verified'] is False
 
-    # The people list carries it too, and the badge on a fresh message.
+    # The people list carries it too, and the badge on a fresh message. A
+    # person who has written something is in the list, so a row without the
+    # badge can be read from it.
     main.mongo.db.users.update_one({'username': 'guide'}, {'$set': {'verified': True}})
+    client.post('/api/community/send',
+                json={'room': 'global_group', 'message': 'reading along'},
+                headers=auth(reader))
     people = client.get('/api/community/users', headers=auth(reader)).get_json()
     flags = {p['username']: p['verified'] for p in people}
     assert flags['guide'] is True
