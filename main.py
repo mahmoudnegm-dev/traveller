@@ -5667,6 +5667,24 @@ def get_room_history():
 # 11. SEND COMMUNITY MESSAGE
 # ============================================================
 
+def message_kind_of(declared, file_type):
+    """What this message is, not what the caller happened to omit.
+
+    A voice note arrives with its file and no type field, so the file
+    itself decides: an audio upload is an audio message, anything else
+    falls back to text. A type the caller states is kept as it is.
+    """
+    declared = (declared or '').strip()
+
+    if declared:
+
+        return declared
+
+    kind = (file_type or '').split('/')[0].strip().lower()
+
+    return kind if kind in ('audio', 'image', 'video') else 'text'
+
+
 @app.route(
     '/api/community/send',
     methods=['POST', 'OPTIONS']
@@ -5704,9 +5722,9 @@ def send_community_msg():
 
         now = utc_now()
 
-        message_type = data.get(
-            'message_type',
-            'text'
+        message_type = message_kind_of(
+            data.get('message_type'),
+            data.get('file_type')
         )
 
         new_msg = {
@@ -6248,9 +6266,9 @@ def reply_to_message():
                 'file_size',
                 0
             ),
-            "message_type": data.get(
-                'message_type',
-                'text'
+            "message_type": message_kind_of(
+                data.get('message_type'),
+                data.get('file_type')
             ),
             "voice_duration": data.get(
                 'voice_duration',
