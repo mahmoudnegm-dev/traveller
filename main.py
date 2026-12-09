@@ -8460,6 +8460,17 @@ def repost_post(post_id):
             {"$inc": {"repost_count": 1}}
         )
 
+        notify(
+            row.get('original_username'),
+            'repost',
+            me,
+            post_id=original_id,
+            preview=(
+                str(post.get('title') or '')[:MAX_PREVIEW]
+                or str(post.get('body') or '')[:MAX_PREVIEW]
+            )
+        )
+
         return jsonify({
             "status": "success",
             "data": build_post_response(row, me)
@@ -8858,7 +8869,13 @@ NOTIFICATION_KINDS = (
     'contest_result',
     'contest_announcement',
     'challenge_complete',
+    'challenge_new',
+    'challenge_ending',
     'game_invite',
+    'repost',
+    'story_reaction',
+    'group_invite',
+    'group_join_approved',
     'achievement',
     'announcement'
 )
@@ -11280,8 +11297,23 @@ def my_notifications():
         if before:
             query["created_at"] = {"$lt": before}
 
-        if request.args.get('unread') in ('1', 'true', 'yes'):
+        unread_only = request.args.get('unread') in ('1', 'true', 'yes')
+
+        if unread_only:
             query["read_at"] = None
+
+        # A screen asks for the kinds it shows: kind=comment,reply. A kind
+        # this platform does not send is ignored instead of matching nothing
+        # and emptying the list.
+        asked = [
+            piece.strip().lower()
+            for piece in str(request.args.get('kind') or '').split(',')
+            if piece.strip()
+        ]
+        wanted = [piece for piece in asked if piece in NOTIFICATION_KINDS]
+
+        if wanted:
+            query["kind"] = {"$in": wanted}
 
         rows = list(
             mongo.db[NOTIFICATION_COLLECTION]
@@ -11295,10 +11327,35 @@ def my_notifications():
             "read_at": None
         })
 
+        # How many of each kind this member holds, on the same terms as the
+        # list: the kind filter does not narrow the counts, and unread and
+        # before do.
+        counts_query = {"user": me}
+
+        if before:
+            counts_query["created_at"] = {"$lt": before}
+
+        if unread_only:
+            counts_query["read_at"] = None
+
+        kinds = {}
+
+        for counted in mongo.db[NOTIFICATION_COLLECTION].aggregate([
+            {"$match": counts_query},
+            {"$group": {"_id": "$kind", "n": {"$sum": 1}}}
+        ]):
+
+            name = str(counted.get('_id') or '')
+
+            if name:
+
+                kinds[name] = int(counted.get('n') or 0)
+
         return jsonify({
             "status": "success",
             "unread": unread,
             "count": len(rows),
+            "kinds": kinds,
             "data": [build_notification_response(row) for row in rows]
         }), 200
 
@@ -18703,6 +18760,24 @@ def admin_challenges():
         "kind": kind,
         "target": target
     })
+
+    # A new challenge is worth telling people about: one row each, and the
+    # person who opened it does not notify themselves.
+    for row in mongo.db.users.find({}, {"username": 1}):
+
+        name = row.get('username')
+
+        if not name or name == admin.get('username'):
+
+            continue
+
+        notify(
+            name,
+            'challenge_new',
+            admin.get('username'),
+            text='New challenge: ' + title + '.',
+            challenge_id=str(doc.get('_id') or '')
+        )
 
     return jsonify({
         "status": "success",
