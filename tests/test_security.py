@@ -278,6 +278,51 @@ def test_login_hands_out_a_working_token(client):
     assert follow.status_code == 200
 
 
+def test_a_staff_account_signs_in_by_its_username(client):
+    """The admin account has a username, not an email address.
+
+    The sign-in page used to insist on an email before it would send
+    anything, which locked the staff account out of the form. The API has
+    always looked the account up by username as well, so this pins that
+    behaviour down: the username signs in and the session it returns really
+    is staff.
+    """
+
+    make_user('smart_traveller_admin', role='admin', password='secret123')
+
+    response = client.post('/login', json={
+        'username': 'smart_traveller_admin',
+        'password': 'secret123'
+    })
+
+    body = response.get_json()
+
+    assert response.status_code == 200
+    assert body.get('username') == 'smart_traveller_admin'
+
+    token = body['token']
+
+    admin = client.get(
+        '/api/admin/groups',
+        headers={'Authorization': 'Bearer ' + token}
+    )
+
+    assert admin.status_code == 200
+    assert admin.get_json()['status'] == 'success'
+
+
+def test_a_staff_username_still_needs_the_right_password(client):
+    make_user('smart_traveller_admin', role='admin', password='secret123')
+
+    response = client.post('/login', json={
+        'username': 'smart_traveller_admin',
+        'password': 'not-the-password'
+    })
+
+    assert response.status_code in (400, 401)
+    assert not (response.get_json() or {}).get('token')
+
+
 def test_login_with_no_password_is_not_a_crash(client):
     make_user('nada', password='secret123')
 
