@@ -6996,6 +6996,32 @@ def purge_account(user):
 
     removed['unattached_files'] = unattached_files
 
+    # Travel buddies: the trips the account posted go, and the asks under
+    # them go with them. An ask it made on someone else's trip is removed
+    # too, so no poster keeps a name that no longer exists in a list of
+    # people they are deciding about.
+    my_buddy_ids = [
+        str(row['_id']) for row in mongo.db[BUDDY_COLLECTION].find(
+            {"username": username}, {"_id": 1}
+        )
+    ]
+
+    asks_under_my_trips = 0
+
+    if my_buddy_ids:
+
+        asks_under_my_trips = mongo.db[BUDDY_INTERESTS_COLLECTION].delete_many(
+            {"buddy_id": {"$in": my_buddy_ids}}
+        ).deleted_count
+
+    removed['buddy_requests'] = mongo.db[BUDDY_COLLECTION].delete_many(
+        {"username": username}
+    ).deleted_count
+    removed['buddy_asks_under_own_trips'] = asks_under_my_trips
+    removed['buddy_asks_made'] = mongo.db[
+        BUDDY_INTERESTS_COLLECTION
+    ].delete_many({"username": username}).deleted_count
+
     # Rooms the account opened stay: other people are still in them, and
     # closing a room is a moderation decision, not an account one.
     removed['account'] = mongo.db.users.delete_one(
@@ -9763,6 +9789,639 @@ def community_group_posts(room_id):
 
         return server_error(e)
 
+
+# ============================================================
+# 6b. TRAVEL BUDDIES
+#
+# A buddy request is a trip somebody wants company on: where, roughly
+# when, how long, how much, what they like doing and how many people.
+# Interest is a row the poster answers, and an accepted interest opens a
+# private chat between the two - the platform is the only channel, which
+# is why the text refuses addresses, phone numbers and links.
+# ============================================================
+
+BUDDY_COLLECTION = 'buddy_requests'
+
+BUDDY_INTERESTS_COLLECTION = 'buddy_interests'
+
+BUDDY_BUDGETS = ('under_5k', '5k_15k', '15k_30k', 'above_30k')
+
+BUDDY_STYLES = ('relaxed', 'active', 'cultural', 'adventure', 'luxury')
+
+BUDDY_STATUSES = ('open', 'closed')
+
+MAX_BUDDY_INTERESTS = 6
+
+MAX_BUDDY_DESCRIPTION = 1000
+
+MAX_BUDDY_PARTICIPANTS = 20
+
+
+def buddy_text_is_clean(text):
+    """No addresses, phone numbers or links in anything published here."""
+
+    low = (text or '').lower()
+
+    if '@' in low or 'http' in low or 'www.' in low:
+        return False
+
+    digits = ''.join(ch for ch in low if ch.isdigit())
+
+    return len(digits) < 9
+
+
+def buddy_interest_count(buddy_id):
+    return mongo.db[BUDDY_INTERESTS_COLLECTION].count_documents({
+        "buddy_id": buddy_id,
+        "status": "pending"
+    })
+
+
+def build_buddy_response(row, viewer):
+    buddy_id = str(row['_id'])
+
+    mine = bool(viewer) and row.get('username') == viewer
+
+    out = {
+        "buddy_id": buddy_id,
+        "username": row.get('username'),
+        "destination": row.get('destination'),
+        "when_text": row.get('when_text'),
+        "duration_days": int(row.get('duration_days') or 0),
+        "budget": row.get('budget'),
+        "style": row.get('style'),
+        "interests": list(row.get('interests') or []),
+        "participants": int(row.get('participants') or 1),
+        "description": row.get('description') or '',
+        "status": row.get('status') or 'open',
+        "created_at": forum_time(row.get('created_at')),
+        "is_mine": mine
+    }
+
+    if viewer:
+        asked = mongo.db[BUDDY_INTERESTS_COLLECTION].find_one({
+            "buddy_id": buddy_id,
+            "username": viewer
+        })
+        out["my_interest"] = asked.get('status') if asked else None
+
+    if mine:
+        out["interest_count"] = buddy_interest_count(buddy_id)
+
+    return out
+
+
+def buddy_or_error(buddy_id):
+    """(row, None) or (None, response)."""
+
+    object_id = safe_object_id(buddy_id)
+
+    row = None
+
+    if object_id:
+        row = mongo.db[BUDDY_COLLECTION].find_one({"_id": object_id})
+
+    if not row:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "That buddy request does not exist."
+        }), 404)
+
+    return row, None
+
+
+@app.route(
+    '/api/community/buddies',
+    methods=['GET', 'POST', 'OPTIONS']
+)
+def community_buddies():
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        if request.method == 'GET':
+
+            query = {"status": 'open'}
+
+            destination = (request.args.get('destination') or '').strip()
+
+            if destination:
+                query["destination"] = {"$regex": destination[:60], "$options": "i"}
+
+            style = (request.args.get('style') or '').strip()
+
+            if style:
+                if style not in BUDDY_STYLES:
+
+                    return jsonify({
+                        "status": "error",
+                        "message": "style must be one of " + ", ".join(BUDDY_STYLES) + ".",
+                        "field": "style"
+                    }), 400
+
+                query["style"] = style
+
+            budget = (request.args.get('budget') or '').strip()
+
+            if budget:
+                if budget not in BUDDY_BUDGETS:
+
+                    return jsonify({
+                        "status": "error",
+                        "message": "budget must be one of " + ", ".join(BUDDY_BUDGETS) + ".",
+                        "field": "budget"
+                    }), 400
+
+                query["budget"] = budget
+
+            limit = normalize_limit(
+                request.args.get('limit', 20),
+                default=20,
+                maximum=50
+            )
+
+            rows = list(
+                mongo.db[BUDDY_COLLECTION]
+                .find(query)
+                .sort([("created_at", -1), ("_id", -1)])
+                .limit(limit)
+            )
+
+            return jsonify({
+                "status": "success",
+                "count": len(rows),
+                "data": [build_buddy_response(row, me) for row in rows]
+            }), 200
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to look for a travel buddy.",
+                "code": "auth_required"
+            }), 401
+
+        data = request.get_json(silent=True) or {}
+
+        destination = (data.get('destination') or '').strip()
+
+        if not destination or len(destination) > 80:
+
+            return jsonify({
+                "status": "error",
+                "message": "Say where you are going.",
+                "field": "destination"
+            }), 400
+
+        when_text = (data.get('when_text') or '').strip()
+
+        if not when_text or len(when_text) > 60:
+
+            return jsonify({
+                "status": "error",
+                "message": "Say roughly when.",
+                "field": "when_text"
+            }), 400
+
+        try:
+            raw_participants = data.get('participants')
+            duration_days = int(data.get('duration_days') or 0)
+            participants = int(raw_participants if raw_participants not in (None, '') else 1)
+        except (TypeError, ValueError):
+
+            return jsonify({
+                "status": "error",
+                "message": "Duration and participants are numbers.",
+                "field": "duration_days"
+            }), 400
+
+        if duration_days < 1 or duration_days > 90:
+
+            return jsonify({
+                "status": "error",
+                "message": "A trip is between 1 and 90 days.",
+                "field": "duration_days"
+            }), 400
+
+        if participants < 1 or participants > MAX_BUDDY_PARTICIPANTS:
+
+            return jsonify({
+                "status": "error",
+                "message": "Between 1 and %d people." % MAX_BUDDY_PARTICIPANTS,
+                "field": "participants"
+            }), 400
+
+        budget = (data.get('budget') or '').strip()
+
+        if budget not in BUDDY_BUDGETS:
+
+            return jsonify({
+                "status": "error",
+                "message": "budget must be one of " + ", ".join(BUDDY_BUDGETS) + ".",
+                "field": "budget"
+            }), 400
+
+        style = (data.get('style') or '').strip()
+
+        if style not in BUDDY_STYLES:
+
+            return jsonify({
+                "status": "error",
+                "message": "style must be one of " + ", ".join(BUDDY_STYLES) + ".",
+                "field": "style"
+            }), 400
+
+        raw_interests = data.get('interests') or []
+
+        if not isinstance(raw_interests, list):
+
+            return jsonify({
+                "status": "error",
+                "message": "Interests are a list.",
+                "field": "interests"
+            }), 400
+
+        interests = []
+
+        for item in raw_interests:
+            text = str(item or '').strip()
+            if text and text not in interests:
+                interests.append(text[:40])
+
+        if len(interests) > MAX_BUDDY_INTERESTS:
+            interests = interests[:MAX_BUDDY_INTERESTS]
+
+        description = (data.get('description') or '').strip()
+
+        if len(description) > MAX_BUDDY_DESCRIPTION:
+
+            return jsonify({
+                "status": "error",
+                "message": "That description is too long.",
+                "field": "description"
+            }), 400
+
+        if not buddy_text_is_clean(destination + ' ' + when_text + ' ' + description):
+
+            return jsonify({
+                "status": "error",
+                "message": "Keep phone numbers, addresses and links out of a buddy request; talk here instead.",
+                "field": "description"
+            }), 400
+
+        now = utc_now()
+
+        document = {
+            "username": me,
+            "destination": destination,
+            "when_text": when_text,
+            "duration_days": duration_days,
+            "budget": budget,
+            "style": style,
+            "interests": interests,
+            "participants": participants,
+            "description": description,
+            "status": "open",
+            "created_at": now
+        }
+
+        result = mongo.db[BUDDY_COLLECTION].insert_one(document)
+
+        document['_id'] = result.inserted_id
+
+        return jsonify({
+            "status": "success",
+            "data": build_buddy_response(document, me)
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/buddies/mine',
+    methods=['GET']
+)
+def my_buddy_requests():
+    """My own requests and the ones I have asked about."""
+
+    try:
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        mine = list(
+            mongo.db[BUDDY_COLLECTION]
+            .find({"username": me})
+            .sort([("created_at", -1)])
+            .limit(50)
+        )
+
+        asked = list(
+            mongo.db[BUDDY_INTERESTS_COLLECTION]
+            .find({"username": me})
+            .sort([("created_at", -1)])
+            .limit(50)
+        )
+
+        asked_rows = []
+
+        for row in asked:
+            buddy, error = buddy_or_error(row.get('buddy_id'))
+            if buddy:
+                card = build_buddy_response(buddy, me)
+                card["my_interest"] = row.get('status')
+                asked_rows.append(card)
+
+        return jsonify({
+            "status": "success",
+            "mine": [build_buddy_response(row, me) for row in mine],
+            "asked": asked_rows
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/buddies/<buddy_id>',
+    methods=['GET', 'DELETE', 'OPTIONS']
+)
+def one_buddy_request(buddy_id):
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        row, error = buddy_or_error(buddy_id)
+
+        if error:
+            return error
+
+        if request.method == 'DELETE':
+
+            if row.get('username') != me:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Only the traveller who posted this can close it."
+                }), 403
+
+            mongo.db[BUDDY_COLLECTION].update_one(
+                {"_id": row['_id']},
+                {"$set": {"status": "closed", "closed_at": utc_now()}}
+            )
+
+            updated = mongo.db[BUDDY_COLLECTION].find_one({"_id": row['_id']})
+
+            return jsonify({
+                "status": "success",
+                "data": build_buddy_response(updated, me)
+            }), 200
+
+        return jsonify({
+            "status": "success",
+            "data": build_buddy_response(row, me)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/buddies/<buddy_id>/interest',
+    methods=['POST', 'OPTIONS']
+)
+def buddy_interest(buddy_id):
+    """Ask to travel with the person who posted the request."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to answer a buddy request.",
+                "code": "auth_required"
+            }), 401
+
+        row, error = buddy_or_error(buddy_id)
+
+        if error:
+            return error
+
+        if row.get('username') == me:
+
+            return jsonify({
+                "status": "error",
+                "message": "This is your own request."
+            }), 400
+
+        if (row.get('status') or 'open') != 'open':
+
+            return jsonify({
+                "status": "error",
+                "message": "This request is closed."
+            }), 409
+
+        data = request.get_json(silent=True) or {}
+
+        note = (data.get('note') or '').strip()[:300]
+
+        if not buddy_text_is_clean(note):
+
+            return jsonify({
+                "status": "error",
+                "message": "Keep phone numbers, addresses and links out; talk here instead.",
+                "field": "note"
+            }), 400
+
+        mongo.db[BUDDY_INTERESTS_COLLECTION].update_one(
+            {"buddy_id": buddy_id, "username": me},
+            {"$setOnInsert": {
+                "status": "pending",
+                "note": note,
+                "created_at": utc_now()
+            }},
+            upsert=True
+        )
+
+        return jsonify({
+            "status": "success",
+            "data": build_buddy_response(row, me)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/buddies/<buddy_id>/interests',
+    methods=['GET', 'OPTIONS']
+)
+def buddy_interest_list(buddy_id):
+    """Who asked to come along. Only the poster reads this."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        row, error = buddy_or_error(buddy_id)
+
+        if error:
+            return error
+
+        if row.get('username') != me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the traveller who posted this sees who asked."
+            }), 403
+
+        rows = list(
+            mongo.db[BUDDY_INTERESTS_COLLECTION]
+            .find({"buddy_id": buddy_id})
+            .sort([("created_at", 1)])
+            .limit(100)
+        )
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "data": [
+                {
+                    "username": item.get('username'),
+                    "note": item.get('note') or '',
+                    "status": item.get('status') or 'pending',
+                    "created_at": forum_time(item.get('created_at'))
+                }
+                for item in rows
+            ]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/buddies/<buddy_id>/interests/<username>',
+    methods=['POST', 'OPTIONS']
+)
+def buddy_interest_decision(buddy_id, username):
+    """Accept or turn down one person, and open a private chat when accepted."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        me = actor_username()
+
+        row, error = buddy_or_error(buddy_id)
+
+        if error:
+            return error
+
+        if row.get('username') != me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the traveller who posted this answers."
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        action = (data.get('action') or '').strip().lower()
+
+        if action not in ('accept', 'decline'):
+
+            return jsonify({
+                "status": "error",
+                "message": "action must be accept or decline.",
+                "field": "action"
+            }), 400
+
+        asked = mongo.db[BUDDY_INTERESTS_COLLECTION].find_one({
+            "buddy_id": buddy_id,
+            "username": username
+        })
+
+        if not asked:
+
+            return jsonify({
+                "status": "error",
+                "message": "That person has not asked."
+            }), 404
+
+        room_id = None
+
+        if action == 'accept':
+
+            # An accepted buddy gets one private chat with the poster, and
+            # that is the channel the two of them talk through.
+            room_id = "room_%d_%s" % (int(utc_now().timestamp()), uuid.uuid4().hex[:6])
+
+            mongo.db.custom_rooms.insert_one({
+                "room_id": room_id,
+                "room_name": "%s and %s" % (me, username),
+                "kind": ROOM_KIND_GROUP,
+                "is_group": False,
+                "privacy": "private",
+                "status": GROUP_STATUS_APPROVED,
+                "creator": me,
+                "members": [me, username],
+                "created_at": utc_now(),
+                "created_at_text": utc_now().strftime('%Y-%m-%d %H:%M')
+            })
+
+        mongo.db[BUDDY_INTERESTS_COLLECTION].update_one(
+            {"_id": asked['_id']},
+            {"$set": {
+                "status": "accepted" if action == 'accept' else "declined",
+                "answered_by": me,
+                "answered_at": utc_now(),
+                "room_id": room_id
+            }}
+        )
+
+        return jsonify({
+            "status": "success",
+            "action": action,
+            "username": username,
+            "room_id": room_id
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
 
 @app.route(
     '/api/plans',
