@@ -1639,6 +1639,13 @@ def create_indexes():
             [("contest_id", 1), ("username", 1)],
             unique=True
         )
+        mongo.db.community_challenges.create_index(
+            [("created_at", -1)]
+        )
+        mongo.db.community_challenge_progress.create_index(
+            [("challenge_id", 1), ("username", 1)],
+            unique=True
+        )
         mongo.db.community_game_rounds.create_index(
             [("username", 1), ("game", 1), ("day", 1)],
             unique=True
@@ -7091,6 +7098,27 @@ def purge_account(user):
         BUDDY_INTERESTS_COLLECTION
     ].delete_many({"username": username}).deleted_count
 
+    # Contests: the entries go, and a vote this account cast on somebody
+    # else's entry goes with them, so a tally never counts a person who is
+    # no longer there.
+    removed['community_contest_entries'] = mongo.db[
+        CONTEST_ENTRIES_COLLECTION
+    ].delete_many({"username": username}).deleted_count
+    removed['contest_votes_withdrawn'] = mongo.db[
+        CONTEST_ENTRIES_COLLECTION
+    ].update_many(
+        {"votes": username},
+        {"$pull": {"votes": username}}
+    ).modified_count
+
+    # Challenges: the ones this account opened go, and so does its progress.
+    removed['community_challenges'] = mongo.db[
+        CHALLENGES_COLLECTION
+    ].delete_many({"created_by": username}).deleted_count
+    removed['community_challenge_progress'] = mongo.db[
+        CHALLENGE_PROGRESS_COLLECTION
+    ].delete_many({"username": username}).deleted_count
+
     # Rooms the account opened stay: other people are still in them, and
     # closing a room is a moderation decision, not an account one.
     removed['account'] = mongo.db.users.delete_one(
@@ -8770,6 +8798,7 @@ NOTIFICATION_KINDS = (
     'appeal_result',
     'contest_result',
     'contest_announcement',
+    'challenge_complete',
     'game_invite',
     'achievement',
     'announcement'
@@ -17421,10 +17450,44 @@ def contest_state(doc, username=None):
             {"contest_id": str(doc['_id'])}
         ),
         "winner": doc.get('winner_username'),
+        "winner_votes": int(doc.get('winner_votes') or 0),
+        "winner_tied": bool(doc.get('winner_tied')),
+        "winner_source": doc.get('winner_source') or None,
         "entered": bool(username) and mongo.db[CONTEST_ENTRIES_COLLECTION].find_one(
             {"contest_id": str(doc['_id']), "username": username}
         ) is not None
     }
+
+
+def contest_entries_ranked(contest_id, viewer=None):
+    """Every entry, the one with the most votes first; ties by who got in first."""
+    rows = list(mongo.db[CONTEST_ENTRIES_COLLECTION].find(
+        {"contest_id": contest_id}
+    ).limit(200))
+
+    rows.sort(key=lambda row: (-len(row.get('votes') or []), row.get('at') or utc_now()))
+
+    return [contest_entry_state(row, viewer) for row in rows]
+
+
+def contest_winner_from_votes(contest_id):
+    """The entry with the most votes, and whether the top was a tie.
+
+    Nobody wins a contest on zero votes: the staff names that winner by hand.
+    """
+    ranked = contest_entries_ranked(contest_id)
+
+    if not ranked:
+        return None, 0, False
+
+    top = ranked[0]['votes']
+
+    if top <= 0:
+        return None, 0, False
+
+    tied = sum(1 for row in ranked if row['votes'] == top) > 1
+
+    return ranked[0]['username'], top, tied
 
 
 @app.route('/api/community/contests', methods=['GET'])
@@ -17559,15 +17622,7 @@ def community_contest(contest_id):
             "message": "No such contest."
         }), 404
 
-    rows = [
-        contest_entry_state(row, username)
-        for row in mongo.db[CONTEST_ENTRIES_COLLECTION]
-        .find({"contest_id": str(doc['_id'])})
-        .sort('at', 1)
-        .limit(200)
-    ]
-
-    rows.sort(key=lambda row: (-row['votes'], row['at'] or ''))
+    rows = contest_entries_ranked(str(doc['_id']), username)
 
     return jsonify({
         "status": "success",
@@ -17790,6 +17845,9 @@ def admin_close_contest(contest_id):
 
     data = request.get_json(silent=True) or {}
     winner = (data.get('winner') or '').strip()
+    winner_votes = 0
+    winner_tied = False
+    winner_source = 'admin'
 
     if winner:
         entered = mongo.db[CONTEST_ENTRIES_COLLECTION].find_one({
@@ -17804,11 +17862,24 @@ def admin_close_contest(contest_id):
                 "field": "winner"
             }), 400
 
+        winner_votes = len(entered.get('votes') or [])
+
+    else:
+        # Nobody named a winner, so the votes do: the top entry, and on a tie
+        # the one that got in first.
+        winner, winner_votes, winner_tied = contest_winner_from_votes(
+            str(doc['_id'])
+        )
+        winner_source = 'votes'
+
     mongo.db[CONTESTS_COLLECTION].update_one(
         {"_id": doc['_id']},
         {"$set": {
             "status": "closed",
             "winner_username": winner or None,
+            "winner_votes": winner_votes,
+            "winner_tied": winner_tied,
+            "winner_source": winner_source,
             "closed_at": utc_now(),
             "closed_by": admin.get('username')
         }}
@@ -17817,7 +17888,10 @@ def admin_close_contest(contest_id):
     audit(admin, "contest.close", None, {
         "contest_id": str(doc['_id']),
         "title": doc.get('title'),
-        "winner": winner or None
+        "winner": winner or None,
+        "winner_votes": winner_votes,
+        "winner_tied": winner_tied,
+        "winner_source": winner_source
     })
 
     # Everyone who entered hears how it ended: the winner by name, and the
@@ -17852,6 +17926,578 @@ def admin_close_contest(contest_id):
     return jsonify({
         "status": "success",
         "contest": contest_state(doc)
+    }), 200
+
+
+@app.route('/api/admin/contests/<contest_id>/winner', methods=['POST', 'OPTIONS'])
+def admin_set_contest_winner(contest_id):
+    """Name the winner by hand, before or after the contest closes."""
+    if request.method == 'OPTIONS':
+        return ('', 204)
+
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    try:
+        oid = ObjectId(contest_id)
+    except Exception:
+        oid = None
+
+    doc = mongo.db[CONTESTS_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not doc:
+        return jsonify({
+            "status": "error",
+            "message": "No such contest."
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+    winner = (data.get('winner') or '').strip()
+    votes = 0
+
+    if winner:
+        entry = mongo.db[CONTEST_ENTRIES_COLLECTION].find_one({
+            "contest_id": str(doc['_id']),
+            "username": winner
+        })
+
+        if not entry:
+            return jsonify({
+                "status": "error",
+                "message": "That account did not enter this contest.",
+                "field": "winner"
+            }), 400
+
+        votes = len(entry.get('votes') or [])
+
+    mongo.db[CONTESTS_COLLECTION].update_one(
+        {"_id": doc['_id']},
+        {"$set": {
+            "winner_username": winner or None,
+            "winner_votes": votes,
+            "winner_tied": False,
+            "winner_source": 'admin' if winner else 'cleared'
+        }}
+    )
+
+    audit(admin, "contest.winner", None, {
+        "contest_id": str(doc['_id']),
+        "title": doc.get('title'),
+        "winner": winner or None
+    })
+
+    if winner:
+        notify(
+            winner,
+            'contest_result',
+            admin.get('username'),
+            text='The staff named you the winner of "' + str(doc.get('title') or 'a contest') + '".',
+            contest_id=str(doc['_id'])
+        )
+
+    fresh = mongo.db[CONTESTS_COLLECTION].find_one({"_id": doc['_id']})
+
+    return jsonify({
+        "status": "success",
+        "contest": contest_state(fresh)
+    }), 200
+
+
+@app.route('/api/admin/contests/<contest_id>', methods=['POST', 'OPTIONS'])
+def admin_edit_contest(contest_id):
+    """Fix a contest that is still open: its words, its prize, its deadline."""
+    if request.method == 'OPTIONS':
+        return ('', 204)
+
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    try:
+        oid = ObjectId(contest_id)
+    except Exception:
+        oid = None
+
+    doc = mongo.db[CONTESTS_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not doc:
+        return jsonify({
+            "status": "error",
+            "message": "No such contest."
+        }), 404
+
+    if contest_state(doc)['status'] != 'open':
+        return jsonify({
+            "status": "error",
+            "message": "A closed contest stays as it closed.",
+            "code": "contest_closed"
+        }), 409
+
+    data = request.get_json(silent=True) or {}
+    changes = {}
+
+    if 'title' in data:
+        title = (data.get('title') or '').strip()
+
+        if not title or len(title) > 120:
+            return jsonify({
+                "status": "error",
+                "message": "A contest needs a title of 120 characters or fewer.",
+                "field": "title"
+            }), 400
+
+        changes['title'] = title
+
+    if 'body' in data:
+        changes['body'] = (data.get('body') or '').strip()[:2000]
+
+    if 'prize' in data:
+        prize = (data.get('prize') or '').strip()
+
+        if not prize:
+            return jsonify({
+                "status": "error",
+                "message": "Say what the prize is.",
+                "field": "prize"
+            }), 400
+
+        changes['prize'] = prize
+
+    if 'ends_at' in data:
+        ends_at = (data.get('ends_at') or '').strip()
+        parsed_end = None
+
+        if ends_at:
+            try:
+                parsed_end = datetime.fromisoformat(ends_at.replace('Z', '+00:00'))
+
+                if parsed_end.tzinfo is not None:
+                    parsed_end = parsed_end.astimezone(
+                        timezone.utc
+                    ).replace(tzinfo=None)
+
+                if parsed_end <= utc_now():
+                    return jsonify({
+                        "status": "error",
+                        "message": "The closing time has to be in the future.",
+                        "field": "ends_at"
+                    }), 400
+
+            except ValueError:
+                return jsonify({
+                    "status": "error",
+                    "message": "That closing time is not a date I can read.",
+                    "field": "ends_at"
+                }), 400
+
+        changes['ends_at'] = parsed_end
+
+    if not changes:
+        return jsonify({
+            "status": "error",
+            "message": "Nothing to change."
+        }), 400
+
+    mongo.db[CONTESTS_COLLECTION].update_one(
+        {"_id": doc['_id']},
+        {"$set": changes}
+    )
+
+    audit(admin, "contest.edit", None, {
+        "contest_id": str(doc['_id']),
+        "fields": sorted(changes.keys())
+    })
+
+    fresh = mongo.db[CONTESTS_COLLECTION].find_one({"_id": doc['_id']})
+
+    return jsonify({
+        "status": "success",
+        "contest": contest_state(fresh)
+    }), 200
+
+
+@app.route('/api/admin/contests/<contest_id>/entries/<entry_id>',
+           methods=['DELETE', 'OPTIONS'])
+def admin_delete_contest_entry(contest_id, entry_id):
+    """Take a bad entry out of a contest."""
+    if request.method == 'OPTIONS':
+        return ('', 204)
+
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    try:
+        oid = ObjectId(contest_id)
+        eid = ObjectId(entry_id)
+    except Exception:
+        oid = eid = None
+
+    doc = mongo.db[CONTESTS_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not doc:
+        return jsonify({
+            "status": "error",
+            "message": "No such contest."
+        }), 404
+
+    entry = mongo.db[CONTEST_ENTRIES_COLLECTION].find_one({
+        "_id": eid,
+        "contest_id": str(doc['_id'])
+    }) if eid else None
+
+    if not entry:
+        return jsonify({
+            "status": "error",
+            "message": "No such entry."
+        }), 404
+
+    mongo.db[CONTEST_ENTRIES_COLLECTION].delete_one({"_id": entry['_id']})
+
+    audit(admin, "contest.entry.delete", None, {
+        "contest_id": str(doc['_id']),
+        "entry_id": str(entry['_id']),
+        "username": entry.get('username')
+    })
+
+    notify(
+        entry.get('username'),
+        'contest_result',
+        admin.get('username'),
+        text='Your entry in "' + str(doc.get('title') or 'a contest') + '" was removed by the staff.',
+        contest_id=str(doc['_id'])
+    )
+
+    return jsonify({
+        "status": "success",
+        "deleted": str(entry['_id'])
+    }), 200
+
+
+# ---------------------------------------------------------------------------
+# Challenges: a task with a target and a window. Progress is counted from the
+# rows the member already wrote inside the window, never from a counter they
+# could send, and finishing one is recorded once and gives a cup.
+# ---------------------------------------------------------------------------
+
+CHALLENGES_COLLECTION = 'community_challenges'
+CHALLENGE_PROGRESS_COLLECTION = 'community_challenge_progress'
+
+# Each kind says which real rows count, and which field holds when they were
+# written. A kind with no rows behind it does not exist.
+CHALLENGE_KINDS = {
+    'post': ('community_posts', 'created_at'),
+    'comment': ('community_post_comments', 'created_at'),
+    'buddy_ask': ('buddy_requests', 'created_at'),
+    'contest_entry': ('community_contest_entries', 'at')
+}
+
+
+def challenge_window(doc):
+    """The window a challenge counts, as a range on the row's own timestamp."""
+    window = {}
+
+    if doc.get('starts_at'):
+        window['$gte'] = doc['starts_at']
+
+    if doc.get('ends_at'):
+        window['$lte'] = doc['ends_at']
+
+    return window
+
+
+def challenge_count_for(doc, username):
+    """How many of this member's own rows fall inside the challenge window."""
+    if not username:
+        return 0
+
+    kind = doc.get('kind')
+
+    if kind not in CHALLENGE_KINDS:
+        return 0
+
+    collection, stamp = CHALLENGE_KINDS[kind]
+
+    query = {"username": username}
+
+    window = challenge_window(doc)
+
+    if window:
+        query[stamp] = window
+
+    if collection in ('community_posts', 'community_post_comments'):
+        query['hidden'] = {"$ne": True}
+
+    return mongo.db[collection].count_documents(query)
+
+
+def challenge_state(doc, username=None):
+    now = utc_now()
+    ends_at = doc.get('ends_at')
+    is_open = (
+        doc.get('status') == 'open'
+        and (ends_at is None or ends_at > now)
+    )
+    target = int(doc.get('target') or 1)
+    count = challenge_count_for(doc, username) if username else 0
+    done = mongo.db[CHALLENGE_PROGRESS_COLLECTION].find_one({
+        "challenge_id": str(doc['_id']),
+        "username": username
+    }) if username else None
+
+    return {
+        "id": str(doc['_id']),
+        "title": doc.get('title'),
+        "body": doc.get('body') or '',
+        "kind": doc.get('kind'),
+        "target": target,
+        "reward": doc.get('reward') or '',
+        "status": "open" if is_open else (doc.get('status') or 'closed'),
+        "starts_at": iso_utc(doc['starts_at']) if doc.get('starts_at') else None,
+        "ends_at": iso_utc(ends_at) if ends_at else None,
+        "created_at": iso_utc(doc['created_at']) if doc.get('created_at') else None,
+        "created_by": doc.get('created_by'),
+        "progress": min(count, target),
+        "completed": bool(done),
+        "completed_at": (
+            iso_utc(done['completed_at'])
+            if done and done.get('completed_at') else None
+        )
+    }
+
+
+def sync_challenge_completions(username):
+    """Record a finished challenge once, and say so once."""
+    if not username:
+        return 0
+
+    marked = 0
+
+    for doc in mongo.db[CHALLENGES_COLLECTION].find(
+        {"status": {"$ne": "closed"}}
+    ).limit(50):
+
+        target = int(doc.get('target') or 1)
+
+        if challenge_count_for(doc, username) < target:
+            continue
+
+        if mongo.db[CHALLENGE_PROGRESS_COLLECTION].find_one({
+            "challenge_id": str(doc['_id']),
+            "username": username
+        }):
+            continue
+
+        try:
+            mongo.db[CHALLENGE_PROGRESS_COLLECTION].insert_one({
+                "challenge_id": str(doc['_id']),
+                "username": username,
+                "completed_at": utc_now(),
+                "count": target,
+                "reward": doc.get('reward') or ''
+            })
+        except Exception:
+            # The unique index is the rule: one completion row per person.
+            continue
+
+        marked += 1
+
+        notify(
+            username,
+            'challenge_complete',
+            doc.get('created_by') or 'smart_traveller_admin',
+            text='You finished "' + str(doc.get('title') or 'a challenge') + '".',
+            challenge_id=str(doc['_id'])
+        )
+
+    return marked
+
+
+@app.route('/api/community/challenges', methods=['GET', 'OPTIONS'])
+def community_challenges():
+    """Every challenge, with this member's own progress on each."""
+    if request.method == 'OPTIONS':
+        return ('', 204)
+
+    user = getattr(g, 'current_user', None)
+    username = (user or {}).get('username')
+
+    if username:
+        try:
+            sync_challenge_completions(username)
+        except Exception as sync_error:
+            print('[challenges] sync skipped', repr(sync_error)[:120])
+
+    rows = [
+        challenge_state(doc, username)
+        for doc in mongo.db[CHALLENGES_COLLECTION].find()
+        .sort('created_at', -1).limit(50)
+    ]
+
+    rows.sort(key=lambda row: (row['status'] != 'open', row['ends_at'] or ''))
+
+    return jsonify({
+        "status": "success",
+        "count": len(rows),
+        "challenges": rows
+    }), 200
+
+
+@app.route('/api/admin/challenges', methods=['GET', 'POST', 'OPTIONS'])
+def admin_challenges():
+    """List every challenge, or open a new one."""
+    if request.method == 'OPTIONS':
+        return ('', 204)
+
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    if request.method == 'GET':
+        rows = []
+
+        for doc in mongo.db[CHALLENGES_COLLECTION].find().sort('created_at', -1).limit(100):
+            row = challenge_state(doc)
+            row['participants'] = mongo.db[CHALLENGE_PROGRESS_COLLECTION].count_documents(
+                {"challenge_id": str(doc['_id'])}
+            )
+            rows.append(row)
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "challenges": rows
+        }), 200
+
+    data = request.get_json(silent=True) or {}
+    title = (data.get('title') or '').strip()
+    body = (data.get('body') or '').strip()
+    kind = (data.get('kind') or '').strip()
+    reward = (data.get('reward') or '').strip()
+    starts_at = (data.get('starts_at') or '').strip()
+    ends_at = (data.get('ends_at') or '').strip()
+
+    try:
+        target = int(data.get('target', 1))
+    except Exception:
+        target = 0
+
+    if not title or len(title) > 120:
+        return jsonify({
+            "status": "error",
+            "message": "A challenge needs a title of 120 characters or fewer.",
+            "field": "title"
+        }), 400
+
+    if kind not in CHALLENGE_KINDS:
+        return jsonify({
+            "status": "error",
+            "message": "Pick what the challenge asks for.",
+            "field": "kind"
+        }), 400
+
+    if target < 1 or target > 50:
+        return jsonify({
+            "status": "error",
+            "message": "A target is between 1 and 50.",
+            "field": "target"
+        }), 400
+
+    def read_stamp(raw):
+        parsed = datetime.fromisoformat(raw.replace('Z', '+00:00'))
+
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+
+        return parsed
+
+    try:
+        parsed_start = read_stamp(starts_at) if starts_at else utc_now()
+        parsed_end = read_stamp(ends_at) if ends_at else None
+    except ValueError:
+        return jsonify({
+            "status": "error",
+            "message": "That date is not one I can read.",
+            "field": "ends_at"
+        }), 400
+
+    if parsed_end is None or parsed_end <= parsed_start:
+        return jsonify({
+            "status": "error",
+            "message": "A challenge needs an end after its start.",
+            "field": "ends_at"
+        }), 400
+
+    doc = {
+        "title": title,
+        "body": body,
+        "kind": kind,
+        "target": target,
+        "reward": reward,
+        "starts_at": parsed_start,
+        "ends_at": parsed_end,
+        "status": "open",
+        "created_at": utc_now(),
+        "created_by": admin.get('username')
+    }
+
+    mongo.db[CHALLENGES_COLLECTION].insert_one(doc)
+
+    audit(admin, "challenge.create", None, {
+        "title": title,
+        "kind": kind,
+        "target": target
+    })
+
+    return jsonify({
+        "status": "success",
+        "challenge": challenge_state(doc)
+    }), 201
+
+
+@app.route('/api/admin/challenges/<challenge_id>/close', methods=['POST', 'OPTIONS'])
+def admin_close_challenge(challenge_id):
+    """Stop a challenge taking new finishes."""
+    if request.method == 'OPTIONS':
+        return ('', 204)
+
+    admin, error = admin_or_forbidden()
+    if error:
+        return error
+
+    try:
+        oid = ObjectId(challenge_id)
+    except Exception:
+        oid = None
+
+    doc = mongo.db[CHALLENGES_COLLECTION].find_one({"_id": oid}) if oid else None
+
+    if not doc:
+        return jsonify({
+            "status": "error",
+            "message": "No such challenge."
+        }), 404
+
+    mongo.db[CHALLENGES_COLLECTION].update_one(
+        {"_id": doc['_id']},
+        {"$set": {
+            "status": "closed",
+            "closed_at": utc_now(),
+            "closed_by": admin.get('username')
+        }}
+    )
+
+    audit(admin, "challenge.close", None, {
+        "challenge_id": str(doc['_id']),
+        "title": doc.get('title')
+    })
+
+    fresh = mongo.db[CHALLENGES_COLLECTION].find_one({"_id": doc['_id']})
+
+    return jsonify({
+        "status": "success",
+        "challenge": challenge_state(fresh)
     }), 200
 
 
@@ -20210,7 +20856,8 @@ CUP_RULES = (
     ('game_player', 'Game Player', 'Ten game rounds finished.', 10),
     ('storyteller', 'Storyteller', 'Ten posts published.', 10),
     ('good_neighbour', 'Good Neighbour', 'Ten comments written.', 10),
-    ('competitor', 'Competitor', 'Five contest entries.', 5)
+    ('competitor', 'Competitor', 'Five contest entries.', 5),
+    ('challenger', 'Challenger', 'Finished a community challenge.', 1)
 )
 
 
@@ -20225,7 +20872,8 @@ def _cups_for(row):
         'game_player': row.get('games', 0),
         'storyteller': row.get('posts', 0),
         'good_neighbour': row.get('comments', 0),
-        'competitor': row.get('contests', 0)
+        'competitor': row.get('contests', 0),
+        'challenger': row.get('challenges', 0)
     }
 
     cups = []
@@ -20258,6 +20906,9 @@ def _my_counts(username):
     contests = mongo.db.community_contest_entries.count_documents({"username": username})
     quizzes = mongo.db[QUIZ_ANSWERS_COLLECTION].count_documents({"username": username, "correct": True})
     games = mongo.db[GAMES_COLLECTION].count_documents({"username": username})
+    challenges = mongo.db[CHALLENGE_PROGRESS_COLLECTION].count_documents(
+        {"username": username}
+    )
 
     game_points = 0
 
@@ -20277,6 +20928,7 @@ def _my_counts(username):
         "contests": contests,
         "quizzes": quizzes,
         "games": games,
+        "challenges": challenges,
         "points": (
             rules['post'] * posts
             + rules['comment'] * comments
@@ -20302,6 +20954,7 @@ def _row_for(username):
         "contests": 0,
         "quizzes": 0,
         "games": 0,
+        "challenges": 0,
         "points": 0,
         "rank": None
     }

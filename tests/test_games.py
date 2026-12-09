@@ -1,6 +1,6 @@
 """The travel games: five games, one round a day, points into the leaderboard."""
 
-from conftest import auth, make_user
+from conftest import auth, main, make_user
 
 
 def test_the_five_games_are_listed(client):
@@ -126,4 +126,4 @@ def test_cups_of_another_member_are_readable(client):
     body = client.get('/api/community/cups/mona', headers=auth(sam)).get_json()
 
     assert body['username'] == 'mona'
-    assert len(body['cups']) == 6
+    assert len(body['cups']) == len(main.CUP_RULES)
