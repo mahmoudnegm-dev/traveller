@@ -14,24 +14,15 @@
 | --- | --- |
 | `MONGO_URI` | Atlas connection string |
 | `SECRET_KEY` | signs session tokens |
-| `CRON_SECRET` | when set, the daily backup route only accepts `Authorization: Bearer <value>` |
 
 Secrets live in the hosting dashboard, never in the repository.
 
-## Scheduled backup
+## No scheduled jobs
 
-`vercel.json` registers one cron, `GET /api/cron/backup` at `0 3 * * *` UTC
-(Hobby allows one run a day, anywhere inside the hour).
-
-- With `CRON_SECRET` set, only the bearer Vercel sends gets through.
-- Without it, only a request carrying `x-vercel-cron` is accepted; everything
-  else is 401 and is written to the audit trail.
-- One address gets at most ten calls an hour, then 429.
-- One copy per day: a second call the same day answers `skipped`.
-- Copies live in the `backups` collection in the same Atlas database. The
-  newest 14 are kept. That is not an off-site copy: to get one off the
-  database, an admin downloads it from `GET /api/admin/backups/<id>` or the
-  Safety tab in the admin panel.
+Nothing runs on a timer. `vercel.json` registers no cron, and the app carries
+no route a scheduler could call. A copy of the data is only ever built when an
+owner presses the download button in the admin panel (Safety tab), and that
+file goes straight to the browser: it is never stored on the server.
 
 ## Front-end releases
 

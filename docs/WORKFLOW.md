@@ -29,7 +29,7 @@ branch Vercel deploys.
 
 - Secrets live in the hosting dashboard, never in the repository. `.env` is in
   `.gitignore` and is not tracked.
-- `vercel.json` carries routes, headers and the cron schedule only.
+- `vercel.json` carries routes and headers only: no cron, no schedule.
 - Every tracked text file is scanned for a Mongo URI with credentials, a Google
   API key, an OpenAI key, a Brevo key or a private key: 76 files, no real hit.
   The three matches are the placeholder `mongodb+srv://...` in a usage string and

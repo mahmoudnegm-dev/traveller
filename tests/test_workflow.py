@@ -78,4 +78,6 @@ def test_the_deployment_config_carries_settings_not_secrets():
     assert 'MONGO_URI' not in text
     assert 'SECRET_KEY' not in text
     assert 'CRON_SECRET' not in text
-    assert config['crons'][0]['path'] == '/api/cron/backup'
+    # Nothing runs on a schedule any more: a copy is only ever built when
+    # somebody presses the download button, and it is never stored.
+    assert 'crons' not in config

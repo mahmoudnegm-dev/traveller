@@ -6,7 +6,6 @@ MongoDB (Atlas M0). The tourism dataset stays in its own store; the community ke
 
 - `admin_audit`
 - `ai_usage`
-- `backups`
 - `chat_history`
 - `community_ai_usage`
 - `community_appeals`
@@ -36,7 +35,6 @@ MongoDB (Atlas M0). The tourism dataset stays in its own store; the community ke
 - `community_spam_flags`
 - `community_starred_messages`
 - `community_typing`
-- `cron_calls`
 - `custom_rooms`
 - `feedbacks`
 - `fs.files`
@@ -100,8 +98,11 @@ Count: 42 named collections, plus the GridFS buckets `fs.files` and `fs.chunks`.
 - Notifications: one year, by a TTL index.
 - Security events: 180 days.
 - Highlights and stories: `expires_at`.
-- Cron call rows: pruned to the last two hours on every cron call.
-- Backup copies: the newest 14 stay, older ones are deleted when a new copy lands.
+- Copies of the data: none are kept. The download in the admin panel builds
+  one file from the current rows and hands it to the browser; nothing is
+  written to the database. The `backups` and `cron_calls` collections the old
+  daily cron used are no longer written, and whatever it left behind is
+  cleared once at the first request after the deploy that removed it.
 
 ## Consistency
 

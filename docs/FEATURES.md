@@ -13,7 +13,8 @@ quiz, guess the place), leaderboard and points, AI community help with provider
 rotation and fallback, personal bots, safety desk (spam detection, security
 events, appeals with a human decision), admin dashboard (verification, reports,
 accounts, content, comments, points, stories, groups, games, contests, AI,
-staff, site settings), data retention, daily backup with admin download.
+staff, site settings), data retention, and a manual one-file download of the
+whole community from the admin panel.
 
 ## Roles
 
@@ -22,7 +23,7 @@ Three levels, and the top one is a single account:
 - `super_admin` (the owner) may do everything an admin may do, plus the actions
   nobody can undo: delete an account, remove a member from the community,
   change who holds a staff role, change the site settings, change the points
-  rules, export or download a backup, and purge empty support threads. It is
+  rules, export a copy of the data, and purge empty support threads. It is
   named by `SUPER_ADMIN_USERNAMES` on the deployment (falling back to the name
   built into the code) and carried as `role: super_admin` on the account; a
   one-time backfill writes the role at the first request after a deploy.
@@ -42,21 +43,29 @@ the owner's own role cannot be changed there either.
 - Group creation passes staff review: a member's new group waits as `pending`
   until an admin approves it (`POST /api/admin/groups/<room_id>/review`), and
   the decision is audited and the creator notified.
-- Real-time is polling, not websockets (a Hobby-plan constraint).
+- Real-time is a short poll, not websockets: the chat asks for anything newer
+  than the last message every two seconds with one call, the feed refreshes
+  every ten seconds, and a tab in the background asks for nothing.
+  A held request (`/api/community/messages/wait`, nine second hold) is built
+  and tested but not the default: on Hobby the held request is billed for
+  provisioned memory the whole time it waits, which costs more of the monthly
+  allowance than the calls it saves. `CHAT_REALTIME` in `src/chat/ChatApp.jsx`
+  switches between the two without touching anything else.
 - Mobile layout is verified by hand, not by an automated test.
 
 ## Missing
 
 - Hashtags and hashtag search.
-- Off-site backup storage: copies live in the same Atlas database and leave it
-  only when an admin downloads one.
+- Automatic copies: there are none. The only copy is the one an owner
+  downloads by hand, so nothing is kept on the server or off it.
 - Push notifications (the app polls and shows in-page notices).
 
 ## Known limits of the free tier
 
 - Atlas M0: 512 MB shared with media; the current data is about 46 KB and media
   about 100 bytes.
-- Vercel Hobby: one cron run a day, no websockets, function time limits.
+- Vercel Hobby: no websockets, function time limits, a million function
+  calls a month shared with every other project on the account.
 - MonsterASP: static hosting only.
 
 
@@ -76,6 +85,6 @@ the owner's own role cannot be changed there either.
 
 ## Blocked, waiting on a decision
 
-- Off-site backup. The daily copy lives in the same Atlas cluster as the data,
-  so a lost cluster loses the copies with it. An off-site destination needs a
-  paid or third-party account, which is the owner's call.
+- Copies of the data. There is no automatic copy and no off-site copy: the
+  owner downloads one by hand when he wants one, and nothing is stored. A lost
+  cluster is a lost community, and that is his decision to carry.

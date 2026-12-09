@@ -18,7 +18,6 @@ account). A plain admin calling one gets:
 | Route | Methods |
 | --- | --- |
 | `/api/admin/backup/export` | GET |
-| `/api/admin/backups/<backup_id>` | GET |
 | `/api/admin/settings` | GET,POST |
 | `/api/admin/staff/<username>/role` | POST |
 | `/api/admin/support/threads/cleanup` | POST |
@@ -70,8 +69,6 @@ owner-only tabs.
 | `/api/admin/appeals/<appeal_id>/resolve` | POST,OPTIONS | `admin_resolve_appeal` |
 | `/api/admin/audit` | GET | `admin_audit_list` |
 | `/api/admin/backup/export` | GET | `admin_backup_export` |
-| `/api/admin/backups` | GET | `admin_backups` |
-| `/api/admin/backups/<backup_id>` | GET | `admin_backup_download` |
 | `/api/admin/chat-reports` | GET | `admin_chat_reports` |
 | `/api/admin/chat-reports/<report_id>/resolve` | POST | `admin_resolve_chat_report` |
 | `/api/admin/comments` | GET | `admin_comments` |
@@ -113,6 +110,7 @@ owner-only tabs.
 | `/api/admin/users/<username>/remove-from-community` | POST | `admin_remove_from_community` |
 | `/api/admin/users/<username>/unban` | POST | `admin_unban_user` |
 | `/api/admin/verification-requests` | GET | `admin_verification_requests` |
+| `/api/admin/verification/<request_id>/approve` | POST | `admin_approve_verification_request` |
 | `/api/admin/verification/<request_id>/reject` | POST | `admin_reject_verification_request` |
 | `/api/admin/verification/<username>` | GET | `admin_verification_state` |
 | `/api/admin/verification/<username>/grant` | POST | `admin_grant_by_username` |
@@ -177,6 +175,7 @@ owner-only tabs.
 | `/api/community/message/<msg_id>` | DELETE,POST,OPTIONS | `destroy_message` |
 | `/api/community/message/<msg_id>/reads` | GET | `message_reads` |
 | `/api/community/messages/new` | GET | `get_new_messages` |
+| `/api/community/messages/wait` | GET | `wait_for_messages` |
 | `/api/community/notifications` | GET,OPTIONS | `my_notifications` |
 | `/api/community/notifications/prefs` | GET,POST,OPTIONS | `notification_prefs_route` |
 | `/api/community/notifications/read` | POST,OPTIONS | `read_notifications` |
@@ -233,8 +232,9 @@ owner-only tabs.
 | `/api/community/verify-email/resend` | POST,OPTIONS | `verify_email_resend` |
 | `/api/community/verify-email/status` | GET,OPTIONS | `verify_email_status` |
 
-## Cron
+## Copies of the data
 
-| Route | Methods | Handler |
-| --- | --- | --- |
-| `/api/cron/backup` | GET | `cron_backup` |
+There is no scheduled copy and nothing is stored on the server. `GET
+/api/admin/backup/export` builds one gzipped file from the current rows and
+streams it to whoever pressed the download button; the file is never written
+to the database, so there is nothing to keep, count or delete.

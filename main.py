@@ -27,6 +27,7 @@ import io
 import json
 import random
 import time
+import threading
 import re
 import secrets
 import uuid
@@ -4618,6 +4619,34 @@ def backfill_super_admin_once():
     return None
 
 
+# The daily copies the removed cron kept are cleared once per process: the
+# collection is no longer written and nothing reads it, so leaving rows in it
+# would only take space in the same cluster the photos live in.
+_retired_backup_copies_cleared = {'done': False}
+
+
+@app.before_request
+def clear_retired_backup_copies_once():
+    """Drop what the removed daily backup cron left behind, once."""
+    if _retired_backup_copies_cleared['done']:
+
+        return None
+
+    _retired_backup_copies_cleared['done'] = True
+
+    for name in ('backups', 'cron_calls'):
+
+        try:
+
+            mongo.db[name].delete_many({})
+
+        except Exception:
+
+            continue
+
+    return None
+
+
 def moderator_or_forbidden():
     """(user, None) for an admin or a moderator, else (None, response).
 
@@ -5748,6 +5777,48 @@ def send_community_msg():
 # 12. INCREMENTAL NEW MESSAGES
 # ============================================================
 
+# ------------------------------------------------------------
+# Long-polling for the chat room
+# ------------------------------------------------------------
+# A held request costs one function call where plain polling costs one every
+# couple of seconds, and function calls are what the free plan runs out of
+# first. The hold stays under ten seconds so it is safe whichever shape
+# Vercel runs this app in, and the client asks again the moment it returns.
+LONGPOLL_HOLD_SECONDS = 9
+LONGPOLL_STEP_SECONDS = 2
+LONGPOLL_MAX_HELD = 40
+
+longpoll_held = 0
+longpoll_lock = threading.Lock()
+
+
+def new_messages_for(room, username, after):
+    """Messages in a room newer than a timestamp, oldest first."""
+    query = {
+        "room": room,
+        "created_at": {
+            "$gt": after
+        }
+    }
+
+    if room == GLOBAL_ROOM and username:
+
+        joined_at = get_community_joined_at(username)
+
+        if joined_at:
+
+            query["created_at"]["$gte"] = max(after, joined_at)
+
+    rows = (
+        mongo.db.community_messages
+        .find(query)
+        .sort("created_at", 1)
+        .limit(MAX_HISTORY_LIMIT)
+    )
+
+    return [build_message_response(msg) for msg in rows]
+
+
 @app.route(
     '/api/community/messages/new',
     methods=['GET']
@@ -5775,48 +5846,90 @@ def get_new_messages():
                 "message": "after timestamp is required"
             }), 400
 
-        query = {
-            "room": room,
-            "created_at": {
-                "$gt": after
-            }
-        }
+        return jsonify(new_messages_for(room, username, after)), 200
+    except Exception as e:
 
-        if room == GLOBAL_ROOM and username:
+        return server_error(e)
 
-            joined_at = (
-                get_community_joined_at(
-                    username
-                )
-            )
 
-            if joined_at:
+@app.route(
+    '/api/community/messages/wait',
+    methods=['GET']
+)
+def wait_for_messages():
+    """Hold the request open until a message arrives or the hold runs out.
 
-                query["created_at"]["$gte"] = (
-                    max(
-                        after,
-                        joined_at
-                    )
-                )
+    The answer is the same shape /messages/new returns, so the client keeps
+    one code path: the new messages, or an empty list meaning nothing has
+    happened yet.
+    """
+    global longpoll_held
 
-        messages = (
-            mongo.db.community_messages
-            .find(query)
-            .sort(
-                "created_at",
-                1
-            )
-            .limit(
-                MAX_HISTORY_LIMIT
-            )
-        )
+    try:
 
-        return jsonify([
-            build_message_response(
-                msg
-            )
-            for msg in messages
-        ]), 200
+        room = clean_room(request.args.get('room'))
+
+        username = actor_username()
+
+        after = parse_iso_datetime(request.args.get('after'))
+
+        if not after:
+
+            return jsonify({
+                "status": "error",
+                "message": "after timestamp is required"
+            }), 400
+
+        hold = LONGPOLL_HOLD_SECONDS
+
+        try:
+
+            asked = float(request.args.get('hold') or 0)
+
+        except (TypeError, ValueError):
+
+            asked = 0
+
+        if asked > 0:
+
+            hold = min(asked, LONGPOLL_HOLD_SECONDS)
+
+        with longpoll_lock:
+
+            if longpoll_held >= LONGPOLL_MAX_HELD:
+
+                # This instance is already holding as many requests as it
+                # should. Answer straight away instead of queueing behind
+                # them, and let the client come back.
+                return jsonify(new_messages_for(room, username, after)), 200
+
+            longpoll_held += 1
+
+        try:
+
+            deadline = time.monotonic() + hold
+
+            while True:
+
+                messages = new_messages_for(room, username, after)
+
+                if messages:
+
+                    return jsonify(messages), 200
+
+                left = deadline - time.monotonic()
+
+                if left <= 0:
+
+                    return jsonify([]), 200
+
+                time.sleep(min(LONGPOLL_STEP_SECONDS, left))
+
+        finally:
+
+            with longpoll_lock:
+
+                longpoll_held -= 1
 
     except Exception as e:
 
@@ -6408,6 +6521,9 @@ def purge_account(user):
     removed['verification_grants'] = mongo.db[
         VERIFICATION_COLLECTION
     ].delete_many({"target_id": user_id}).deleted_count
+    removed['verification_requests'] = mongo.db[
+        VERIFICATION_REQUESTS_COLLECTION
+    ].delete_many({"username": username}).deleted_count
     removed['chat_history'] = mongo.db.chat_history.delete_many(
         {"user_id": user_id}
     ).deleted_count
@@ -15029,6 +15145,88 @@ def admin_reject_verification_request(request_id):
     }), 200
 
 
+@app.route(
+    '/api/admin/verification/<request_id>/approve',
+    methods=['POST']
+)
+def admin_approve_verification_request(request_id):
+    """Grant the badge a request asked for, and close the request with it.
+
+    Granting by hand already worked from the lookup tab. This is the same
+    grant reached from the queue, so whoever answers the queue does not have
+    to retype the name and can see what it was asked for.
+    """
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    reason, error = verification_reason_or_error(request.get_json(silent=True))
+
+    if error:
+        return error
+
+    row = None
+
+    try:
+        row = mongo.db[VERIFICATION_REQUESTS_COLLECTION].find_one(
+            {"_id": ObjectId(request_id)}
+        )
+    except Exception:
+        row = None
+
+    if not row:
+        return jsonify({
+            "status": "error",
+            "message": "That request was not found."
+        }), 404
+
+    if row.get('status') != 'open':
+        return jsonify({
+            "status": "success",
+            "request_id": request_id,
+            "username": row.get('username'),
+            "already": True,
+            "state": row.get('status')
+        }), 200
+
+    target = mongo.db.users.find_one({"username": row.get('username')})
+
+    if not target:
+        return jsonify({
+            "status": "error",
+            "message": "That account does not exist any more."
+        }), 404
+
+    record = set_verified(admin, target, True, reason)
+
+    mongo.db[VERIFICATION_REQUESTS_COLLECTION].update_one(
+        {"_id": row['_id']},
+        {"$set": {
+            "status": "approved",
+            "answered_at": utc_now(),
+            "answered_by": (admin or {}).get('username'),
+            "answer_reason": reason
+        }}
+    )
+
+    audit(
+        admin,
+        "verification.approve",
+        {"username": row.get('username'), "_id": target['_id']},
+        {"reason": reason, "request_id": request_id}
+    )
+
+    return jsonify({
+        "status": "success",
+        "request_id": request_id,
+        "username": row.get('username'),
+        "approved": True,
+        "reason": reason,
+        "verification": verification_out(record)
+    }), 200
+
+
 # ---------------------------------------------------------------------------
 # Staff: who may hold a role, and the record of what they did with it.
 # ---------------------------------------------------------------------------
@@ -22083,11 +22281,6 @@ def admin_storage():
     return jsonify({"status": "success", "storage": storage}), 200
 
 
-BACKUP_KEEP = 14
-BACKUP_MAX_BYTES = 14 * 1024 * 1024
-BACKUP_STORE = 'backups'
-
-
 def build_backup_bytes():
     """The whole community as one gzipped json, with the time it was taken."""
     import gzip
@@ -22104,213 +22297,6 @@ def build_backup_bytes():
     raw = json.dumps(payload, ensure_ascii=False).encode('utf-8')
 
     return taken_at, payload, gzip.compress(raw)
-
-
-def prune_backups(keep=BACKUP_KEEP):
-    """Keep the newest copies and drop everything older than them."""
-    rows = list(
-        mongo.db[BACKUP_STORE].find({}, {"_id": 1}).sort("taken_at", -1)
-    )
-    dropped = 0
-
-    for row in rows[keep:]:
-        mongo.db[BACKUP_STORE].delete_one({"_id": row["_id"]})
-        dropped += 1
-
-    return dropped
-
-
-CRON_CALL_STORE = 'cron_calls'
-CRON_CALLS_PER_HOUR = 10
-
-
-def cron_caller_ip():
-    """The address the hourly limit is counted against."""
-    try:
-        return client_ip() or 'unknown'
-    except Exception:
-        return 'unknown'
-
-
-def cron_calls_this_hour(ip):
-    """How many times this address called the cron in the last hour."""
-    mongo.db[CRON_CALL_STORE].delete_many({
-        "at": {"$lt": utc_now() - timedelta(hours=2)}
-    })
-
-    return mongo.db[CRON_CALL_STORE].count_documents({
-        "ip": ip,
-        "at": {"$gte": utc_now() - timedelta(hours=1)}
-    })
-
-
-def note_cron_call(ip):
-    """One row per call, kept for two hours and then dropped."""
-    mongo.db[CRON_CALL_STORE].insert_one({"ip": ip, "at": utc_now()})
-
-
-@app.route('/api/cron/backup', methods=['GET'])
-def cron_backup():
-    """Vercel's daily cron takes one copy a day and keeps the last 14.
-
-    Closed by default: with CRON_SECRET set only the bearer Vercel sends gets
-    through, and without it only the scheduler's own x-vercel-cron header does.
-    Every refusal is written to the audit trail, and one address cannot hammer
-    the route.
-    """
-    ip = cron_caller_ip()
-
-    if cron_calls_this_hour(ip) >= CRON_CALLS_PER_HOUR:
-
-        audit(None, 'backup.cron_throttled', {"_id": ip}, {
-            "limit": CRON_CALLS_PER_HOUR
-        })
-
-        return jsonify({
-            "status": "error",
-            "message": "too many requests"
-        }), 429
-
-    note_cron_call(ip)
-
-    secret = (os.environ.get('CRON_SECRET') or '').strip()
-    sent = (request.headers.get('Authorization') or '').strip()
-    from_scheduler = bool((request.headers.get('x-vercel-cron') or '').strip())
-
-    if secret:
-        allowed = sent == 'Bearer ' + secret
-    else:
-        allowed = from_scheduler
-
-    if not allowed:
-
-        audit(None, 'backup.cron_rejected', {"_id": ip}, {
-            "secret_configured": bool(secret),
-            "had_bearer": bool(sent),
-            "had_cron_header": from_scheduler
-        })
-
-        return jsonify({
-            "status": "error",
-            "message": "unauthorized"
-        }), 401
-
-    day = utc_now().strftime('%Y-%m-%d')
-
-    if mongo.db[BACKUP_STORE].find_one({"day": day}):
-
-        return jsonify({
-            "status": "success",
-            "skipped": True,
-            "day": day
-        }), 200
-
-    taken_at, payload, packed = build_backup_bytes()
-
-    if len(packed) > BACKUP_MAX_BYTES:
-
-        return jsonify({
-            "status": "error",
-            "message": "the copy is too big to keep in the database",
-            "bytes": len(packed)
-        }), 413
-
-    from bson.binary import Binary
-
-    rows = 0
-
-    for value in payload['collections'].values():
-        rows += len(value)
-
-    written = mongo.db[BACKUP_STORE].insert_one({
-        "day": day,
-        "taken_at": taken_at,
-        "bytes": len(packed),
-        "rows": rows,
-        "collections": len(BACKUP_COLLECTIONS),
-        "gz": Binary(packed)
-    })
-
-    dropped = prune_backups()
-
-    return jsonify({
-        "status": "success",
-        "skipped": False,
-        "id": str(written.inserted_id),
-        "day": day,
-        "bytes": len(packed),
-        "dropped": dropped
-    }), 201
-
-
-@app.route('/api/admin/backups', methods=['GET'])
-def admin_backups():
-    """The copies the cron kept, newest first."""
-    admin, error = admin_or_forbidden()
-
-    if error:
-
-        return error
-
-    rows = list(
-        mongo.db[BACKUP_STORE].find({}, {"gz": 0}).sort("taken_at", -1).limit(50)
-    )
-
-    copies = []
-
-    for row in rows:
-        taken = row.get('taken_at')
-        copies.append({
-            "id": str(row.get('_id')),
-            "day": row.get('day'),
-            "taken_at": (
-                taken.isoformat() if isinstance(taken, datetime) else str(taken)
-            ),
-            "bytes": row.get('bytes'),
-            "rows": row.get('rows'),
-            "collections": row.get('collections')
-        })
-
-    return jsonify({
-        "status": "success",
-        "count": len(copies),
-        "backups": copies
-    }), 200
-
-
-@app.route('/api/admin/backups/<backup_id>', methods=['GET'])
-def admin_backup_download(backup_id):
-    """One kept copy, as the same gzipped file the export hands out."""
-    admin, error = super_admin_or_forbidden()
-
-    if error:
-
-        return error
-
-    wanted = safe_object_id(backup_id)
-
-    if not wanted:
-
-        return jsonify({"status": "error", "message": "not found"}), 404
-
-    row = mongo.db[BACKUP_STORE].find_one({"_id": wanted})
-
-    if not row:
-
-        return jsonify({"status": "error", "message": "not found"}), 404
-
-    packed = bytes(row.get('gz') or b'')
-
-    audit(admin, 'backup.download', str(wanted), {"bytes": len(packed)})
-
-    response = make_response(packed)
-    response.headers['Content-Type'] = 'application/gzip'
-    response.headers['Content-Disposition'] = (
-        'attachment; filename=community-backup-%s.json.gz'
-        % str(row.get('day') or 'copy')
-    )
-
-    return response
 
 
 @app.route('/api/admin/backup/export', methods=['GET'])
