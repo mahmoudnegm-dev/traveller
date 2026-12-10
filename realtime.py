@@ -22,6 +22,7 @@ import urllib.parse
 import urllib.request
 
 PUBLISH_TIMEOUT_SECONDS = 2.5
+USER_AGENT = 'SmartTraveller-Realtime/1.0'
 FAILURES_BEFORE_PAUSE = 3
 PAUSE_SECONDS = 60.0
 
@@ -86,6 +87,10 @@ def _attempt(room, event, message, respect_pause=True, count=True):
         request = urllib.request.Request(publish_url(), data=body, method='POST')
         request.add_header('Content-Type', 'application/json')
         request.add_header('Authorization', 'Bearer ' + publish_secret())
+        # Cloudflare answers Python's own user agent with 403 (error 1010), so
+        # the relay refuses the publish before the Worker ever runs. A name of
+        # our own is enough; the secret is what authorises the call.
+        request.add_header('User-Agent', USER_AGENT)
 
         with urllib.request.urlopen(
             request,
