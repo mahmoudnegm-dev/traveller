@@ -554,7 +554,7 @@ def test_upload_refuses_a_non_image(client):
 def test_upload_refuses_a_huge_file(client, monkeypatch):
     actor = make_user('biguploader')
 
-    monkeypatch.setattr(main, 'MAX_UPLOAD_BYTES', 40)
+    monkeypatch.setattr(main, 'CHAT_MEDIA_MAX_BYTES', 40)
 
     response = client.post(
         '/api/community/upload',

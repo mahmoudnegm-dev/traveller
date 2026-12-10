@@ -2,7 +2,7 @@
 
 Every route below is registered in `main.py`, generated from the source.
 
-Routes: 214
+Routes: 221
 
 ## Roles and refusals
 
@@ -216,6 +216,7 @@ owner-only tabs.
 | `/api/community/presence` | POST,OPTIONS | `update_presence` |
 | `/api/community/privacy` | GET,PUT,OPTIONS | `community_privacy` |
 | `/api/community/public-groups` | GET | `public_groups` |
+| `/api/community/public-groups/search` | GET,OPTIONS | `search_public_groups` |
 | `/api/community/push/key` | GET | `push_key` |
 | `/api/community/push/subscribe` | POST,DELETE,OPTIONS | `push_subscribe` |
 | `/api/community/push/test` | POST,OPTIONS | `push_test` |
@@ -228,6 +229,7 @@ owner-only tabs.
 | `/api/community/reports` | POST,OPTIONS | `community_report` |
 | `/api/community/request-verification` | POST,OPTIONS | `request_verification` |
 | `/api/community/room/<room_id>` | GET | `room_info` |
+| `/api/community/room/<room_id>/announcement` | GET,POST,DELETE,OPTIONS | `room_announcement_route` |
 | `/api/community/room/<room_id>/disappearing` | POST,OPTIONS | `set_disappearing` |
 | `/api/community/room/<room_id>/hide` | POST,DELETE,OPTIONS | `hide_room` |
 | `/api/community/room/<room_id>/info` | POST,OPTIONS | `set_room_info` |
@@ -257,6 +259,11 @@ owner-only tabs.
 | `/api/community/typing` | POST,OPTIONS | `update_typing` |
 | `/api/community/unread` | GET | `get_unread_counts` |
 | `/api/community/upload` | POST,OPTIONS | `upload_community_file` |
+| `/api/community/upload/quota` | GET,OPTIONS | `chat_upload_quota` |
+| `/api/community/upload/session` | POST,OPTIONS | `start_upload_session` |
+| `/api/community/upload/session/<upload_id>` | DELETE,OPTIONS | `abort_upload_session` |
+| `/api/community/upload/session/<upload_id>/chunk/<int:index>` | POST,PUT,OPTIONS | `upload_session_chunk` |
+| `/api/community/upload/session/<upload_id>/finish` | POST,OPTIONS | `finish_upload_session` |
 | `/api/community/username-available` | GET | `username_available` |
 | `/api/community/users` | GET | `get_community_users` |
 | `/api/community/users/<username>` | GET | `community_member_profile` |
@@ -409,6 +416,109 @@ moderator or the owner, cannot remove themselves through this route (that is
 
 Every group response carries `permissions` and `you` as well, so a page can
 decide what to show without a second call.
+
+### Files: video, documents and voice notes
+
+One file is 10 MB and one account holds 25 MB in total. The bytes decide what
+a file is, and only these are accepted: JPEG, PNG, GIF, WEBP, PDF, ZIP (which
+is what a `.docx`, `.xlsx` or `.pptx` is), the older Office container, and the
+audio and video containers below. A file that sniffs as anything else is
+refused with `400 code: "unsupported_file_type"`.
+
+| What | Types | Served |
+| --- | --- | --- |
+| picture | `image/jpeg`, `image/png`, `image/gif`, `image/webp` | inline |
+| voice note | `audio/webm`, `audio/ogg`, `audio/wav`, `audio/mpeg`, `audio/mp4` | inline |
+| video | `video/mp4`, `video/webm`, `video/quicktime` | inline |
+| document | `application/pdf`, `application/zip`, `application/vnd.ms-office` | attachment |
+
+`POST /api/community/upload` takes the file as `file`, and two optional fields
+the page produces:
+
+- `thumbnail` - a data URL (`data:image/jpeg;base64,...`). It is decoded,
+  capped at 512 KB and sniffed; anything that is not a picture is
+  `400 code: "thumbnail_invalid"`. The answer carries `thumbnail_url`.
+- `duration` - seconds, as the page measured them. A number past the cap (600
+  seconds, ten minutes) is `400 code: "duration_too_long"`; anything that is
+  not a number is `400 code: "duration_invalid"`. A picture or a document
+  keeps `0`.
+
+The answer is:
+
+```json
+{"status": "success", "file_id": "...", "file_url": "/api/community/media/...",
+ "file_name": "holiday.mp4", "file_type": "video/mp4", "media_kind": "video",
+ "file_size": 2200000, "thumbnail_url": "/api/community/media/...",
+ "duration": 12.5,
+ "quota": {"used": 2200000, "limit": 26214400, "left": 24014400}}
+```
+
+`GET /api/community/upload/quota` answers the same `used`, `limit`, `left`
+plus `file_limit` and `chunk_size`, so a page can refuse a file before sending
+it. A file that does not fit answers `413 code: "quota_exceeded"`.
+
+`/api/community/media/<file_id>` answers a byte range (`Range: bytes=0-1023`,
+`206` with `Content-Range`), so a video or a voice note can be seeked.
+
+### A file too big for one request body
+
+Vercel refuses a body past 4.5 MB, so anything bigger is sent in 3 MB pieces:
+
+1. `POST /api/community/upload/session` with `{"size": 9000000, "file_name":
+   "clip.mp4"}` answers `{"upload_id", "chunk_size", "chunks", "size",
+   "expires_at"}`. A size past the cap is `413 code: "file_too_large"`, one
+   past what the account has left is `413 code: "quota_exceeded"`.
+2. `PUT /api/community/upload/session/<upload_id>/chunk/<index>` with the raw
+   bytes as the body (`application/octet-stream`). A piece may be sent again:
+   the same index replaces the earlier one, so a dropped connection costs one
+   piece. A piece past `chunk_size` is `413 code: "chunk_too_large"`.
+3. `POST /api/community/upload/session/<upload_id>/finish`, optionally with
+   `{"thumbnail": ..., "duration": ...}`. The pieces are joined, checked as one
+   file and stored; the answer is the same shape as a one-shot upload. A gap
+   is `400 code: "missing_chunks"` with `missing` listing the indexes.
+4. `DELETE /api/community/upload/session/<upload_id>` gives up and takes the
+   pieces with it.
+
+A session belongs to the account that opened it, and closes after six hours.
+Another account's id is `404 code: "no_such_upload"`.
+
+A message that carries a file takes `media_duration` (or `duration`) and
+`thumbnail_url` as well; a duration past the cap is `400
+code: "duration_too_long"`, and a `thumbnail_url` that is not this app's own
+media route is dropped rather than stored. Every message row carries
+`media_duration` and `thumbnail_url`.
+
+### Finding a public group
+
+`GET /api/community/public-groups/search?q=aswan&limit=20&offset=0` reads
+every public group's name and description, ignoring case, and answers:
+
+```json
+{"status": "success", "query": "aswan", "total": 7, "offset": 0, "limit": 20,
+ "count": 2, "has_more": true, "next_offset": 2, "groups": [...]}
+```
+
+A name match sorts before a description match, then the group with more
+members. An empty `q` is the whole public directory. `limit` is capped at 50.
+A crawl is `offset` = `next_offset` until `has_more` is false; groups that
+appear mid-crawl can shift a page, so a crawler keeps the `room_id`s it has
+already seen.
+
+### The banner above a group
+
+An announcement is not a message and not a pin: it is one line that sits above
+the conversation, so it can be changed without touching the history.
+
+- `GET /api/community/room/<room_id>/announcement` - any member. Answers
+  `{"announcement": {"text", "by", "at"} | null, "can_announce": bool}`.
+- `POST` the same route with `{"text": "Trip moved to Friday."}` - the same
+  right as pinning (`pin_messages`), 500 characters. An empty `text` clears it.
+- `DELETE` the same route - clears it.
+
+`announcement` also rides on `GET /api/community/room/<room_id>`,
+`GET /api/community/rooms`, `GET /api/community/groups/<room_id>` and the
+public group list and search, so a page that already has the group has the
+banner.
 
 ## Copies of the data
 

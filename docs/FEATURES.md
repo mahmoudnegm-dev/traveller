@@ -38,14 +38,38 @@ Built and tested in this pass (each has its own test file):
 - Six per-group rules (who talks, adds, removes, edits, pins, deletes) and
   moderators who can add and remove members. (`tests/test_group_members_roles.py`)
 
+## Third phase: files, the directory and the banner
+
+Built and tested in this pass, on the same GridFS store, with no new provider
+and no new key:
+
+- Video, documents and voice notes: one file is 10 MB and one account holds
+  25 MB. The bytes decide the type, and only pictures, PDFs, zips (a `.docx`,
+  `.xlsx` or `.pptx`), the older Office container and the audio and video
+  containers are accepted. A document is served as a download, never rendered
+  in the chat's origin; a picture, a voice note and a video play in place and
+  answer byte ranges so they can be seeked. (`tests/test_chat_media.py`)
+- The thumbnail and the length come from the page, because the server has no
+  converter: the picture is decoded, capped and sniffed, and the length is
+  bounded at ten minutes. Neither is taken on the sender's word.
+  (`tests/test_chat_media.py`)
+- A file too big for one request body goes up in 3 MB pieces through an upload
+  session, because Vercel refuses a body past 4.5 MB. A piece can be sent
+  again, a gap stops the finish, and the session belongs to the account that
+  opened it. (`tests/test_chat_media.py`)
+- Searching public groups: every public group's name and description, ignoring
+  case, a name match first, paged by offset so a caller can crawl the whole
+  result instead of one capped list. (`tests/test_public_group_search.py`)
+- A group's announcement: one line above the conversation, changed by whoever
+  may pin, and carried on the room page, the chat list, the group response and
+  the public directory. It is not a message and not a pin.
+  (`tests/test_group_announcement.py`)
+
 Still open on the chat:
 
-- Video and documents: the cap is 2 MB and there is no thumbnail and no
-  duration. Needs a storage decision, not code.
-- Voice notes: the browser records them and the server keeps them as they
-  arrive; nothing is converted on the server.
-- Searching public groups as a crawl of their own.
-- Pinned group announcements as a banner above the room.
+- Nothing on the list this phase was given. What is left is frontend work: the
+  pages that draw the thumbnail, read the length, upload in pieces and show the
+  banner.
 
 ## Roles
 

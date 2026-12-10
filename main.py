@@ -1154,6 +1154,35 @@ MAX_FEEDBACK_MESSAGE = 2000
 # database takes logins and posts down with it, not only the picture.
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 
+# A chat file is not a picture: a phone video, a PDF, a voice note. One file
+# is capped at 10 MB and one account at 25 MB in total, because the free
+# cluster is 512 MB shared by everybody and a chat that fills it takes logins
+# down with it, not only the file.
+CHAT_MEDIA_MAX_BYTES = 10 * 1024 * 1024
+
+CHAT_MEDIA_USER_QUOTA_BYTES = 25 * 1024 * 1024
+
+# Vercel refuses a request body past 4.5 MB, so anything bigger arrives in
+# pieces through the upload session routes. Three megabytes a piece is a round
+# number under that ceiling, and small enough that a retry costs little.
+CHAT_MEDIA_CHUNK_BYTES = 3 * 1024 * 1024
+
+# The page draws the thumbnail and reads the length; the server checks that
+# the picture is a picture and the number is a sane length.
+CHAT_THUMBNAIL_MAX_BYTES = 512 * 1024
+
+CHAT_VIDEO_MAX_SECONDS = 600
+
+CHAT_VOICE_MAX_SECONDS = 600
+
+CHAT_MEDIA_KINDS = ('image', 'audio', 'video', 'document')
+
+UPLOAD_SESSION_COLLECTION = 'community_upload_sessions'
+
+UPLOAD_CHUNK_COLLECTION = 'community_upload_chunks'
+
+UPLOAD_SESSION_TTL_SECONDS = 6 * 60 * 60
+
 
 def upload_size_label(size=None):
     """How the cap reads in a sentence, so the message names the real limit."""
@@ -1521,7 +1550,13 @@ def build_message_response(msg):
         ),
 
         # The card under a link, built by the server from the page itself.
-        "link_preview": msg.get('link_preview')
+        "link_preview": msg.get('link_preview'),
+
+        # A video's or a voice note's length, and the picture the page drew
+        # for it, so a reader needs no second request to draw the row.
+        "media_duration": msg.get('media_duration', 0),
+
+        "thumbnail_url": msg.get('thumbnail_url') or ''
     }
 
 
@@ -1753,6 +1788,23 @@ def create_indexes():
         # Closing an account finds every file it ever uploaded this way.
         mongo.db['fs.files'].create_index(
             "metadata.username"
+        )
+
+        # A piece of a chunked upload is found by its session and its place,
+        # and a piece sent twice replaces the first rather than joining it.
+        mongo.db[UPLOAD_CHUNK_COLLECTION].create_index(
+            [("upload_id", 1), ("index", 1)],
+            unique=True
+        )
+
+        mongo.db[UPLOAD_SESSION_COLLECTION].create_index(
+            "upload_id",
+            unique=True
+        )
+
+        # The group directory and its search both start from "public".
+        mongo.db.custom_rooms.create_index(
+            [("is_public", 1), ("closed", 1)]
         )
 
         # A typing row whose client vanished should not live forever.
@@ -6375,6 +6427,44 @@ def send_community_msg():
 
         now = utc_now()
 
+        # A length the page measured is a label, not a fact: it is bounded
+        # here, and a message whose file is not audio or video keeps zero.
+        media_duration, duration_error = checked_media_duration(
+            data.get('media_duration', data.get('duration')),
+            data.get('file_type')
+        )
+
+        if duration_error == 'duration_too_long':
+
+            cap = CHAT_VOICE_MAX_SECONDS
+
+            if media_kind_of(data.get('file_type')) == 'video':
+
+                cap = CHAT_VIDEO_MAX_SECONDS
+
+            return jsonify({
+                "status": "error",
+                "message": "That recording is longer than the %d minutes allowed."
+                % int(cap // 60),
+                "code": duration_error
+            }), 400
+
+        if duration_error:
+
+            return jsonify({
+                "status": "error",
+                "message": "That duration is not a number.",
+                "code": duration_error
+            }), 400
+
+        # A thumbnail is served by this app or not at all: a URL from
+        # somewhere else would put a stranger's picture in the chat.
+        thumbnail_url = str(data.get('thumbnail_url') or '').strip()
+
+        if not thumbnail_url.startswith('/api/community/media/'):
+
+            thumbnail_url = ''
+
         message_type = message_kind_of(
             data.get('message_type'),
             data.get('file_type')
@@ -6419,6 +6509,10 @@ def send_community_msg():
                 'voice_duration',
                 0
             ),
+
+            "media_duration": media_duration,
+
+            "thumbnail_url": thumbnail_url,
 
             "reply_to": data.get(
                 'reply_to'
@@ -10269,6 +10363,7 @@ def build_group_response(room, viewer, full=True):
         "name": room.get('room_name') or '',
         "description": room.get('description') or '',
         "photo": room.get('photo_url') or '',
+        "announcement": room_announcement(room),
         "privacy": group_privacy(room),
         "creator": room.get('creator'),
         "member_count": len(members),
@@ -14151,6 +14246,8 @@ def get_custom_rooms():
                 "photo": room.get(
                     "photo_url"
                 ) or '',
+
+                "announcement": room_announcement(room),
                 "creator": room.get(
                     "creator"
                 ),
@@ -14233,40 +14330,20 @@ def upload_community_file():
 
         if (
             request.content_length
-            and request.content_length > MAX_UPLOAD_BYTES
+            and request.content_length > CHAT_MEDIA_MAX_BYTES
         ):
 
             return jsonify({
                 "status": "error",
                 "message": "That file is too large. The limit is %s."
-                % upload_size_label()
+                % upload_size_label(CHAT_MEDIA_MAX_BYTES),
+                "code": "file_too_large"
             }), 413
 
         filename = (
             file.filename
             or 'community_file'
         )[:120]
-
-        # The uploader does not get to say what the file is. Sniff the bytes.
-        head = file.stream.read(16)
-
-        file.stream.seek(0)
-
-        content_type, extension = sniff_upload(head)
-
-        if not content_type:
-
-            return jsonify({
-                "status": "error",
-                "message": (
-                    "Only images (JPEG, PNG, GIF, WEBP), "
-                    "PDF documents and voice notes can be uploaded."
-                )
-            }), 400
-
-        if not file.filename:
-
-            filename = 'community_file' + extension
 
         # content_length is the caller's claim, and a chunked upload makes no
         # claim at all, so the bytes are counted as they arrive and the cap
@@ -14284,41 +14361,40 @@ def upload_community_file():
 
             total += len(chunk)
 
-            if total > MAX_UPLOAD_BYTES:
+            if total > CHAT_MEDIA_MAX_BYTES:
 
                 return jsonify({
                     "status": "error",
                     "message": "That file is too large. The limit is %s."
-                % upload_size_label()
+                % upload_size_label(CHAT_MEDIA_MAX_BYTES),
+                    "code": "file_too_large"
                 }), 413
 
             buffer.write(chunk)
 
-        buffer.seek(0)
-
-        file_id = fs.put(
-            buffer,
-            filename=filename,
-            content_type=content_type,
-            metadata={
-                "username": username,
-                "file_type": file_type,
-                "uploaded_at": utc_now()
-            }
+        # The uploader does not get to say what the file is, how long it is,
+        # or that its thumbnail is a picture: the bytes decide the first, and
+        # the second and third are checked against what the bytes turned out
+        # to be.
+        answer, error = store_chat_file(
+            username,
+            buffer.getvalue(),
+            filename,
+            thumbnail=request.form.get('thumbnail'),
+            duration=request.form.get('duration')
         )
 
-        return jsonify({
-            "status": "success",
-            "file_id": str(
-                file_id
-            ),
-            "file_url": (
-                f"/api/community/media/"
-                f"{file_id}"
-            ),
-            "file_name": filename,
-            "file_type": content_type
-        }), 201
+        if error:
+
+            message, code, status = error
+
+            return jsonify({
+                "status": "error",
+                "message": message,
+                "code": code
+            }), status
+
+        return jsonify(answer), 201
 
     except Exception as e:
 
@@ -14366,10 +14442,15 @@ def get_community_media(
         # Decide from the bytes, not from what was stored or claimed: files
         # already in GridFS keep their old metadata, and this is what stops an
         # old HTML upload from executing on this domain.
-        content_type, _ = sniff_upload(data[:16])
+        content_type, _ = sniff_upload(data[:4096])
 
-        inline = content_type in SNIFFED_TYPES and (
-            content_type.startswith('image/')
+        # A picture, a voice note and a video play where they are; a document
+        # is a download, because a document that renders inside the chat is a
+        # document running in this page's origin.
+        inline = bool(content_type) and content_type.split('/')[0] in (
+            'image',
+            'audio',
+            'video'
         )
 
         if not content_type:
@@ -14380,10 +14461,63 @@ def get_community_media(
             or 'file'
         ).replace('"', '').replace('\\', '')
 
+        # A phone asks for a byte range to seek inside a video or a voice
+        # note. Answering 200 with the whole file is legal and makes seeking
+        # impossible, so the range is answered here.
+        total = len(data)
+
+        body = data
+
+        status = 200
+
+        extra_headers = {}
+
+        range_match = re.match(
+            r'bytes=(\d*)-(\d*)$',
+            (request.headers.get('Range') or '').strip()
+        )
+
+        if inline and range_match and total:
+
+            first, last = range_match.group(1), range_match.group(2)
+
+            start = int(first) if first else 0
+
+            end = int(last) if last else total - 1
+
+            if not first and last:
+
+                start = max(0, total - int(last))
+
+            if start >= total or end < start:
+
+                return Response(
+                    '',
+                    status=416,
+                    headers={
+                        "Content-Range": "bytes */%d" % total,
+                        "Accept-Ranges": "bytes"
+                    }
+                )
+
+            end = min(end, total - 1)
+
+            body = data[start:end + 1]
+
+            status = 206
+
+            extra_headers['Content-Range'] = "bytes %d-%d/%d" % (
+                start,
+                end,
+                total
+            )
+
         return Response(
-            data,
+            body,
+            status=status,
             mimetype=content_type,
-            headers={
+            headers=dict({
+                "Accept-Ranges": "bytes",
                 "Content-Disposition": (
                     ('inline' if inline else 'attachment')
                     + f'; filename="{safe_name}"'
@@ -14397,7 +14531,7 @@ def get_community_media(
                 "Cache-Control": (
                     "private, max-age=300"
                 )
-            }
+            }, **extra_headers)
         )
 
     except Exception:
@@ -15612,15 +15746,48 @@ SNIFFED_TYPES = {
     'image/png': '.png',
     'image/gif': '.gif',
     'image/webp': '.webp',
-    'application/pdf': '.pdf'
+    'application/pdf': '.pdf',
+    # A .docx, .xlsx or .pptx is a zip with a folder in it, and an older
+    # Office file is an OLE container. Both are served as downloads and named
+    # by whoever sent them; nothing here opens them in this origin.
+    'application/zip': '.zip',
+    'application/vnd.ms-office': '.doc',
+    'audio/webm': '.webm',
+    'audio/ogg': '.ogg',
+    'audio/wav': '.wav',
+    'audio/mpeg': '.mp3',
+    'audio/mp4': '.m4a',
+    'video/mp4': '.mp4',
+    'video/webm': '.webm',
+    'video/quicktime': '.mov'
 }
+
+# The brands an ISO base media file carries in its first bytes. The audio ones
+# are the recorders' output; everything else under ftyp is a video.
+MP4_AUDIO_BRANDS = (b'M4A ', b'M4B ', b'M4P ')
+
+MP4_VIDEO_BRANDS = (
+    b'mp41',
+    b'mp42',
+    b'isom',
+    b'iso2',
+    b'avc1',
+    b'dash',
+    b'MSNV',
+    b'M4V '
+)
 
 
 def sniff_upload(head):
     """
     Identify a file from its first bytes. Returns (content_type, extension) or
     (None, None) for anything not on the list.
+
+    The caller hands over 64 bytes, not 16: the container formats that carry
+    both audio and video keep the answer past the first sixteen.
     """
+
+    head = head or b''
 
     if head[:3] == b'\xff\xd8\xff':
         return 'image/jpeg', '.jpg'
@@ -15637,9 +15804,28 @@ def sniff_upload(head):
     if head[:5] == b'%PDF-':
         return 'application/pdf', '.pdf'
 
+    if head[:4] == b'PK\x03\x04':
+        return 'application/zip', '.zip'
+
+    if head[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1':
+        return 'application/vnd.ms-office', '.doc'
+
     # A voice note is the point of a chat, so the recorder's own formats are
     # on the list: what a browser records, and what a phone records.
     if head[:4] == b'\x1aE\xdf\xa3':
+
+        # The same container carries a voice note and a video. What separates
+        # them is the track inside it: a picture track says V_VP8, V_VP9,
+        # V_AV1 or V_MPEG, and a recording without one is the recorder's
+        # audio. The caller hands over a few kilobytes for this reason.
+        if (
+            b'V_VP8' in head
+            or b'V_VP9' in head
+            or b'V_AV1' in head
+            or b'V_MPEG' in head
+        ):
+            return 'video/webm', '.webm'
+
         return 'audio/webm', '.webm'
 
     if head[:4] == b'OggS':
@@ -15651,8 +15837,22 @@ def sniff_upload(head):
     if head[:3] == b'ID3' or head[:2] in (b'\xff\xfb', b'\xff\xf3', b'\xff\xf2'):
         return 'audio/mpeg', '.mp3'
 
-    if head[4:8] == b'ftyp' and head[8:11] in (b'M4A', b'mp4'):
-        return 'audio/mp4', '.m4a'
+    if head[4:8] == b'ftyp':
+
+        brand = head[8:12]
+
+        if brand in MP4_AUDIO_BRANDS:
+            return 'audio/mp4', '.m4a'
+
+        if brand == b'qt  ':
+            return 'video/quicktime', '.mov'
+
+        if brand in MP4_VIDEO_BRANDS:
+            return 'video/mp4', '.mp4'
+
+        # An ISO media file with a brand this code does not know is still a
+        # video container, and the browser is the one that has to play it.
+        return 'video/mp4', '.mp4'
 
     return None, None
 
@@ -21734,6 +21934,7 @@ def room_info(room_id):
             "room_name": row.get('room_name'),
             "description": row.get('description') or '',
             "photo": row.get('photo_url') or '',
+            "announcement": room_announcement(row),
             "creator": row.get('creator'),
             "is_group": bool(row.get('is_group')),
             "you_run_it": room_runs(username, row),
@@ -22969,6 +23170,7 @@ def public_groups():
                 "creator": row.get('creator'),
                 "member_count": len(members),
                 "joined": username in members,
+                "announcement": room_announcement(row),
                 "disappear_seconds": int(row.get('disappear_seconds') or 0)
             })
 
@@ -28281,6 +28483,1070 @@ def admin_backup_export():
     )
 
     return response
+
+
+
+
+# ============================================================
+# 50. CHAT MEDIA: video, documents, thumbnails, the quota and the pieces
+# ============================================================
+#
+# The rules that hold a chat's files:
+#
+#   * one file is 10 MB, and one account holds 25 MB in total;
+#   * a file is identified from its bytes, never from what the sender says it
+#     is, and bytes that are not on the list are refused;
+#   * the page draws the thumbnail and reads the duration, because neither can
+#     be made here without a converter this app does not have. The server
+#     checks the picture is a picture and the length is a sane length, and
+#     keeps both next to the file;
+#   * a body over 4.5 MB never reaches this app on Vercel, so anything bigger
+#     arrives in 3 MB pieces through the session routes further down.
+
+
+def chat_media_used(username):
+    """How many bytes of chat media one account is holding."""
+
+    total = 0
+
+    for row in mongo.db['fs.files'].find(
+        {"metadata.username": username},
+        {"length": 1, "metadata": 1}
+    ):
+
+        metadata = row.get('metadata') or {}
+
+        # A group's picture is not a chat file, and a thumbnail is this
+        # server's own copy of one, so neither spends the account's room.
+        if metadata.get('file_type') == 'room_photo':
+            continue
+
+        if metadata.get('kind') == 'thumbnail':
+            continue
+
+        total += int(row.get('length') or 0)
+
+    return total
+
+
+def chat_media_quota_left(username):
+    """What is left of the account's 25 MB, never below zero."""
+
+    return max(0, CHAT_MEDIA_USER_QUOTA_BYTES - chat_media_used(username))
+
+
+def media_kind_of(content_type):
+    """image, audio, video or document, from the type the bytes decided."""
+
+    head = (content_type or '').split('/')[0].strip().lower()
+
+    return head if head in CHAT_MEDIA_KINDS else 'document'
+
+
+def checked_media_duration(value, content_type):
+    """(seconds, None) or (None, reason) for a length the page measured.
+
+    The number comes from the sender's browser, so it is only ever used as a
+    label: it is bounded, and a file whose kind has no length to speak of
+    (a picture, a document) keeps zero.
+    """
+
+    if value in (None, '', 0, '0', 0.0):
+
+        return 0.0, None
+
+    try:
+
+        seconds = float(value)
+
+    except (TypeError, ValueError):
+
+        return None, 'duration_invalid'
+
+    if seconds != seconds or seconds < 0:
+
+        return None, 'duration_invalid'
+
+    kind = media_kind_of(content_type)
+
+    cap = CHAT_VOICE_MAX_SECONDS if kind == 'audio' else CHAT_VIDEO_MAX_SECONDS
+
+    if seconds > cap:
+
+        return None, 'duration_too_long'
+
+    return round(seconds, 2), None
+
+
+def read_thumbnail(value):
+    """(bytes, (content_type, extension)) for a data URL, or (None, reason).
+
+    A thumbnail is the page's own drawing of the file, so it is checked the
+    same way an upload is: decoded, measured, and sniffed. Whatever the
+    data URL claims about its own type is not read.
+    """
+
+    if not value:
+
+        return None, None
+
+    if not isinstance(value, str):
+
+        return None, 'thumbnail_invalid'
+
+    text = value.strip()
+
+    if not text.startswith('data:') or ';base64,' not in text:
+
+        return None, 'thumbnail_invalid'
+
+    _, _, payload = text.partition(';base64,')
+
+    if len(payload) > (CHAT_THUMBNAIL_MAX_BYTES * 2):
+
+        return None, 'thumbnail_too_large'
+
+    try:
+
+        raw = base64.b64decode(payload)
+
+    except Exception:
+
+        return None, 'thumbnail_invalid'
+
+    if not raw:
+
+        return None, 'thumbnail_invalid'
+
+    if len(raw) > CHAT_THUMBNAIL_MAX_BYTES:
+
+        return None, 'thumbnail_too_large'
+
+    content_type, extension = sniff_upload(raw[:64])
+
+    if not content_type or not content_type.startswith('image/'):
+
+        return None, 'thumbnail_invalid'
+
+    return raw, (content_type, extension)
+
+
+def store_thumbnail(raw, content_type, extension, username):
+    """Keep the page's thumbnail and return the URL that serves it."""
+
+    file_id = fs.put(
+        io.BytesIO(raw),
+        filename='thumbnail' + extension,
+        content_type=content_type,
+        metadata={
+            "username": username,
+            "file_type": 'thumbnail',
+            "kind": 'thumbnail',
+            "uploaded_at": utc_now()
+        }
+    )
+
+    return "/api/community/media/%s" % file_id
+
+
+def store_chat_file(username, data, filename, thumbnail=None, duration=None):
+    """Check one chat file and put it in GridFS.
+
+    Returns (answer, None) or (None, (message, code, status)). The same
+    function answers the one-shot upload and the last piece of a chunked one,
+    so the two paths cannot drift apart.
+    """
+
+    if not data:
+
+        return None, (
+            'That file is empty.',
+            'empty_file',
+            400
+        )
+
+    if len(data) > CHAT_MEDIA_MAX_BYTES:
+
+        return None, (
+            'That file is too large. The limit is %s.'
+            % upload_size_label(CHAT_MEDIA_MAX_BYTES),
+            'file_too_large',
+            413
+        )
+
+    content_type, extension = sniff_upload(data[:4096])
+
+    if not content_type:
+
+        return None, (
+            'Only pictures, videos, voice notes, PDFs and documents can be '
+            'uploaded.',
+            'unsupported_file_type',
+            400
+        )
+
+    kind = media_kind_of(content_type)
+
+    seconds, duration_error = checked_media_duration(duration, content_type)
+
+    if duration_error == 'duration_too_long':
+
+        cap = CHAT_VOICE_MAX_SECONDS if kind == 'audio' else CHAT_VIDEO_MAX_SECONDS
+
+        return None, (
+            'That recording is longer than the %d minutes allowed.'
+            % int(cap // 60),
+            duration_error,
+            400
+        )
+
+    if duration_error:
+
+        return None, (
+            'That duration is not a number.',
+            duration_error,
+            400
+        )
+
+    if len(data) > chat_media_quota_left(username):
+
+        return None, (
+            'Your chat files are full (%s in total). Delete some to make room.'
+            % upload_size_label(CHAT_MEDIA_USER_QUOTA_BYTES),
+            'quota_exceeded',
+            413
+        )
+
+    thumbnail_url = ''
+
+    if thumbnail:
+
+        raw, sniffed = read_thumbnail(thumbnail)
+
+        if not raw:
+
+            return None, (
+                'That thumbnail is not a picture.',
+                sniffed or 'thumbnail_invalid',
+                400
+            )
+
+        thumbnail_url = store_thumbnail(raw, sniffed[0], sniffed[1], username)
+
+    name = (filename or 'community_file')[:120]
+
+    if '.' not in name:
+
+        # The extension is added inside the same 120 characters, so a long
+        # name cannot push the stored name past what a header can carry.
+        name = name[:120 - len(extension)] + extension
+
+    file_id = fs.put(
+        io.BytesIO(data),
+        filename=name,
+        content_type=content_type,
+        metadata={
+            "username": username,
+            "file_type": kind,
+            "kind": kind,
+            "uploaded_at": utc_now()
+        }
+    )
+
+    return {
+        "status": "success",
+        "file_id": str(file_id),
+        "file_url": "/api/community/media/%s" % file_id,
+        "file_name": name,
+        "file_type": content_type,
+        "media_kind": kind,
+        "file_size": len(data),
+        "thumbnail_url": thumbnail_url,
+        "duration": seconds,
+        "quota": {
+            "used": chat_media_used(username),
+            "limit": CHAT_MEDIA_USER_QUOTA_BYTES,
+            "left": chat_media_quota_left(username)
+        }
+    }, None
+
+
+def upload_session_or_none(upload_id, username):
+    """The caller's own open session, or None.
+
+    A session belongs to the account that started it: another account's
+    upload id is not a handle on somebody else's bytes.
+    """
+
+    row = mongo.db[UPLOAD_SESSION_COLLECTION].find_one({
+        "upload_id": upload_id
+    })
+
+    if not row:
+        return None
+
+    if row.get('username') != username:
+        return None
+
+    expires_at = row.get('expires_at')
+
+    if isinstance(expires_at, datetime) and expires_at < utc_now():
+
+        drop_upload_session(upload_id)
+
+        return None
+
+    return row
+
+
+def drop_upload_session(upload_id):
+    """Throw away a session and whatever pieces it collected."""
+
+    mongo.db[UPLOAD_CHUNK_COLLECTION].delete_many({"upload_id": upload_id})
+
+    mongo.db[UPLOAD_SESSION_COLLECTION].delete_one({"upload_id": upload_id})
+
+
+def upload_session_bytes(upload_id):
+    """How many bytes a session is holding right now."""
+
+    total = 0
+
+    for row in mongo.db[UPLOAD_CHUNK_COLLECTION].find(
+        {"upload_id": upload_id},
+        {"size": 1}
+    ):
+
+        total += int(row.get('size') or 0)
+
+    return total
+
+
+@app.route(
+    '/api/community/upload/quota',
+    methods=['GET', 'OPTIONS']
+)
+def chat_upload_quota():
+    """What this account may still upload, so the page can say so first."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to upload a file.",
+                "code": "auth_required"
+            }), 401
+
+        used = chat_media_used(username)
+
+        return jsonify({
+            "status": "success",
+            "used": used,
+            "limit": CHAT_MEDIA_USER_QUOTA_BYTES,
+            "left": max(0, CHAT_MEDIA_USER_QUOTA_BYTES - used),
+            "file_limit": CHAT_MEDIA_MAX_BYTES,
+            "chunk_size": CHAT_MEDIA_CHUNK_BYTES
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/upload/session',
+    methods=['POST', 'OPTIONS']
+)
+def start_upload_session():
+    """Open a chunked upload for a file too big for one request body.
+
+    The size is declared here, not measured at the end, so an upload that
+    cannot fit is refused before a single byte is stored.
+    """
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to upload a file.",
+                "code": "auth_required"
+            }), 401
+
+        if rate_limited(
+            UPLOAD_BUCKETS,
+            client_ip() + '|' + str(username),
+            20,
+            3600
+        ):
+
+            return jsonify({
+                "status": "error",
+                "message": "Too many uploads. Try again later.",
+                "code": "rate_limited"
+            }), 429
+
+        data = request.get_json(silent=True) or {}
+
+        try:
+
+            size = int(data.get('size') or 0)
+
+        except (TypeError, ValueError):
+
+            size = 0
+
+        if size <= 0:
+
+            return jsonify({
+                "status": "error",
+                "message": "Say how big the file is before sending it.",
+                "code": "size_required"
+            }), 400
+
+        if size > CHAT_MEDIA_MAX_BYTES:
+
+            return jsonify({
+                "status": "error",
+                "message": "That file is too large. The limit is %s."
+                % upload_size_label(CHAT_MEDIA_MAX_BYTES),
+                "code": "file_too_large"
+            }), 413
+
+        if size > chat_media_quota_left(username):
+
+            return jsonify({
+                "status": "error",
+                "message": (
+                    "Your chat files are full (%s in total). "
+                    "Delete some to make room."
+                ) % upload_size_label(CHAT_MEDIA_USER_QUOTA_BYTES),
+                "code": "quota_exceeded"
+            }), 413
+
+        upload_id = uuid.uuid4().hex
+
+        pieces = (size + CHAT_MEDIA_CHUNK_BYTES - 1) // CHAT_MEDIA_CHUNK_BYTES
+
+        now = utc_now()
+
+        mongo.db[UPLOAD_SESSION_COLLECTION].insert_one({
+            "upload_id": upload_id,
+            "username": username,
+            "size": size,
+            "file_name": str(data.get('file_name') or '')[:120],
+            "created_at": now,
+            "expires_at": now + timedelta(seconds=UPLOAD_SESSION_TTL_SECONDS)
+        })
+
+        return jsonify({
+            "status": "success",
+            "upload_id": upload_id,
+            "chunk_size": CHAT_MEDIA_CHUNK_BYTES,
+            "chunks": pieces,
+            "size": size,
+            "expires_at": iso_utc(
+                now + timedelta(seconds=UPLOAD_SESSION_TTL_SECONDS)
+            )
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/upload/session/<upload_id>/chunk/<int:index>',
+    methods=['PUT', 'POST', 'OPTIONS']
+)
+def upload_session_chunk(upload_id, index):
+    """One piece of a file, as raw bytes.
+
+    A piece may be sent again: the same index replaces what was there, so a
+    dropped connection costs one piece and not the upload.
+    """
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to upload a file.",
+                "code": "auth_required"
+            }), 401
+
+        session = upload_session_or_none(upload_id, username)
+
+        if not session:
+
+            return jsonify({
+                "status": "error",
+                "message": "That upload is not open any more. Start it again.",
+                "code": "no_such_upload"
+            }), 404
+
+        pieces = (int(session.get('size') or 0) + CHAT_MEDIA_CHUNK_BYTES - 1) \
+            // CHAT_MEDIA_CHUNK_BYTES
+
+        if index < 0 or index >= max(pieces, 1):
+
+            return jsonify({
+                "status": "error",
+                "message": "That piece is not part of this upload.",
+                "code": "bad_chunk_index"
+            }), 400
+
+        body = request.get_data(cache=False) or b''
+
+        if not body:
+
+            return jsonify({
+                "status": "error",
+                "message": "That piece is empty.",
+                "code": "empty_chunk"
+            }), 400
+
+        if len(body) > CHAT_MEDIA_CHUNK_BYTES:
+
+            return jsonify({
+                "status": "error",
+                "message": "That piece is too large. The limit is %s."
+                % upload_size_label(CHAT_MEDIA_CHUNK_BYTES),
+                "code": "chunk_too_large"
+            }), 413
+
+        mongo.db[UPLOAD_CHUNK_COLLECTION].replace_one(
+            {"upload_id": upload_id, "index": index},
+            {
+                "upload_id": upload_id,
+                "index": index,
+                "size": len(body),
+                "data": body
+            },
+            upsert=True
+        )
+
+        received = upload_session_bytes(upload_id)
+
+        if received > int(session.get('size') or 0):
+
+            drop_upload_session(upload_id)
+
+            return jsonify({
+                "status": "error",
+                "message": "More was sent than the file was said to be.",
+                "code": "size_mismatch"
+            }), 413
+
+        return jsonify({
+            "status": "success",
+            "upload_id": upload_id,
+            "index": index,
+            "received": received,
+            "size": int(session.get('size') or 0)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/upload/session/<upload_id>/finish',
+    methods=['POST', 'OPTIONS']
+)
+def finish_upload_session(upload_id):
+    """Close a chunked upload: the pieces become one file, checked whole."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to upload a file.",
+                "code": "auth_required"
+            }), 401
+
+        session = upload_session_or_none(upload_id, username)
+
+        if not session:
+
+            return jsonify({
+                "status": "error",
+                "message": "That upload is not open any more. Start it again.",
+                "code": "no_such_upload"
+            }), 404
+
+        rows = list(
+            mongo.db[UPLOAD_CHUNK_COLLECTION]
+            .find({"upload_id": upload_id})
+            .sort("index", 1)
+        )
+
+        if not rows:
+
+            return jsonify({
+                "status": "error",
+                "message": "No pieces arrived for that upload.",
+                "code": "no_chunks"
+            }), 400
+
+        # The count comes from the size that was declared, not from what
+        # arrived: a piece missing at the end is as missing as one in the
+        # middle.
+        expected = (
+            int(session.get('size') or 0) + CHAT_MEDIA_CHUNK_BYTES - 1
+        ) // CHAT_MEDIA_CHUNK_BYTES
+
+        arrived = set(int(row.get('index') or 0) for row in rows)
+
+        missing = [index for index in range(expected) if index not in arrived]
+
+        if missing:
+
+            return jsonify({
+                "status": "error",
+                "message": "Some pieces are missing.",
+                "code": "missing_chunks",
+                "missing": missing
+            }), 400
+
+        buffer = b''.join(
+            bytes(row.get('data') or b'') for row in rows
+        )
+
+        declared = int(session.get('size') or 0)
+
+        if len(buffer) != declared:
+
+            drop_upload_session(upload_id)
+
+            return jsonify({
+                "status": "error",
+                "message": "The file that arrived is not the size that was declared.",
+                "code": "size_mismatch"
+            }), 400
+
+        data = request.get_json(silent=True) or {}
+
+        answer, error = store_chat_file(
+            username,
+            buffer,
+            session.get('file_name') or data.get('file_name') or '',
+            thumbnail=data.get('thumbnail'),
+            duration=data.get('duration')
+        )
+
+        if error:
+
+            message, code, status = error
+
+            return jsonify({
+                "status": "error",
+                "message": message,
+                "code": code
+            }), status
+
+        drop_upload_session(upload_id)
+
+        return jsonify(answer), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/upload/session/<upload_id>',
+    methods=['DELETE', 'OPTIONS']
+)
+def abort_upload_session(upload_id):
+    """Give up on a chunked upload and take its pieces with it."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        session = upload_session_or_none(upload_id, username)
+
+        if not session:
+
+            return jsonify({
+                "status": "error",
+                "message": "That upload is not open any more.",
+                "code": "no_such_upload"
+            }), 404
+
+        drop_upload_session(upload_id)
+
+        return jsonify({
+            "status": "success",
+            "upload_id": upload_id,
+            "aborted": True
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# 51. THE BANNER ABOVE A GROUP
+# ============================================================
+#
+# A pinned message is one message kept in place. An announcement is not a
+# message at all: it is one line that sits above the conversation, so it can
+# be changed or taken down without touching the history and without a reader
+# scrolling to find it. It lives on the room row, not in the messages.
+
+GROUP_ANNOUNCEMENT_MAX = 500
+
+
+def room_announcement(room):
+    """The banner of one group in the shape every response uses."""
+
+    row = (room or {}).get('announcement')
+
+    if not isinstance(row, dict):
+
+        return None
+
+    text = str(row.get('text') or '').strip()
+
+    if not text:
+
+        return None
+
+    at = row.get('at')
+
+    return {
+        "text": text[:GROUP_ANNOUNCEMENT_MAX],
+        "by": row.get('by'),
+        "at": iso_utc(at) if isinstance(at, datetime) else at
+    }
+
+
+@app.route(
+    '/api/community/room/<room_id>/announcement',
+    methods=['GET', 'POST', 'DELETE', 'OPTIONS']
+)
+def room_announcement_route(room_id):
+    """Read the banner, put one up, or take it down."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to see the group.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not may_use_room(room_id, username):
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat is not one of yours.",
+                "code": "not_a_member"
+            }), 403
+
+        if request.method == 'GET':
+
+            return jsonify({
+                "status": "success",
+                "room_id": room_id,
+                "announcement": room_announcement(row),
+                "can_announce": group_can(row, username, 'pin_messages')
+            }), 200
+
+        # Putting one up or taking it down is the same right as pinning a
+        # message, so a group's owner decides who may speak for it.
+        if not group_can(row, username, 'pin_messages'):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the group's staff can change the announcement.",
+                "code": "not_allowed"
+            }), 403
+
+        if request.method == 'DELETE':
+
+            mongo.db.custom_rooms.update_one(
+                {"room_id": room_id},
+                {"$unset": {"announcement": ""}}
+            )
+
+            return jsonify({
+                "status": "success",
+                "room_id": room_id,
+                "announcement": None
+            }), 200
+
+        data = request.get_json(silent=True) or {}
+
+        text = str(data.get('text') or data.get('announcement') or '').strip()
+
+        if not text:
+
+            mongo.db.custom_rooms.update_one(
+                {"room_id": room_id},
+                {"$unset": {"announcement": ""}}
+            )
+
+            return jsonify({
+                "status": "success",
+                "room_id": room_id,
+                "announcement": None
+            }), 200
+
+        if len(text) > GROUP_ANNOUNCEMENT_MAX:
+
+            return jsonify({
+                "status": "error",
+                "message": "An announcement is at most %d characters."
+                % GROUP_ANNOUNCEMENT_MAX,
+                "code": "too_long"
+            }), 400
+
+        row_announcement = {
+            "text": text,
+            "by": username,
+            "at": utc_now()
+        }
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": {"announcement": row_announcement}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "room_id": room_id,
+            "announcement": room_announcement({"announcement": row_announcement})
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# 52. FINDING A PUBLIC GROUP
+# ============================================================
+#
+# The list of public groups is a page of the biggest ones. A search is the
+# other half: a word, a crawl over every public group's name and description,
+# and a page at a time so a caller can walk the whole result instead of
+# trusting one capped list.
+
+PUBLIC_GROUP_SEARCH_MAX_Q = 100
+
+PUBLIC_GROUP_SEARCH_DEFAULT = 20
+
+PUBLIC_GROUP_SEARCH_LIMIT = 50
+
+
+def public_group_row(row, username):
+    """One public group in the shape the list and the search share."""
+
+    members = row.get('members') or []
+
+    return {
+        "room_id": row.get('room_id'),
+        "room_name": row.get('room_name'),
+        "description": row.get('description') or '',
+        "photo": row.get('photo_url') or '',
+        "creator": row.get('creator'),
+        "member_count": len(members),
+        "joined": username in members,
+        "disappear_seconds": int(row.get('disappear_seconds') or 0),
+        "announcement": room_announcement(row)
+    }
+
+
+@app.route(
+    '/api/community/public-groups/search',
+    methods=['GET', 'OPTIONS']
+)
+def search_public_groups():
+    """Public groups whose name or description contains what was asked for.
+
+    Paged by offset over a stable order (name matches first, then the fuller
+    group), so a caller can crawl: ask again with next_offset until has_more
+    is false. An empty q is the same as the plain list, so a page needs one
+    call for both.
+    """
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to search the groups.",
+                "code": "auth_required"
+            }), 401
+
+        query_text = str(request.args.get('q') or '').strip()[
+            :PUBLIC_GROUP_SEARCH_MAX_Q
+        ]
+
+        try:
+
+            limit = int(request.args.get('limit') or PUBLIC_GROUP_SEARCH_DEFAULT)
+
+        except (TypeError, ValueError):
+
+            limit = PUBLIC_GROUP_SEARCH_DEFAULT
+
+        limit = max(1, min(PUBLIC_GROUP_SEARCH_LIMIT, limit))
+
+        try:
+
+            offset = int(request.args.get('offset') or 0)
+
+        except (TypeError, ValueError):
+
+            offset = 0
+
+        offset = max(0, offset)
+
+        rows = list(
+            mongo.db.custom_rooms.find({
+                "is_public": True,
+                "closed": {"$ne": True},
+                "status": {
+                    "$nin": [
+                        GROUP_STATUS_PENDING,
+                        GROUP_STATUS_REJECTED
+                    ]
+                }
+            }).limit(2000)
+        )
+
+        pattern = None
+
+        if query_text:
+
+            pattern = re.compile(re.escape(query_text), re.IGNORECASE)
+
+        found = []
+
+        for row in rows:
+
+            name = str(row.get('room_name') or '')
+
+            description = str(row.get('description') or '')
+
+            if pattern is not None and not (
+                pattern.search(name) or pattern.search(description)
+            ):
+
+                continue
+
+            found.append((row, name))
+
+        def order(item):
+
+            row, name = item
+
+            # A group whose name carries the word comes before one that only
+            # mentions it in the description, and the fuller group wins a tie.
+            in_name = 0
+
+            if pattern is not None and pattern.search(name):
+
+                in_name = 1
+
+            return (
+                -in_name,
+                -len(row.get('members') or []),
+                name.lower(),
+                str(row.get('room_id') or '')
+            )
+
+        found.sort(key=order)
+
+        page = found[offset:offset + limit]
+
+        groups = [
+            public_group_row(row, username) for row, _ in page
+        ]
+
+        next_offset = offset + len(groups)
+
+        return jsonify({
+            "status": "success",
+            "query": query_text,
+            "total": len(found),
+            "offset": offset,
+            "limit": limit,
+            "count": len(groups),
+            "has_more": next_offset < len(found),
+            "next_offset": next_offset if next_offset < len(found) else None,
+            "groups": groups
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
 
 
 if __name__ == '__main__':

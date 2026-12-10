@@ -43,7 +43,15 @@ def upload(client, user, payload, name='photo.png'):
 
 # ------------------------------------------------------------------ the cap
 
-def test_one_upload_may_not_weigh_more_than_two_megabytes():
+def test_one_chat_file_may_not_weigh_more_than_ten_megabytes():
+    # A phone video and a PDF do not fit in the picture cap, so the chat has
+    # its own: 10 MB a file, 25 MB an account.
+    assert main.CHAT_MEDIA_MAX_BYTES == 10 * 1024 * 1024
+    assert main.CHAT_MEDIA_USER_QUOTA_BYTES == 25 * 1024 * 1024
+
+
+def test_a_group_picture_keeps_the_smaller_cap():
+    # A group's picture is shrunk in the browser and is not a chat file.
     assert main.MAX_UPLOAD_BYTES == 2 * 1024 * 1024
 
 
@@ -54,13 +62,13 @@ def test_the_limit_reads_the_way_a_person_says_it():
     assert main.upload_size_label(5 * 1024 * 1024) == '5 MB'
 
 
-def test_a_three_megabyte_upload_is_refused_and_told_the_limit(client):
+def test_an_upload_over_the_chat_cap_is_refused_and_told_the_limit(client):
     user = make_user('uploader')
 
-    response = upload(client, user, PNG + b'\x00' * (3 * 1024 * 1024))
+    response = upload(client, user, PNG + b'\x00' * (11 * 1024 * 1024))
 
     assert response.status_code == 413
-    assert '2 MB' in response.get_json()['message']
+    assert '10 MB' in response.get_json()['message']
     assert main.mongo.db['fs.files'].count_documents({}) == 0
 
 

@@ -35,6 +35,8 @@ MongoDB (Atlas M0). The tourism dataset stays in its own store; the community ke
 - `community_spam_flags`
 - `community_starred_messages`
 - `community_typing`
+- `community_upload_chunks`
+- `community_upload_sessions`
 - `custom_rooms`
 - `feedbacks`
 - `fs.files`
@@ -45,11 +47,11 @@ MongoDB (Atlas M0). The tourism dataset stays in its own store; the community ke
 - `verification_grants`
 - `verification_requests`
 
-Count: 42 named collections, plus the GridFS buckets `fs.files` and `fs.chunks`.
+Count: 44 named collections, plus the GridFS buckets `fs.files` and `fs.chunks`.
 
 ## Indexes
 
-39 `create_index` calls in `main.py`, made at startup.
+42 `create_index` calls in `main.py`, made at startup.
 
 | Index call |
 | --- |

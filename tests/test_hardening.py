@@ -106,7 +106,7 @@ def test_feedback_is_rate_limited(client):
 def test_an_upload_over_the_cap_is_refused(client, monkeypatch):
     user = make_user('uploader')
 
-    monkeypatch.setattr(main, 'MAX_UPLOAD_BYTES', 256)
+    monkeypatch.setattr(main, 'CHAT_MEDIA_MAX_BYTES', 256)
 
     big = PNG + b'\x00' * 4096
 
