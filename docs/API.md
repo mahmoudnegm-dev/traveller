@@ -2,7 +2,7 @@
 
 Every route below is registered in `main.py`, generated from the source.
 
-Routes: 176
+Routes: 214
 
 ## Roles and refusals
 
@@ -136,15 +136,25 @@ owner-only tabs.
 | `/api/community/ai/summarize` | POST,OPTIONS | `community_ai_summarize` |
 | `/api/community/appeals` | GET,POST,OPTIONS | `community_appeals` |
 | `/api/community/appeals/ban` | POST,OPTIONS | `community_appeal_ban` |
+| `/api/community/badges/<username>` | GET | `community_badges` |
 | `/api/community/block/<username>` | POST,DELETE,OPTIONS | `community_block` |
 | `/api/community/blocks` | GET | `community_blocks` |
 | `/api/community/bots` | GET,POST,OPTIONS | `community_bots` |
 | `/api/community/bots/<bot_id>` | GET,PUT,DELETE,OPTIONS | `community_bot` |
 | `/api/community/bots/<bot_id>/chat` | POST,OPTIONS | `community_bot_chat` |
+| `/api/community/buddies` | GET,POST,OPTIONS | `community_buddies` |
+| `/api/community/buddies/<buddy_id>` | GET,DELETE,OPTIONS | `one_buddy_request` |
+| `/api/community/buddies/<buddy_id>/interest` | POST,OPTIONS | `buddy_interest` |
+| `/api/community/buddies/<buddy_id>/interests` | GET,OPTIONS | `buddy_interest_list` |
+| `/api/community/buddies/<buddy_id>/interests/<username>` | POST,OPTIONS | `buddy_interest_decision` |
+| `/api/community/buddies/mine` | GET | `my_buddy_requests` |
+| `/api/community/challenges` | GET,OPTIONS | `community_challenges` |
 | `/api/community/chat-flags` | GET | `get_chat_flags` |
 | `/api/community/chat-flags` | POST,OPTIONS | `set_chat_flag` |
 | `/api/community/contests` | GET | `community_contests` |
+| `/api/community/contests/<contest_id>` | GET | `community_contest` |
 | `/api/community/contests/<contest_id>/enter` | POST | `community_enter_contest` |
+| `/api/community/contests/<contest_id>/entries/<entry_id>/vote` | POST,DELETE,OPTIONS | `community_vote_contest_entry` |
 | `/api/community/create-room` | POST,OPTIONS | `create_custom_room` |
 | `/api/community/cups` | GET,OPTIONS | `my_cups` |
 | `/api/community/cups/<username>` | GET,OPTIONS | `member_cups` |
@@ -163,19 +173,29 @@ owner-only tabs.
 | `/api/community/games/<game>/answer` | POST,OPTIONS | `answer_game_round` |
 | `/api/community/groups` | GET,POST,OPTIONS | `community_groups` |
 | `/api/community/groups/<room_id>` | GET,PATCH,DELETE,OPTIONS | `community_group` |
+| `/api/community/groups/<room_id>/invite` | POST,OPTIONS | `community_group_invite` |
 | `/api/community/groups/<room_id>/join` | POST,DELETE,OPTIONS | `community_group_join` |
 | `/api/community/groups/<room_id>/posts` | GET,OPTIONS | `community_group_posts` |
+| `/api/community/groups/<room_id>/requests` | GET,OPTIONS | `community_group_requests` |
+| `/api/community/groups/<room_id>/requests/<username>` | POST,OPTIONS | `community_group_request_decision` |
+| `/api/community/groups/invites/<invite_id>/respond` | POST,OPTIONS | `community_group_invite_respond` |
+| `/api/community/hashtags` | GET,OPTIONS | `community_hashtags` |
+| `/api/community/hashtags/<tag>` | GET,OPTIONS | `community_hashtag_posts` |
+| `/api/community/hidden-chats` | GET | `hidden_chats` |
 | `/api/community/highlights` | POST,OPTIONS | `community_create_highlight` |
 | `/api/community/highlights/<highlight_id>` | DELETE | `community_delete_highlight` |
 | `/api/community/highlights/<username>` | GET | `community_highlights` |
 | `/api/community/history` | GET | `get_room_history` |
 | `/api/community/join-room` | POST,OPTIONS | `join_custom_room` |
 | `/api/community/leaderboard` | GET,OPTIONS | `community_leaderboard` |
+| `/api/community/link-preview` | POST,OPTIONS | `link_preview_route` |
 | `/api/community/media/<file_id>` | GET | `get_community_media` |
 | `/api/community/message/<msg_id>` | DELETE,POST,OPTIONS | `destroy_message` |
 | `/api/community/message/<msg_id>/reads` | GET | `message_reads` |
 | `/api/community/messages/new` | GET | `get_new_messages` |
 | `/api/community/messages/wait` | GET | `wait_for_messages` |
+| `/api/community/mute/<username>` | POST,DELETE,OPTIONS | `community_mute` |
+| `/api/community/mutes` | GET | `community_mutes` |
 | `/api/community/notifications` | GET,OPTIONS | `my_notifications` |
 | `/api/community/notifications/prefs` | GET,POST,OPTIONS | `notification_prefs_route` |
 | `/api/community/notifications/read` | POST,OPTIONS | `read_notifications` |
@@ -194,7 +214,11 @@ owner-only tabs.
 | `/api/community/posts/<post_id>/save` | POST,DELETE,OPTIONS | `forum_save_post` |
 | `/api/community/presence` | GET | `get_presence` |
 | `/api/community/presence` | POST,OPTIONS | `update_presence` |
+| `/api/community/privacy` | GET,PUT,OPTIONS | `community_privacy` |
 | `/api/community/public-groups` | GET | `public_groups` |
+| `/api/community/push/key` | GET | `push_key` |
+| `/api/community/push/subscribe` | POST,DELETE,OPTIONS | `push_subscribe` |
+| `/api/community/push/test` | POST,OPTIONS | `push_test` |
 | `/api/community/quiz` | GET,OPTIONS | `today_quiz` |
 | `/api/community/quiz/answer` | POST,OPTIONS | `answer_today_quiz` |
 | `/api/community/react` | POST,OPTIONS | `add_msg_reaction` |
@@ -205,10 +229,14 @@ owner-only tabs.
 | `/api/community/request-verification` | POST,OPTIONS | `request_verification` |
 | `/api/community/room/<room_id>` | GET | `room_info` |
 | `/api/community/room/<room_id>/disappearing` | POST,OPTIONS | `set_disappearing` |
+| `/api/community/room/<room_id>/hide` | POST,DELETE,OPTIONS | `hide_room` |
 | `/api/community/room/<room_id>/info` | POST,OPTIONS | `set_room_info` |
 | `/api/community/room/<room_id>/join` | POST,OPTIONS | `join_public_group` |
 | `/api/community/room/<room_id>/leave` | POST,OPTIONS | `leave_room` |
 | `/api/community/room/<room_id>/members` | POST,OPTIONS | `room_members` |
+| `/api/community/room/<room_id>/moderators` | GET,POST,OPTIONS | `room_moderators` |
+| `/api/community/room/<room_id>/permissions` | GET,POST,OPTIONS | `room_permissions` |
+| `/api/community/room/<room_id>/photo` | POST,DELETE,OPTIONS | `room_photo` |
 | `/api/community/room/<room_id>/public` | POST,OPTIONS | `set_room_public` |
 | `/api/community/rooms` | GET | `get_custom_rooms` |
 | `/api/community/rules-state` | GET | `community_rules_state` |
@@ -220,17 +248,167 @@ owner-only tabs.
 | `/api/community/star` | POST,OPTIONS | `star_message` |
 | `/api/community/starred` | GET | `starred_messages` |
 | `/api/community/stories` | GET,OPTIONS | `community_stories` |
+| `/api/community/stories/<story_id>/like` | POST,OPTIONS | `community_story_like` |
+| `/api/community/stories/<story_id>/view` | POST,OPTIONS | `community_story_view` |
+| `/api/community/stories/<story_id>/viewers` | GET,OPTIONS | `community_story_viewers` |
 | `/api/community/support-open` | POST,OPTIONS | `support_open` |
 | `/api/community/system-message` | POST,OPTIONS | `create_system_message` |
 | `/api/community/typing` | GET | `get_typing_users` |
 | `/api/community/typing` | POST,OPTIONS | `update_typing` |
 | `/api/community/unread` | GET | `get_unread_counts` |
 | `/api/community/upload` | POST,OPTIONS | `upload_community_file` |
+| `/api/community/username-available` | GET | `username_available` |
 | `/api/community/users` | GET | `get_community_users` |
 | `/api/community/users/<username>` | GET | `community_member_profile` |
 | `/api/community/verify-email` | POST,OPTIONS | `verify_email_code` |
 | `/api/community/verify-email/resend` | POST,OPTIONS | `verify_email_resend` |
 | `/api/community/verify-email/status` | GET,OPTIONS | `verify_email_status` |
+
+## Chat: what the second phase added
+
+Every route here is signed in, answers per caller, and refuses a caller who is
+not in the room. A refusal carries a `code` the page can act on without
+reading the message.
+
+### Link previews
+
+`POST /api/community/link-preview` with `{"url": "https://..."}` answers
+`{"status": "success", "preview": {...}}`, or `422` with `code: "no_preview"`
+and a `reason` (`not_a_link`, `private_address`, `unreachable`, `not_a_page`,
+`too_many_redirects`, `no_preview`).
+
+```json
+{"status": "success", "preview": {
+  "url": "https://example.com/aswan",
+  "title": "Aswan in October",
+  "description": "The best month for the high dam.",
+  "image": "https://example.com/images/aswan.jpg",
+  "site_name": "Nile Notes",
+  "type": "article",
+  "icon": "https://example.com/favicon.ico"
+}}
+```
+
+The page is read by the server from its own `og:` tags, `twitter:` tags,
+`<title>`, `description` and icon. The body is cut at 512 KB, a request gives
+up after 4 seconds, and every hop of a redirect is checked. A link to a
+private, loopback or link-local address is refused before anything is fetched.
+A card is kept for a week, so a busy link is read once.
+
+`POST /api/community/send` takes `"link_preview": true` (or `"preview": true`)
+and attaches the card of the first link in the message. A card sent in the body
+is ignored: only the page decides what its card says. Every message row carries
+`link_preview` (`null` when there is none), and a forwarded copy carries the
+same card.
+
+### Deleting a chat for one account
+
+`POST /api/community/room/<room_id>/hide` clears the chat for the caller:
+it leaves `/api/community/rooms`, its words leave
+`/api/community/history`, and it stops counting in `/api/community/unread`.
+`DELETE` on the same route brings it back with its words.
+
+`GET /api/community/hidden-chats` lists what the caller cleared.
+`/api/community/rooms?include_hidden=1` lists them beside the rest, with
+`"hidden": true` on the row.
+
+A new message in a cleared chat brings the chat back into the list by itself,
+and what was said before the clear stays cleared.
+
+### Reporting a group
+
+`POST /api/community/report-chat` takes `target_type: "group"` with the room
+id as `target_id`. A member may report a group; an outsider gets `403
+not_a_member`, the owner gets `400`, and a second open report from the same
+person answers `already_reported: true`. The row carries `room_name` and
+`member_count` beside the reason, so the admin queue shows what was reported.
+
+### A group's picture
+
+`POST /api/community/room/<room_id>/photo` with a multipart `file` sets the
+picture and answers `{"status": "success", "photo": "/api/community/media/..."}`.
+`DELETE` clears it. Only the owner, a moderator or an admin may change it.
+
+The picture is sniffed from its bytes, so only JPEG, PNG, GIF and WEBP are
+accepted, up to the same cap as every other upload. It is served by
+`/api/community/media/<file_id>` inline. The address appears as `photo` in
+`/api/community/rooms`, `/api/community/room/<room_id>`,
+`/api/community/groups/<room_id>`, `/api/community/public-groups` and
+`/api/community/hidden-chats`. Setting a new picture deletes the old bytes.
+
+### An old username
+
+Renaming through `/api/update-profile` keeps the old name on the account, and
+the old name still resolves: `GET /api/profile/<old_name>` and
+`GET /api/community/users/<old_name>` answer with the current profile plus
+`"redirected_from": "<the name that was asked for>"`. `GET /api/profile` lists
+the account's own `former_usernames`.
+
+A name that somebody used to have cannot be taken by anyone else: sign-up and
+rename both answer `409` with `code: "username_retired"`.
+`GET /api/community/username-available?username=<name>` needs no session and
+answers `{"available": true|false, "reason": null|"taken"|"retired"|"reserved"|"invalid"}`
+without naming who holds it.
+
+### Delivery: sent, delivered, read
+
+Every message row carries:
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `sent`, `delivered` (every other member's app has it) or `read` (every other member opened it) |
+| `delivered_count` | how many of the other members have it |
+| `read_count` | how many of the other members opened it |
+| `member_count` | how many people the ticks are counted against |
+
+The counts are from the reader's own side: a sender sees how many of the
+others have the message, and a recipient sees the same for the others. The open
+room has no member list, so its rows answer `status: "sent"` and
+`member_count: 0`.
+
+A message becomes delivered when the other app catches up with the room, which
+is what `/api/community/messages/new`, `/api/community/messages/wait`,
+`/api/community/history` and `/api/community/read` record.
+
+`GET /api/community/message/<msg_id>/reads` adds `delivered_by`,
+`delivered_count`, `pending_delivery` and `state` to the read receipts it
+already returned.
+
+### Who may do what in a group
+
+A group carries six rules, each `all` (every member) or `staff` (its owner, its
+moderators and the site admins):
+
+| Key | Default | What it decides |
+| --- | --- | --- |
+| `send_messages` | `all` | who may talk |
+| `add_members` | `staff` | who may add somebody |
+| `remove_members` | `staff` | who may take somebody out |
+| `edit_group` | `staff` | name, description, picture, disappearing messages, opening the group |
+| `pin_messages` | `staff` | who may pin |
+| `delete_messages` | `staff` | who may take down somebody else's message |
+
+`GET /api/community/room/<room_id>/permissions` answers the rules and a `you`
+object with `can_send`, `can_add_members`, `can_remove_members`,
+`can_edit_group`, `can_pin`, `can_delete_messages`, `is_owner`,
+`is_moderator` and `is_staff`. `POST` on the same route changes any of the six;
+only the owner (or a site admin) may.
+
+`GET /api/community/room/<room_id>/moderators` lists them.
+`POST` with `{"username": "...", "role": "moderator"|"member"}` names one or
+takes the role back; only the owner (or a site admin) may. The person hears
+about it once, in the bell.
+
+`POST /api/community/room/<room_id>/members` with
+`{"action": "add"|"remove", "username": "..."}` now answers to the group's
+staff instead of its creator alone. A moderator cannot take out another
+moderator or the owner, cannot remove themselves through this route (that is
+`/leave`), and a full group answers `group_full`. A refusal is one of
+`not_allowed`, `is_creator`, `is_moderator`, `not_a_member`, `use_leave`,
+`already_member`, `no_such_user`.
+
+Every group response carries `permissions` and `you` as well, so a page can
+decide what to show without a second call.
 
 ## Copies of the data
 

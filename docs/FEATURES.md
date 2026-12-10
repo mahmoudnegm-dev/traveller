@@ -16,6 +16,37 @@ accounts, content, comments, points, stories, groups, games, contests, AI,
 staff, site settings), data retention, and a manual one-file download of the
 whole community from the admin panel.
 
+## Second phase: the chat's own gaps
+
+Built and tested in this pass (each has its own test file):
+
+- Link previews: the card under a link is read by the server from the page's
+  own tags, cached for a week, and never written by the sender. A private or
+  loopback address is refused before anything is fetched.
+  (`tests/test_link_previews.py`)
+- Deleting a chat for one account: it leaves that account's list, history and
+  badge, and nobody else's copy moves; a new message brings it back.
+  (`tests/test_hidden_chats.py`)
+- Reporting a whole group, with its name and size on the report an admin reads.
+  (`tests/test_group_report.py`)
+- A group's picture, stored, sniffed and served like every other upload, and
+  shown everywhere the group is listed. (`tests/test_group_photo.py`)
+- Delivery ticks: sent, delivered (every other member's app has it) and read,
+  from one row per account per room. (`tests/test_delivery_status.py`)
+- An old username still lands on the account that had it, and cannot be taken
+  by anyone else. (`tests/test_username_alias.py`)
+- Six per-group rules (who talks, adds, removes, edits, pins, deletes) and
+  moderators who can add and remove members. (`tests/test_group_members_roles.py`)
+
+Still open on the chat:
+
+- Video and documents: the cap is 2 MB and there is no thumbnail and no
+  duration. Needs a storage decision, not code.
+- Voice notes: the browser records them and the server keeps them as they
+  arrive; nothing is converted on the server.
+- Searching public groups as a crawl of their own.
+- Pinned group announcements as a banner above the room.
+
 ## Roles
 
 Three levels, and the top one is a single account:

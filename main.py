@@ -24,14 +24,18 @@ except Exception:
 import base64
 import hashlib
 import io
+import ipaddress
 import json
 import random
+import socket
 import time
 import threading
 import re
 import secrets
+import urllib.parse
 import uuid
 import smtplib
+from html.parser import HTMLParser
 import requests
 from flask import g
 from itsdangerous import (
@@ -1514,7 +1518,10 @@ def build_message_response(msg):
             iso_utc(msg.get('expires_at'))
             if isinstance(msg.get('expires_at'), datetime)
             else msg.get('expires_at')
-        )
+        ),
+
+        # The card under a link, built by the server from the page itself.
+        "link_preview": msg.get('link_preview')
     }
 
 
@@ -1807,6 +1814,37 @@ def create_indexes():
         mongo.db['community_mutes'].create_index(
             [("muter", 1), ("muted", 1)],
             unique=True
+        )
+
+        # One card per address, and a card nobody read for a week is not
+        # worth the space: Mongo removes it itself.
+        mongo.db[LINK_PREVIEW_COLLECTION].create_index(
+            "url",
+            unique=True
+        )
+
+        mongo.db[LINK_PREVIEW_COLLECTION].create_index(
+            "fetched_at",
+            expireAfterSeconds=LINK_PREVIEW_TTL_SECONDS
+        )
+
+        # One cleared chat per account per room.
+        mongo.db[HIDDEN_CHATS_COLLECTION].create_index(
+            [("username", 1), ("room", 1)],
+            unique=True
+        )
+
+        # One delivery moment per account per room, and the room's page reads
+        # them all at once.
+        mongo.db[DELIVERY_COLLECTION].create_index(
+            [("room", 1), ("username", 1)],
+            unique=True
+        )
+
+        # An old name has to resolve without reading every account.
+        mongo.db.users.create_index(
+            "former_usernames.name_lc",
+            sparse=True
         )
 
     except Exception:
@@ -2255,6 +2293,9 @@ PROTECTED_PREFIXES = (
 # The file id is a random ObjectId, so the URL itself is the capability.
 PUBLIC_COMMUNITY_PREFIXES = (
     '/api/community/media/',
+    # The sign-up form asks whether a name is free before the account exists.
+    # It answers taken, retired, reserved or invalid, and never who holds it.
+    '/api/community/username-available',
     # A banned person has no session, and this is the one door left open: it
     # asks for the account's own password and writes a single appeal row.
     '/api/community/appeals/ban',
@@ -2917,8 +2958,84 @@ def backfill_identity_keys():
     return changed
 
 
+MAX_FORMER_USERNAMES = 10
+
+
+def former_names_of(user):
+    """The names this account used to answer to, newest last."""
+    names = []
+
+    for row in (user or {}).get('former_usernames') or []:
+
+        if isinstance(row, dict) and row.get('name'):
+            names.append(row['name'])
+
+        elif isinstance(row, str) and row:
+            names.append(row)
+
+    return names
+
+
+def remember_former_name(user, old_name):
+    """Keep the name this account had, so an old link still lands on it.
+
+    The name itself is freed for nobody: it stays attached to this account as
+    a former name, which is what stops somebody else taking it and inheriting
+    every link and every mention of it.
+    """
+    old_name = (old_name or '').strip()
+
+    if not user or not old_name:
+        return None
+
+    if old_name.lower() in [name.lower() for name in former_names_of(user)]:
+        return None
+
+    row = {
+        "name": old_name,
+        "name_lc": old_name.lower(),
+        "changed_at": utc_now()
+    }
+
+    mongo.db.users.update_one(
+        {"_id": user['_id']},
+        {"$push": {"former_usernames": row}}
+    )
+
+    return row
+
+
+def user_by_former_name(name):
+    """The account that used to be called this."""
+    who = (name or '').strip().lower()
+
+    if not who:
+        return None
+
+    return mongo.db.users.find_one({"former_usernames.name_lc": who})
+
+
+def name_is_retired(name, excluding_id=None):
+    """Whether somebody used to be called this and no longer is."""
+    who = (name or '').strip().lower()
+
+    if not who:
+        return False
+
+    query = {"former_usernames.name_lc": who}
+
+    if excluding_id is not None:
+        query["_id"] = {"$ne": excluding_id}
+
+    return mongo.db.users.find_one(query, {"_id": 1}) is not None
+
+
 def find_user_by_name(name):
-    """The account with this username, whatever case it was typed in."""
+    """The account with this username, whatever case it was typed in.
+
+    A name the account used to have answers too: a profile link written before
+    a rename keeps working instead of turning into a 404.
+    """
     who = (name or '').strip()
 
     if not who:
@@ -2937,7 +3054,9 @@ def find_user_by_name(name):
 
         write_identity_keys(user)
 
-    return user
+        return user
+
+    return user_by_former_name(who)
 
 
 # Rows written before the lowercase keys existed get them here, once the
@@ -3209,6 +3328,16 @@ def register():
                 "status": "error",
                 "message": "User already exists!",
                 "code": "email_taken" if email_taken else "username_taken"
+            }), 409
+
+        # A name somebody used to have stays with that account, so a new
+        # sign-up cannot inherit the links and mentions written for it.
+        if name_is_retired(new_username):
+
+            return jsonify({
+                "status": "error",
+                "message": "That username was used before and cannot be taken.",
+                "code": "username_retired"
             }), 409
 
         now = utc_now()
@@ -5490,9 +5619,16 @@ def my_profile():
             "code": "auth_required"
         }), 401
 
+    payload = profile_payload(user)
+
+    # The names this account used to answer to, for its own page only: the
+    # history is the owner's to see, while an old address still resolves for
+    # everybody.
+    payload['former_usernames'] = former_names_of(user)
+
     return jsonify({
         "status": "success",
-        "profile": profile_payload(user)
+        "profile": payload
     }), 200
 
 
@@ -5519,13 +5655,88 @@ def member_profile(username):
                 "display_name": target.get('display_name') or target.get('username'),
                 "profile_pic": target.get('profile_pic'),
                 "verified": bool(target.get('verified')),
-                "restricted": True
+                "restricted": True,
+                "redirected_from": redirect_from(username, target)
             }
+        }), 200
+
+    payload = profile_payload(target)
+
+    payload['redirected_from'] = redirect_from(username, target)
+
+    return jsonify({
+        "status": "success",
+        "profile": payload
+    }), 200
+
+
+def redirect_from(asked, target):
+    """The name the caller asked for, when it is not the current one."""
+    asked = (asked or '').strip()
+
+    current = str((target or {}).get('username') or '')
+
+    if not asked or asked.lower() == current.lower():
+        return None
+
+    return asked
+
+
+@app.route(
+    '/api/community/username-available',
+    methods=['GET']
+)
+def username_available():
+    """Whether a name can be taken, so the sign-up form can say so first.
+
+    It answers why a name is not free, and never who holds it.
+    """
+    name = (request.args.get('username') or '').strip()
+
+    if not USERNAME_PATTERN.match(name):
+
+        return jsonify({
+            "status": "success",
+            "username": name,
+            "available": False,
+            "reason": "invalid"
+        }), 200
+
+    if name.lower() in RESERVED_USERNAMES:
+
+        return jsonify({
+            "status": "success",
+            "username": name,
+            "available": False,
+            "reason": "reserved"
+        }), 200
+
+    # A retired name also resolves, through the account that used to have it,
+    # so it is asked about first: the answer a sign-up form wants is that the
+    # name is not free, and why.
+    if name_is_retired(name):
+
+        return jsonify({
+            "status": "success",
+            "username": name,
+            "available": False,
+            "reason": "retired"
+        }), 200
+
+    if find_user_by_name(name):
+
+        return jsonify({
+            "status": "success",
+            "username": name,
+            "available": False,
+            "reason": "taken"
         }), 200
 
     return jsonify({
         "status": "success",
-        "profile": profile_payload(target)
+        "username": name,
+        "available": True,
+        "reason": None
     }), 200
 
 
@@ -5638,9 +5849,22 @@ def update_profile():
                     "code": "username_taken"
                 }), 409
 
+            if name_is_retired(new_username, ObjectId(user_id)):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That username was used before and cannot be taken.",
+                    "code": "username_retired"
+                }), 409
+
             update_fields['username'] = (
                 new_username
             )
+
+            # The lowercase key follows the name. Without this the old name
+            # kept the key and the new one only resolved through the slow
+            # case-insensitive fallback.
+            update_fields.update(identity_keys(new_username))
 
         if 'display_name' in data:
 
@@ -5865,6 +6089,18 @@ def update_profile():
                 }
             )
 
+            # A rename keeps the old name on the account: the old profile
+            # address still lands here, and nobody else can take the name.
+            if (
+                'username' in update_fields
+                and update_fields['username'] != actor_username()
+            ):
+
+                remember_former_name(
+                    getattr(g, 'current_user', None) or {},
+                    actor_username()
+                )
+
         return jsonify({
             "status": "success",
             "message": "Profile updated successfully!"
@@ -6006,6 +6242,21 @@ def get_room_history():
             live_message_filter()
         )
 
+        # A chat this account cleared starts again from the moment it was
+        # cleared: the words before that are gone from this side only.
+        cleared = hidden_since(username, room)
+
+        if cleared:
+
+            query.setdefault(
+                "$and",
+                []
+            ).append({
+                "created_at": {
+                    "$gt": cleared
+                }
+            })
+
         # ----------------------------------------------------
         # NEW DATA SORTING
         # ----------------------------------------------------
@@ -6039,6 +6290,22 @@ def get_room_history():
             )
             for msg in messages
         ]
+
+        # Looking at a chat is receiving it: the sender's ticks move on.
+        if messages_list:
+
+            newest = max(
+                (
+                    msg.get('created_at')
+                    for msg in messages
+                    if isinstance(msg.get('created_at'), datetime)
+                ),
+                default=None
+            )
+
+            mark_delivered(username, room, newest)
+
+        attach_delivery(messages_list, messages, room)
 
         return jsonify(
             messages_list
@@ -6196,11 +6463,36 @@ def send_community_msg():
             "created_at": now
         }
 
+        # A card under a link is built from the page itself, never from the
+        # body: a preview the caller wrote is a preview the caller can fake.
+        if data.get('link_preview') or data.get('preview'):
+
+            link = first_link(new_msg.get('message'))
+
+            if link:
+
+                preview, _ = link_preview_for(link)
+
+                if preview:
+
+                    new_msg['link_preview'] = preview
+
         members = room_member_names(room)
 
         mentions = []
 
         room_row = mongo.db.custom_rooms.find_one({"room_id": room})
+
+        # A group whose owner closed it to staff only says so here, before
+        # anything is written.
+        if room_row and not group_can(room_row, username, 'send_messages'):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the group's staff can speak in this group.",
+                "code": "send_closed",
+                "room": room
+            }), 403
 
         vanish = int((room_row or {}).get('disappear_seconds') or 0)
 
@@ -6311,11 +6603,17 @@ def send_community_msg():
             build_message_response(new_msg)
         )
 
+        answer = build_message_response(
+            new_msg
+        )
+
+        # A message this account just sent has no ticks yet, and the answer
+        # says so in the same shape the list uses.
+        attach_delivery([answer], [new_msg], room)
+
         return jsonify({
             "status": "success",
-            "data": build_message_response(
-                new_msg
-            )
+            "data": answer
         }), 201
 
     except Exception as e:
@@ -6466,14 +6764,49 @@ def new_messages_for(room, username, after):
     if hidden:
         query["username"] = {"$nin": hidden}
 
-    rows = (
+    # A cleared chat only speaks from the moment it was cleared, and the first
+    # thing said in it afterwards brings it back into the list.
+    cleared = hidden_since(username, room)
+
+    if cleared:
+
+        query.setdefault("$and", []).append({
+            "created_at": {
+                "$gt": cleared
+            }
+        })
+
+    rows = list(
         mongo.db.community_messages
         .find(query)
         .sort("created_at", 1)
         .limit(MAX_HISTORY_LIMIT)
     )
 
-    return [build_message_response(msg) for msg in rows]
+    if rows and cleared:
+
+        mongo.db[HIDDEN_CHATS_COLLECTION].update_one(
+            {"username": username, "room": room},
+            {"$set": {"hidden": False, "restored_at": utc_now()}}
+        )
+
+    messages = [build_message_response(msg) for msg in rows]
+
+    if messages:
+
+        # The poll is what makes a message "delivered": the app has it now.
+        newest = max(
+            (
+                msg.get('created_at')
+                for msg in rows
+                if isinstance(msg.get('created_at'), datetime)
+            ),
+            default=None
+        )
+
+        mark_delivered(username, room, newest)
+
+    return attach_delivery(messages, rows, room)
 
 
 @app.route(
@@ -6999,7 +7332,11 @@ def delete_message():
                 "room_id": message.get('room')
             })
 
-            if not (room_row and group_staff(room_row, username)):
+            if not (room_row and group_can(
+                room_row,
+                username,
+                'delete_messages'
+            )):
 
                 return jsonify({
                     "status": "error",
@@ -7391,6 +7728,14 @@ def purge_account(user):
         {"members": username},
         {"$pull": {"members": username}}
     ).modified_count
+    # The closed account's own view of the chat: what it cleared and how far
+    # its app had caught up.
+    removed['hidden_chats'] = mongo.db[HIDDEN_CHATS_COLLECTION].delete_many(
+        {"username": username}
+    ).deleted_count
+    removed['delivery_state'] = mongo.db[DELIVERY_COLLECTION].delete_many(
+        {"username": username}
+    ).deleted_count
     # A room nobody is left in, with nothing said in it, goes with the
     # account: no one can read it, and a room whose owner is gone cannot be
     # closed by anyone. A room that still holds words stays where it is.
@@ -9283,6 +9628,8 @@ NOTIFICATION_KINDS = (
     'message',
     'group_added',
     'group_joined',
+    'group_removed',
+    'group_role',
     'group_review',
     'friend_request',
     'friend_accepted',
@@ -9814,6 +10161,91 @@ def group_staff(room, username):
     return group_moderator(room, username)
 
 
+GROUP_PERMISSION_KEYS = (
+    'send_messages',
+    'add_members',
+    'remove_members',
+    'edit_group',
+    'pin_messages',
+    'delete_messages'
+)
+
+GROUP_PERMISSION_VALUES = ('all', 'staff')
+
+# WhatsApp's defaults: everybody talks, and the people who run the group do
+# the rest. A group that never set any of this reads exactly as it did.
+GROUP_PERMISSION_DEFAULTS = {
+    'send_messages': 'all',
+    'add_members': 'staff',
+    'remove_members': 'staff',
+    'edit_group': 'staff',
+    'pin_messages': 'staff',
+    'delete_messages': 'staff'
+}
+
+
+def group_permissions(room):
+    """The rules of one group, with the defaults filled in."""
+    stored = (room or {}).get('permissions')
+
+    if not isinstance(stored, dict):
+        stored = {}
+
+    out = {}
+
+    for key in GROUP_PERMISSION_KEYS:
+
+        value = stored.get(key)
+
+        out[key] = (
+            value
+            if value in GROUP_PERMISSION_VALUES
+            else GROUP_PERMISSION_DEFAULTS[key]
+        )
+
+    return out
+
+
+def group_can(room, username, key):
+    """Whether this account may do one thing in one group.
+
+    'staff' means the owner, a moderator, or a site admin; 'all' means every
+    member, which is what a group is until its owner says otherwise.
+    """
+    if not username:
+        return False
+
+    if is_admin():
+        return True
+
+    if group_staff(room, username):
+        return True
+
+    if key not in GROUP_PERMISSION_KEYS:
+        return False
+
+    return group_permissions(room).get(key) == 'all'
+
+
+def group_abilities(room, username):
+    """What this account may do in this group, as its page asks it."""
+    room = room or {}
+
+    return {
+        "is_member": group_member(room, username),
+        "is_owner": bool(username) and room.get('creator') == username,
+        "is_moderator": bool(username)
+        and username in (room.get('moderators') or []),
+        "is_staff": group_staff(room, username),
+        "can_send": group_can(room, username, 'send_messages'),
+        "can_add_members": group_can(room, username, 'add_members'),
+        "can_remove_members": group_can(room, username, 'remove_members'),
+        "can_edit_group": group_can(room, username, 'edit_group'),
+        "can_pin": group_can(room, username, 'pin_messages'),
+        "can_delete_messages": group_can(room, username, 'delete_messages')
+    }
+
+
 def group_request_rows(room_id, status=GROUP_REQUEST_PENDING):
     """The requests on one group that are waiting for an answer."""
 
@@ -9836,6 +10268,7 @@ def build_group_response(room, viewer, full=True):
         "room_id": room.get('room_id'),
         "name": room.get('room_name') or '',
         "description": room.get('description') or '',
+        "photo": room.get('photo_url') or '',
         "privacy": group_privacy(room),
         "creator": room.get('creator'),
         "member_count": len(members),
@@ -9845,6 +10278,8 @@ def build_group_response(room, viewer, full=True):
         "is_moderator": bool(viewer)
         and viewer in (room.get('moderators') or []),
         "is_staff": group_staff(room, viewer),
+        "permissions": group_permissions(room),
+        "you": group_abilities(room, viewer),
         "status": group_status(room),
         "created_at": forum_time(room.get('created_at'))
     }
@@ -12283,6 +12718,29 @@ def mark_message_read():
                 }
             )
 
+        # Reading is also receiving: the cursor moves with the receipt.
+        touched_rooms = set()
+
+        if room:
+            touched_rooms.add(room)
+
+        if msg_id:
+
+            object_id_for_room = safe_object_id(msg_id)
+
+            if object_id_for_room:
+
+                said_for_room = mongo.db.community_messages.find_one(
+                    {"_id": object_id_for_room},
+                    {"room": 1}
+                )
+
+                if said_for_room and said_for_room.get('room'):
+                    touched_rooms.add(said_for_room['room'])
+
+        for touched in touched_rooms:
+            mark_delivered(username, touched)
+
         return jsonify({
             "status": "success",
             "message": "Messages marked as read"
@@ -12312,6 +12770,10 @@ def get_unread_counts():
         # of, which is how a private chat became reachable by name.
         mine = [GLOBAL_ROOM]
 
+        # A chat this account cleared does not count towards the badge: the
+        # whole point of clearing it was to stop hearing from it.
+        cleared = hidden_room_names(username)
+
         if username:
 
             for row in mongo.db.custom_rooms.find(
@@ -12322,7 +12784,7 @@ def get_unread_counts():
                 {"room_id": 1}
             ):
 
-                if row.get('room_id'):
+                if row.get('room_id') and row['room_id'] not in cleared:
 
                     mine.append(row['room_id'])
 
@@ -13661,15 +14123,34 @@ def get_custom_rooms():
 
         result = []
 
+        cleared = hidden_room_names(username)
+
+        include_hidden = str(
+            request.args.get('include_hidden') or ''
+        ).strip().lower() in ('1', 'true', 'yes')
+
         for room in rooms:
 
+            room_id = room.get(
+                "room_id"
+            )
+
+            hidden = room_id in cleared
+
+            # A cleared chat is not in the list unless the page asks for the
+            # cleared ones too, which is how its own "cleared chats" screen
+            # reads them.
+            if hidden and not include_hidden:
+                continue
+
             result.append({
-                "room_id": room.get(
-                    "room_id"
-                ),
+                "room_id": room_id,
                 "room_name": room.get(
                     "room_name"
                 ),
+                "photo": room.get(
+                    "photo_url"
+                ) or '',
                 "creator": room.get(
                     "creator"
                 ),
@@ -13678,6 +14159,7 @@ def get_custom_rooms():
                     []
                 ),
                 "is_group": bool(room.get("is_group")),
+                "hidden": hidden,
                 "status": group_status(room),
                 "created_at": serialize_datetime(
                     room.get(
@@ -13924,6 +14406,454 @@ def get_community_media(
             "status": "error",
             "message": "Media not found"
         }), 404
+
+
+# ============================================================
+# 28b. LINK PREVIEWS: the card under a link
+# ============================================================
+#
+# A message that carries a link gets the page's own title, description and
+# picture, read here rather than in the reader's browser: the page is fetched
+# by the server, so the card cannot be written by whoever sent the link, and a
+# picture on an outside host never sees the reader's address.
+#
+# The fetch is the risky part. It goes to an address a stranger typed, so the
+# host is resolved first and every address it resolves to has to be a public
+# one: a link to 127.0.0.1, to the cluster's own network or to a link-local
+# metadata service answers nothing. Redirects are followed here, one hop at a
+# time, and every hop is checked the same way. The body is cut at a cap and
+# only that part is parsed.
+
+LINK_PREVIEW_COLLECTION = 'community_link_previews'
+
+# A week is long enough that a busy link is fetched once, and short enough
+# that a page which changed its picture is not wrong for a season.
+LINK_PREVIEW_TTL_SECONDS = 7 * 24 * 60 * 60
+
+LINK_PREVIEW_TIMEOUT = 4
+
+LINK_PREVIEW_MAX_BYTES = 512 * 1024
+
+LINK_PREVIEW_MAX_REDIRECTS = 3
+
+LINK_PREVIEW_TITLE_MAX = 200
+
+LINK_PREVIEW_DESCRIPTION_MAX = 400
+
+LINK_PREVIEW_URL_MAX = 500
+
+LINK_PREVIEW_BUCKETS = {}
+
+LINK_PREVIEW_USER_AGENT = (
+    'Mozilla/5.0 (compatible; SmartTravellerLinkPreview/1.0; '
+    '+https://smart-ai.runasp.net/)'
+)
+
+URL_IN_TEXT = re.compile(r'https?://[^\s<>"\']+', re.IGNORECASE)
+
+
+def first_link(text):
+    """The first web address in a message, or None."""
+    match = URL_IN_TEXT.search(str(text or ''))
+
+    if not match:
+        return None
+
+    return match.group(0).rstrip('.,;:!?)]}\'"')[:1000] or None
+
+
+def address_is_public(host):
+    """Whether a host resolves only to addresses outside this network.
+
+    Returns (ok, reason). A name that does not resolve is not fetchable.
+    """
+    if not host:
+        return False, 'no_host'
+
+    try:
+        answers = socket.getaddrinfo(host, None)
+
+    except Exception:
+        return False, 'unresolved'
+
+    if not answers:
+        return False, 'unresolved'
+
+    for answer in answers:
+
+        address = answer[4][0]
+
+        try:
+            parsed = ipaddress.ip_address(address)
+
+        except ValueError:
+            return False, 'unresolved'
+
+        if not parsed.is_global:
+            return False, 'private_address'
+
+    return True, None
+
+
+def checked_link(url):
+    """(url, None) or (None, reason) for a link the server may fetch."""
+    if not isinstance(url, str):
+        return None, 'not_a_link'
+
+    url = url.strip()[:1000]
+
+    if not url:
+        return None, 'not_a_link'
+
+    try:
+        parts = urllib.parse.urlsplit(url)
+
+    except Exception:
+        return None, 'not_a_link'
+
+    if parts.scheme.lower() not in ('http', 'https'):
+        return None, 'not_a_link'
+
+    # A link with a name and a password in it is not a page to preview.
+    if parts.username or parts.password:
+        return None, 'not_a_link'
+
+    host = (parts.hostname or '').strip().lower()
+
+    if not host or '.' not in host:
+        return None, 'not_a_link'
+
+    ok, reason = address_is_public(host)
+
+    if not ok:
+        return None, reason
+
+    return urllib.parse.urlunsplit((
+        parts.scheme.lower(),
+        parts.netloc,
+        parts.path or '/',
+        parts.query,
+        ''
+    )), None
+
+
+class PageHead(HTMLParser):
+    """The head of a page, as a preview reads it: meta, title, icon."""
+
+    def __init__(self):
+        HTMLParser.__init__(self, convert_charrefs=True)
+        self.meta = {}
+        self.title_parts = []
+        self.in_title = False
+
+    def handle_starttag(self, tag, attrs):
+        values = {}
+
+        for key, value in attrs:
+            values[(key or '').lower()] = value or ''
+
+        if tag == 'meta':
+
+            name = (
+                values.get('property')
+                or values.get('name')
+                or values.get('itemprop')
+                or ''
+            ).strip().lower()
+
+            content = (values.get('content') or '').strip()
+
+            if name and content and name not in self.meta:
+                self.meta[name] = content
+
+        elif tag == 'title':
+
+            self.in_title = True
+
+        elif tag == 'link':
+
+            rel = (values.get('rel') or '').lower()
+
+            if 'icon' in rel and values.get('href'):
+                self.meta.setdefault('icon', values['href'])
+
+    def handle_endtag(self, tag):
+        if tag == 'title':
+            self.in_title = False
+
+    def handle_data(self, data):
+        if self.in_title and len(self.title_parts) < 40:
+            self.title_parts.append(data)
+
+
+def read_link_page(url):
+    """(html, final_url) for a page, or (None, reason).
+
+    Every hop is checked before it is followed. The body is cut at the cap and
+    the rest of it is never read.
+    """
+    current = url
+
+    for _ in range(LINK_PREVIEW_MAX_REDIRECTS + 1):
+
+        checked, reason = checked_link(current)
+
+        if not checked:
+            return None, reason
+
+        try:
+            answer = requests.get(
+                checked,
+                timeout=LINK_PREVIEW_TIMEOUT,
+                allow_redirects=False,
+                stream=True,
+                headers={
+                    'User-Agent': LINK_PREVIEW_USER_AGENT,
+                    'Accept': 'text/html,application/xhtml+xml'
+                }
+            )
+
+        except Exception:
+            return None, 'unreachable'
+
+        if answer.status_code in (301, 302, 303, 307, 308):
+
+            target = answer.headers.get('Location') or ''
+
+            answer.close()
+
+            if not target:
+                return None, 'unreachable'
+
+            current = urllib.parse.urljoin(checked, target)
+
+            continue
+
+        if answer.status_code != 200:
+
+            answer.close()
+
+            return None, 'unreachable'
+
+        kind = (answer.headers.get('Content-Type') or '').lower()
+
+        if 'html' not in kind and 'xml' not in kind:
+
+            answer.close()
+
+            return None, 'not_a_page'
+
+        body = b''
+
+        try:
+            for chunk in answer.iter_content(16 * 1024):
+
+                body += chunk
+
+                if len(body) >= LINK_PREVIEW_MAX_BYTES:
+                    break
+
+        finally:
+            answer.close()
+
+        charset = 'utf-8'
+
+        if 'charset=' in kind:
+            charset = (
+                kind.split('charset=')[-1].split(';')[0].strip() or 'utf-8'
+            )
+
+        try:
+            text = body.decode(charset, 'replace')
+
+        except LookupError:
+            text = body.decode('utf-8', 'replace')
+
+        return text, checked
+
+    return None, 'too_many_redirects'
+
+
+def clean_preview_text(value, limit):
+    """One line of text from a page, cut to what a card can show."""
+    text = re.sub(r'\s+', ' ', str(value or '')).strip()
+
+    return text[:limit]
+
+
+def build_link_preview(url, html, final_url):
+    """The card for one page, from its own head tags. None if it has none."""
+    head = PageHead()
+
+    try:
+        head.feed(html or '')
+
+    except Exception:
+        pass
+
+    meta = head.meta
+
+    title = (
+        meta.get('og:title')
+        or meta.get('twitter:title')
+        or ''.join(head.title_parts)
+        or ''
+    )
+
+    description = (
+        meta.get('og:description')
+        or meta.get('twitter:description')
+        or meta.get('description')
+        or ''
+    )
+
+    image = (
+        meta.get('og:image')
+        or meta.get('og:image:url')
+        or meta.get('twitter:image')
+        or ''
+    )
+
+    if image:
+        image = urllib.parse.urljoin(final_url or url, image)
+
+    icon = meta.get('icon') or ''
+
+    if icon:
+        icon = urllib.parse.urljoin(final_url or url, icon)
+
+    preview = {
+        "url": final_url or url,
+        "title": clean_preview_text(title, LINK_PREVIEW_TITLE_MAX),
+        "description": clean_preview_text(
+            description,
+            LINK_PREVIEW_DESCRIPTION_MAX
+        ),
+        "image": image[:LINK_PREVIEW_URL_MAX],
+        "site_name": clean_preview_text(meta.get('og:site_name') or '', 80),
+        "type": clean_preview_text(meta.get('og:type') or '', 40),
+        "icon": icon[:LINK_PREVIEW_URL_MAX]
+    }
+
+    if not (preview['title'] or preview['description'] or preview['image']):
+        return None
+
+    return preview
+
+
+def stored_link_preview(url):
+    """The card kept for this address, while it is still fresh."""
+    row = mongo.db[LINK_PREVIEW_COLLECTION].find_one({"url": url})
+
+    if not row:
+        return None
+
+    fetched = row.get('fetched_at')
+
+    if isinstance(fetched, datetime):
+
+        age = (utc_now() - fetched).total_seconds()
+
+        if age > LINK_PREVIEW_TTL_SECONDS:
+            return None
+
+    return row.get('preview')
+
+
+def link_preview_for(url):
+    """(preview, None) or (None, reason). Reads the page at most once."""
+    checked, reason = checked_link(url)
+
+    if not checked:
+        return None, reason
+
+    cached = stored_link_preview(checked)
+
+    if cached:
+        return cached, None
+
+    html, final = read_link_page(checked)
+
+    if not html:
+        return None, final or 'unreachable'
+
+    preview = build_link_preview(checked, html, final)
+
+    if not preview:
+        return None, 'no_preview'
+
+    mongo.db[LINK_PREVIEW_COLLECTION].update_one(
+        {"url": checked},
+        {"$set": {
+            "url": checked,
+            "preview": preview,
+            "fetched_at": utc_now()
+        }},
+        upsert=True
+    )
+
+    return preview, None
+
+
+@app.route(
+    '/api/community/link-preview',
+    methods=['POST', 'OPTIONS']
+)
+def link_preview_route():
+    """The card for one link, so the page can show it before sending."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to preview a link.",
+                "code": "auth_required"
+            }), 401
+
+        if rate_limited(
+            LINK_PREVIEW_BUCKETS,
+            client_ip() + '|' + username,
+            60,
+            3600
+        ):
+
+            return jsonify({
+                "status": "error",
+                "message": "Too many links at once. Try again later.",
+                "code": "rate_limited"
+            }), 429
+
+        data = request.get_json(silent=True) or {}
+
+        url = data.get('url') or first_link(data.get('message'))
+
+        preview, reason = link_preview_for(url)
+
+        if not preview:
+
+            return jsonify({
+                "status": "error",
+                "message": "That link has no preview.",
+                "code": "no_preview",
+                "reason": reason,
+                "url": url if isinstance(url, str) else None
+            }), 422
+
+        return jsonify({
+            "status": "success",
+            "preview": preview
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
 
 
 # ============================================================
@@ -17288,7 +18218,7 @@ SUPPORT_EMAIL = os.environ.get('SUPPORT_EMAIL', 'Yasineabosalam2@gmail.com')
 SUPPORT_PASSWORD = os.environ.get('SUPPORT_PASSWORD', '')
 
 CHAT_REPORTS_COLLECTION = 'community_chat_reports'
-CHAT_REPORT_TYPES = ('message', 'user')
+CHAT_REPORT_TYPES = ('message', 'user', 'group')
 CHAT_REPORT_KINDS = ('problem', 'security')
 CHAT_REPORT_REASON_MAX = 300
 CHAT_REPORT_EXCERPT = 280
@@ -17707,7 +18637,7 @@ def report_chat():
     if target_type not in CHAT_REPORT_TYPES:
         return jsonify({
             "status": "error",
-            "message": "target_type must be message or user.",
+            "message": "target_type must be message, user or group.",
             "field": "target_type"
         }), 400
 
@@ -17744,6 +18674,8 @@ def report_chat():
 
     room = None
     excerpt = None
+    room_name = None
+    member_count = None
 
     if target_type == 'message':
         row = mongo.db.community_messages.find_one({"msg_id": target_id})
@@ -17769,7 +18701,7 @@ def report_chat():
         target_user = row.get('username')
         room = row.get('room')
         excerpt = (row.get('message') or '')[:CHAT_REPORT_EXCERPT]
-    else:
+    elif target_type == 'user':
         row = mongo.db.users.find_one({"username": target_id}, {"username": 1})
 
         if not row:
@@ -17780,6 +18712,43 @@ def report_chat():
             }), 404
 
         target_user = row.get('username')
+    else:
+        # A group is reported by the people inside it: an outsider cannot
+        # report a room he cannot read, and the owner cannot report his own.
+        room_row = mongo.db.custom_rooms.find_one({"room_id": target_id})
+
+        if not room_row:
+            return jsonify({
+                "status": "error",
+                "message": "That group does not exist.",
+                "code": "no_such_group"
+            }), 404
+
+        inside = (
+            me in (room_row.get('members') or [])
+            or room_row.get('creator') == me
+            or is_admin()
+        )
+
+        if not inside:
+            return jsonify({
+                "status": "error",
+                "message": "Only a member of a group can report it.",
+                "code": "not_a_member"
+            }), 403
+
+        if room_row.get('creator') == me:
+            return jsonify({
+                "status": "error",
+                "message": "You cannot report a group you own.",
+                "field": "target_id"
+            }), 400
+
+        target_user = room_row.get('creator')
+        room = target_id
+        room_name = room_row.get('room_name') or ''
+        member_count = len(room_row.get('members') or [])
+        excerpt = (room_row.get('description') or '')[:CHAT_REPORT_EXCERPT]
 
     if target_user == me:
         return jsonify({
@@ -17810,6 +18779,8 @@ def report_chat():
         "target_id": target_id,
         "target_user": target_user,
         "room": room,
+        "room_name": room_name,
+        "member_count": member_count,
         "excerpt": excerpt,
         "kind": kind,
         "reason": reason,
@@ -17840,6 +18811,8 @@ def chat_report_out(row):
         "target_id": row.get('target_id'),
         "target_user": row.get('target_user'),
         "room": row.get('room'),
+        "room_name": row.get('room_name'),
+        "member_count": row.get('member_count'),
         "excerpt": row.get('excerpt'),
         "kind": row.get('kind'),
         "reason": row.get('reason'),
@@ -20154,6 +21127,7 @@ def forward_message():
                 "read_by": [username],
                 "edited": False,
                 "deleted": False,
+                "link_preview": row.get('link_preview'),
                 "forwarded": True,
                 "forwarded_from": row.get('username'),
                 "timestamp": now.strftime('%H:%M'),
@@ -20360,7 +21334,7 @@ def pin_message():
 
         allowed = is_admin() or bool(
             room_row
-            and group_moderator(room_row, username)
+            and group_can(room_row, username, 'pin_messages')
         )
 
         if not allowed:
@@ -20434,17 +21408,20 @@ def pinned_messages():
                 "code": "not_a_member"
             }), 403
 
-        rows = (
+        rows = list(
             mongo.db.community_messages
             .find({"room": room, "pinned": True, "deleted": False})
             .sort("pinned_at", -1)
             .limit(MAX_PINS)
         )
 
-        return jsonify([
-            build_message_response(row)
-            for row in rows
-        ]), 200
+        return jsonify(
+            attach_delivery(
+                [build_message_response(row) for row in rows],
+                rows,
+                room
+            )
+        ), 200
 
     except Exception as e:
 
@@ -20495,20 +21472,202 @@ def message_reads(msg_id):
 
         everyone = room_member_names(row.get('room'))
 
+        # Who has it, as opposed to who opened it. A reader has it, and so has
+        # anybody whose app has caught up past the moment it was written.
+        created = row.get('created_at')
+
+        cursors = delivery_cursors(row.get('room'))
+
+        delivered = set(readers)
+
+        for name in everyone:
+
+            when = cursors.get(name)
+
+            if (
+                name != row.get('username')
+                and isinstance(created, datetime)
+                and isinstance(when, datetime)
+                and when >= created
+            ):
+                delivered.add(name)
+
+        delivered.discard(row.get('username'))
+
+        others = {name for name in everyone if name != row.get('username')}
+
+        if others and len(set(readers) & others) >= len(others):
+            status = DELIVERY_READ
+        elif others and len(delivered & others) >= len(others):
+            status = DELIVERY_DELIVERED
+        else:
+            status = DELIVERY_SENT
+
         return jsonify({
             "status": "success",
             "read_by": readers,
             "read_count": len(readers),
+            "delivered_by": sorted(delivered),
+            "delivered_count": len(delivered),
             "members": len(everyone),
+            "state": status,
             "pending": sorted(
                 name for name in everyone
                 if name != row.get('username') and name not in readers
+            ),
+            "pending_delivery": sorted(
+                name for name in everyone
+                if name != row.get('username') and name not in delivered
             )
         }), 200
 
     except Exception as e:
 
         return server_error(e)
+
+
+# ============================================================
+# DELIVERY: one tick when it left, two when it arrived, blue when it was read
+# ============================================================
+#
+# A read receipt already says who opened a message. What was missing is the
+# step before it: whether the other phone has the message at all. That is kept
+# as one row per account per room - the moment their app last caught up with
+# the room - instead of a list of names on every message. One write per poll,
+# and the ticks are worked out when a page of messages is built.
+#
+# The open room has no member list, so its messages carry "sent" and nothing
+# else: there is no "everyone" there to count.
+
+DELIVERY_COLLECTION = 'community_delivery_state'
+
+DELIVERY_SENT = 'sent'
+
+DELIVERY_DELIVERED = 'delivered'
+
+DELIVERY_READ = 'read'
+
+
+def mark_delivered(username, room, upto=None):
+    """This account's app now holds this room up to a moment."""
+    if not username or not room:
+        return False
+
+    upto = upto or utc_now()
+
+    row = mongo.db[DELIVERY_COLLECTION].find_one({
+        "username": username,
+        "room": room
+    })
+
+    if row and isinstance(row.get('delivered_upto'), datetime):
+
+        if row['delivered_upto'] >= upto:
+            return False
+
+    mongo.db[DELIVERY_COLLECTION].update_one(
+        {"username": username, "room": room},
+        {"$set": {"delivered_upto": upto, "updated_at": utc_now()}},
+        upsert=True
+    )
+
+    return True
+
+
+def delivery_cursors(room):
+    """Every account's delivery moment in one room, read once."""
+    out = {}
+
+    for row in mongo.db[DELIVERY_COLLECTION].find({"room": room}):
+
+        name = row.get('username')
+
+        when = row.get('delivered_upto')
+
+        if name and isinstance(when, datetime):
+            out[name] = when
+
+    return out
+
+
+def room_people(room):
+    """Who a room's ticks count against. None for the open room."""
+    if room == GLOBAL_ROOM:
+        return None
+
+    row = room_row_or_none(room) or {}
+
+    names = {name for name in (row.get('members') or []) if name}
+
+    if row.get('creator'):
+        names.add(row['creator'])
+
+    return names
+
+
+def attach_delivery(items, raw_rows, room):
+    """Put the ticks on a page of messages built from raw_rows."""
+    people = room_people(room)
+
+    if people is None:
+
+        for item in items:
+
+            item['status'] = DELIVERY_SENT
+            item['delivered_count'] = 0
+            item['read_count'] = 0
+            item['member_count'] = 0
+
+        return items
+
+    cursors = delivery_cursors(room)
+
+    for item, raw in zip(items, raw_rows):
+
+        sender = raw.get('username')
+
+        created = raw.get('created_at')
+
+        others = {name for name in people if name != sender}
+
+        read = {
+            name for name in (raw.get('read_by') or [])
+            if name and name != sender
+        }
+
+        delivered = set()
+
+        for name in others:
+
+            when = cursors.get(name)
+
+            if (
+                isinstance(created, datetime)
+                and isinstance(when, datetime)
+                and when >= created
+            ):
+                delivered.add(name)
+
+        # A reader had it by definition, even before the cursor existed.
+        delivered |= read
+
+        arrived = delivered & others
+
+        seen = read & others
+
+        if others and len(seen) >= len(others):
+            status = DELIVERY_READ
+        elif others and len(arrived) >= len(others):
+            status = DELIVERY_DELIVERED
+        else:
+            status = DELIVERY_SENT
+
+        item['status'] = status
+        item['delivered_count'] = len(arrived)
+        item['read_count'] = len(seen)
+        item['member_count'] = len(people)
+
+    return items
 
 
 # ============================================================
@@ -20574,9 +21733,12 @@ def room_info(room_id):
             "room_id": room_id,
             "room_name": row.get('room_name'),
             "description": row.get('description') or '',
+            "photo": row.get('photo_url') or '',
             "creator": row.get('creator'),
             "is_group": bool(row.get('is_group')),
             "you_run_it": room_runs(username, row),
+            "permissions": group_permissions(row),
+            "you": group_abilities(row, username),
             "moderators": [
                 name for name in (row.get('moderators') or []) if name
             ],
@@ -20637,19 +21799,32 @@ def room_members(room_id):
                 "code": "no_such_room"
             }), 404
 
-        if not room_runs(username, row):
-
-            return jsonify({
-                "status": "error",
-                "message": "Only the admin or the group's creator can change who is in it.",
-                "code": "not_allowed"
-            }), 403
-
         data = request.get_json(silent=True) or {}
 
         action = str(data.get('action') or 'add').strip().lower()
 
         target = str(data.get('username') or '').strip()
+
+        if action not in ('add', 'remove'):
+
+            return jsonify({
+                "status": "error",
+                "message": "Action must be add or remove.",
+                "code": "bad_action"
+            }), 400
+
+        # Adding and taking out are the two jobs a moderator was missing. The
+        # group's own rules decide who may do each one; the owner and the site
+        # admins always may.
+        needed = 'add_members' if action == 'add' else 'remove_members'
+
+        if not group_can(row, username, needed):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the group's staff can change who is in it.",
+                "code": "not_allowed"
+            }), 403
 
         if not target:
 
@@ -20679,6 +21854,15 @@ def room_members(room_id):
                     "code": "already_member"
                 }), 409
 
+            if len(members) >= GROUP_MAX_MEMBERS:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "A group holds at most %d people."
+                    % GROUP_MAX_MEMBERS,
+                    "code": "group_full"
+                }), 409
+
             members.append(target)
 
             mongo.db.custom_rooms.update_one(
@@ -20694,46 +21878,86 @@ def room_members(room_id):
                 room_name=row.get('room_name')
             )
 
-            return jsonify({
-                "status": "success",
-                "members": members
-            }), 200
-
-        if action == 'remove':
-
-            if target == row.get('creator'):
-
-                return jsonify({
-                    "status": "error",
-                    "message": "The group's creator cannot be removed.",
-                    "code": "is_creator"
-                }), 409
-
-            if target not in members:
-
-                return jsonify({
-                    "status": "error",
-                    "message": "That account is not in this chat.",
-                    "code": "not_a_member"
-                }), 404
-
-            members.remove(target)
-
-            mongo.db.custom_rooms.update_one(
-                {"room_id": room_id},
-                {"$set": {"members": members}}
-            )
+            realtime.publish(room_id, 'members', {
+                "room": room_id,
+                "added": target,
+                "by": username,
+                "member_count": len(members)
+            })
 
             return jsonify({
                 "status": "success",
-                "members": members
+                "members": members,
+                "added": target,
+                "member_count": len(members)
             }), 200
+
+        if target == row.get('creator'):
+
+            return jsonify({
+                "status": "error",
+                "message": "The group's creator cannot be removed.",
+                "code": "is_creator"
+            }), 409
+
+        if target not in members:
+
+            return jsonify({
+                "status": "error",
+                "message": "That account is not in this chat.",
+                "code": "not_a_member"
+            }), 404
+
+        if target == username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Leaving is its own step.",
+                "code": "use_leave"
+            }), 409
+
+        # A moderator answers to the owner: taking out another moderator is
+        # the owner's move, not a peer's.
+        if (
+            target in (row.get('moderators') or [])
+            and not (is_admin() or row.get('creator') == username)
+        ):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the group's owner can remove a moderator.",
+                "code": "is_moderator"
+            }), 403
+
+        members.remove(target)
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": {"members": members},
+             "$pull": {"moderators": target}}
+        )
+
+        notify(
+            target,
+            'group_removed',
+            username,
+            room=room_id,
+            room_name=row.get('room_name')
+        )
+
+        realtime.publish(room_id, 'members', {
+            "room": room_id,
+            "removed": target,
+            "by": username,
+            "member_count": len(members)
+        })
 
         return jsonify({
-            "status": "error",
-            "message": "Action must be add or remove.",
-            "code": "bad_action"
-        }), 400
+            "status": "success",
+            "members": members,
+            "removed": target,
+            "member_count": len(members)
+        }), 200
 
     except Exception as e:
 
@@ -20840,11 +22064,11 @@ def set_room_info(room_id):
                 "code": "no_such_room"
             }), 404
 
-        if not room_runs(username, row):
+        if not group_can(row, username, 'edit_group'):
 
             return jsonify({
                 "status": "error",
-                "message": "Only the admin or the group's creator can describe it.",
+                "message": "Only the group's staff can describe it.",
                 "code": "not_allowed"
             }), 403
 
@@ -20868,6 +22092,438 @@ def set_room_info(room_id):
         return jsonify({
             "status": "success",
             "description": description
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# WHO MAY DO WHAT IN A GROUP, AND WHO IS A MODERATOR
+# ============================================================
+
+
+@app.route(
+    '/api/community/room/<room_id>/permissions',
+    methods=['GET', 'POST', 'OPTIONS']
+)
+def room_permissions(room_id):
+    """The group's rules, read by its members and set by its owner."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not group_member(row, username) and not is_admin():
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat is not one of yours.",
+                "code": "not_a_member"
+            }), 403
+
+        if request.method == 'GET':
+
+            return jsonify({
+                "status": "success",
+                "room_id": room_id,
+                "permissions": group_permissions(row),
+                "values": list(GROUP_PERMISSION_VALUES),
+                "you": group_abilities(row, username)
+            }), 200
+
+        if not room_runs(username, row):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the group's owner can change its rules.",
+                "code": "not_allowed"
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        changes = {}
+
+        for key in GROUP_PERMISSION_KEYS:
+
+            if key not in data:
+                continue
+
+            value = str(data.get(key) or '').strip().lower()
+
+            if value not in GROUP_PERMISSION_VALUES:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "%s must be all or staff." % key,
+                    "field": key
+                }), 400
+
+            changes[key] = value
+
+        if not changes:
+
+            return jsonify({
+                "status": "error",
+                "message": "Nothing to change.",
+                "field": "body"
+            }), 400
+
+        merged = group_permissions(row)
+        merged.update(changes)
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": {"permissions": merged}}
+        )
+
+        updated = room_row_or_none(room_id)
+
+        return jsonify({
+            "status": "success",
+            "room_id": room_id,
+            "permissions": group_permissions(updated),
+            "you": group_abilities(updated, username)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/room/<room_id>/moderators',
+    methods=['GET', 'POST', 'OPTIONS']
+)
+def room_moderators(room_id):
+    """Who moderates a group, and the owner's say over it."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not group_member(row, username) and not is_admin():
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat is not one of yours.",
+                "code": "not_a_member"
+            }), 403
+
+        moderators = [name for name in (row.get('moderators') or []) if name]
+
+        if request.method == 'GET':
+
+            return jsonify({
+                "status": "success",
+                "room_id": room_id,
+                "creator": row.get('creator'),
+                "moderators": moderators,
+                "you": group_abilities(row, username)
+            }), 200
+
+        if not room_runs(username, row):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the group's owner can name a moderator.",
+                "code": "not_allowed"
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+
+        target = str(data.get('username') or '').strip()
+
+        role = str(data.get('role') or 'moderator').strip().lower()
+
+        if role not in ('moderator', 'member'):
+
+            return jsonify({
+                "status": "error",
+                "message": "role must be moderator or member.",
+                "field": "role"
+            }), 400
+
+        if not target or target not in (row.get('members') or []):
+
+            return jsonify({
+                "status": "error",
+                "message": "That account is not in this group.",
+                "code": "not_a_member"
+            }), 404
+
+        if target == row.get('creator'):
+
+            return jsonify({
+                "status": "error",
+                "message": "The owner runs the group already.",
+                "code": "is_creator"
+            }), 409
+
+        if role == 'moderator':
+
+            if target in moderators:
+
+                return jsonify({
+                    "status": "success",
+                    "moderators": moderators,
+                    "already": True
+                }), 200
+
+            mongo.db.custom_rooms.update_one(
+                {"room_id": room_id},
+                {"$addToSet": {"moderators": target}}
+            )
+
+        else:
+
+            if target not in moderators:
+
+                return jsonify({
+                    "status": "success",
+                    "moderators": moderators,
+                    "already": True
+                }), 200
+
+            mongo.db.custom_rooms.update_one(
+                {"room_id": room_id},
+                {"$pull": {"moderators": target}}
+            )
+
+        notify(
+            target,
+            'group_role',
+            username,
+            room=room_id,
+            room_name=row.get('room_name'),
+            role=role
+        )
+
+        updated = room_row_or_none(room_id)
+
+        return jsonify({
+            "status": "success",
+            "room_id": room_id,
+            "moderators": [
+                name for name in (updated.get('moderators') or []) if name
+            ],
+            "you": group_abilities(updated, username)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
+# A GROUP'S PICTURE
+# ============================================================
+#
+# The picture is the group's own, so it belongs to whoever runs the group, and
+# it is stored the same way a chat's picture is: the bytes in GridFS, the
+# address on the room. Sniffed, capped and served by the same media route, so
+# an upload cannot become an HTML page on this domain.
+
+MAX_ROOM_PHOTO_BYTES = MAX_UPLOAD_BYTES
+
+
+def room_photo_url(row):
+    return ((row or {}).get('photo_url') or '')
+
+
+def store_room_photo(file_storage, username, room_id):
+    """(photo_url, None) or (None, response) for a group's new picture."""
+    if fs is None:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Storage is not available right now."
+        }), 500)
+
+    if not file_storage:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Choose a picture.",
+            "field": "file"
+        }), 400)
+
+    head = file_storage.stream.read(16)
+
+    file_storage.stream.seek(0)
+
+    content_type, extension = sniff_upload(head)
+
+    if not content_type or not content_type.startswith('image/'):
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "A group picture has to be a JPEG, PNG, GIF or WEBP image.",
+            "field": "file"
+        }), 400)
+
+    buffer = io.BytesIO()
+
+    total = 0
+
+    while True:
+
+        chunk = file_storage.stream.read(64 * 1024)
+
+        if not chunk:
+            break
+
+        total += len(chunk)
+
+        if total > MAX_ROOM_PHOTO_BYTES:
+
+            return None, (jsonify({
+                "status": "error",
+                "message": "That picture is too large. The limit is %s."
+                % upload_size_label(MAX_ROOM_PHOTO_BYTES)
+            }), 413)
+
+        buffer.write(chunk)
+
+    buffer.seek(0)
+
+    filename = (file_storage.filename or 'group_photo')[:120]
+
+    if '.' not in filename:
+        filename = filename + extension
+
+    file_id = fs.put(
+        buffer,
+        filename=filename,
+        content_type=content_type,
+        metadata={
+            "username": username,
+            "file_type": "room_photo",
+            "room": room_id,
+            "uploaded_at": utc_now()
+        }
+    )
+
+    return "/api/community/media/%s" % file_id, None
+
+
+@app.route(
+    '/api/community/room/<room_id>/photo',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
+def room_photo(room_id):
+    """Set or clear the picture a group shows everywhere it is listed."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        row = room_row_or_none(room_id)
+
+        if not row:
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not group_staff(row, username):
+
+            return jsonify({
+                "status": "error",
+                "message": "Only the group's owner, a moderator or an admin can change its picture.",
+                "code": "not_allowed"
+            }), 403
+
+        if request.method == 'DELETE':
+
+            delete_community_file(row.get('photo_url'))
+
+            mongo.db.custom_rooms.update_one(
+                {"room_id": room_id},
+                {"$set": {"photo_url": ""}}
+            )
+
+            return jsonify({
+                "status": "success",
+                "room_id": room_id,
+                "photo": ""
+            }), 200
+
+        upload = request.files.get('file') or request.files.get('photo')
+
+        photo_url, error = store_room_photo(upload, username, room_id)
+
+        if error:
+            return error
+
+        # The old picture is replaced, not kept: a group has one picture.
+        delete_community_file(row.get('photo_url'))
+
+        mongo.db.custom_rooms.update_one(
+            {"room_id": room_id},
+            {"$set": {"photo_url": photo_url}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "room_id": room_id,
+            "photo": photo_url
         }), 200
 
     except Exception as e:
@@ -20994,6 +22650,197 @@ def set_chat_flag():
 
 
 # ============================================================
+# HIDDEN CHATS: a conversation this account cleared from its own list
+# ============================================================
+#
+# WhatsApp's "delete chat". The room and what was said in it leave this
+# account's list and this account's history; nobody else's copy changes, and
+# nothing is deleted from the room. It is not a block and not an archive: a new
+# message brings the chat back, exactly as it does there.
+
+HIDDEN_CHATS_COLLECTION = 'community_hidden_chats'
+
+
+def hidden_chat_row(username, room):
+    """The row that says this account cleared this chat."""
+    if not username or not room:
+        return None
+
+    return mongo.db[HIDDEN_CHATS_COLLECTION].find_one({
+        "username": username,
+        "room": room
+    })
+
+
+def hidden_since(username, room):
+    """The moment this account cleared this chat, or None.
+
+    The moment outlives the clearing itself: a chat that came back because
+    somebody wrote in it is back in the list, and the words from before the
+    clear are still gone from this side.
+    """
+    row = hidden_chat_row(username, room)
+
+    if not row:
+        return None
+
+    return row.get('cleared_at') or row.get('hidden_at')
+
+
+def hidden_room_names(username):
+    """Every chat this account cleared."""
+    if not username:
+        return set()
+
+    return {
+        row['room']
+        for row in mongo.db[HIDDEN_CHATS_COLLECTION].find(
+            {"username": username, "hidden": {"$ne": False}},
+            {"room": 1}
+        )
+        if row.get('room')
+    }
+
+
+def unhide_room(username, room):
+    """Bring a chat back into this account's list, with its words back."""
+    return mongo.db[HIDDEN_CHATS_COLLECTION].delete_many({
+        "username": username,
+        "room": room
+    }).deleted_count
+
+
+@app.route(
+    '/api/community/room/<room_id>/hide',
+    methods=['POST', 'DELETE', 'OPTIONS']
+)
+def hide_room(room_id):
+    """Clear one chat for this account, or bring it back."""
+
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        if room_id != GLOBAL_ROOM and not room_row_or_none(room_id):
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat does not exist.",
+                "code": "no_such_room"
+            }), 404
+
+        if not may_use_room(room_id, username):
+
+            return jsonify({
+                "status": "error",
+                "message": "That chat is not one of yours.",
+                "code": "not_a_member"
+            }), 403
+
+        if request.method == 'DELETE':
+
+            removed = unhide_room(username, room_id)
+
+            return jsonify({
+                "status": "success",
+                "room": room_id,
+                "hidden": False,
+                "restored": bool(removed)
+            }), 200
+
+        now = utc_now()
+
+        mongo.db[HIDDEN_CHATS_COLLECTION].update_one(
+            {"username": username, "room": room_id},
+            {"$set": {
+                "hidden": True,
+                "hidden_at": now,
+                "cleared_at": now,
+                "updated_at": now
+            }},
+            upsert=True
+        )
+
+        return jsonify({
+            "status": "success",
+            "room": room_id,
+            "hidden": True,
+            "hidden_at": iso_utc(now)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route(
+    '/api/community/hidden-chats',
+    methods=['GET']
+)
+def hidden_chats():
+    """The chats this account cleared, newest first."""
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first.",
+                "code": "auth_required"
+            }), 401
+
+        rows = list(
+            mongo.db[HIDDEN_CHATS_COLLECTION]
+            .find({"username": username})
+            .sort("hidden_at", -1)
+            .limit(200)
+        )
+
+        out = []
+
+        for row in rows:
+
+            room = row.get('room')
+
+            if not room:
+                continue
+
+            room_row = room_row_or_none(room) or {}
+
+            out.append({
+                "room": room,
+                "room_name": room_row.get('room_name') or room,
+                "photo": room_row.get('photo_url') or '',
+                "hidden_at": iso_utc(row.get('hidden_at'))
+                if isinstance(row.get('hidden_at'), datetime) else None
+            })
+
+        return jsonify({
+            "status": "success",
+            "count": len(out),
+            "chats": out
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
 # DISAPPEARING MESSAGES: a room where words do not stay
 # ============================================================
 
@@ -21032,11 +22879,11 @@ def set_disappearing(room_id):
                 "code": "no_such_room"
             }), 404
 
-        if not room_runs(username, row):
+        if not group_can(row, username, 'edit_group'):
 
             return jsonify({
                 "status": "error",
-                "message": "Only the admin or the group's creator can change this.",
+                "message": "Only the group's staff can change this.",
                 "code": "not_allowed"
             }), 403
 
@@ -21118,6 +22965,7 @@ def public_groups():
                 "room_id": row.get('room_id'),
                 "room_name": row.get('room_name'),
                 "description": row.get('description') or '',
+                "photo": row.get('photo_url') or '',
                 "creator": row.get('creator'),
                 "member_count": len(members),
                 "joined": username in members,
@@ -21165,11 +23013,11 @@ def set_room_public(room_id):
                 "code": "no_such_room"
             }), 404
 
-        if not room_runs(username, row):
+        if not group_can(row, username, 'edit_group'):
 
             return jsonify({
                 "status": "error",
-                "message": "Only the admin or the group's creator can open it.",
+                "message": "Only the group's staff can open it.",
                 "code": "not_allowed"
             }), 403
 
