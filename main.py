@@ -29549,6 +29549,522 @@ def search_public_groups():
         return server_error(e)
 
 
+# ============================================================
+# 53. PLACES: THE WHOLE TOURISM INDEX, BY GOVERNORATE
+# ============================================================
+
+# The planner used to offer only what it had a ticket price for: 56 sites
+# across ten cities, every one of them a museum, a temple or a tomb, because
+# the prices come from the monuments portal. Choosing a governorate therefore
+# showed pharaonic and historical places and nothing else.
+#
+# This section serves the approved dataset instead: 3,317 places, each with
+# the source and the licence it came from, grouped by governorate and readable
+# through every tourism type it holds. The priced sites stay as an extra layer
+# on the place they belong to (data/places_index.json, built by
+# scripts/build_places_index.py, described in docs/PLACES_API.md).
+#
+# Nothing here invents a place. A field the dataset does not hold (a rating, an
+# activity list, a price) is simply absent from the answer.
+
+PLACES_INDEX_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    'data',
+    'places_index.json'
+)
+
+PLACES_PER_PAGE_DEFAULT = 50
+PLACES_PER_PAGE_MAX = 200
+
+_places_index = None
+_places_index_lock = threading.Lock()
+
+
+class PlacesIndexMissing(Exception):
+    pass
+
+
+def places_index():
+    """The index, read once and kept. Raises if the file is not there."""
+
+    global _places_index
+
+    if _places_index is not None:
+
+        return _places_index
+
+    with _places_index_lock:
+
+        if _places_index is not None:
+
+            return _places_index
+
+        try:
+
+            with open(PLACES_INDEX_FILE, encoding='utf-8') as handle:
+
+                data = json.load(handle)
+
+        except (OSError, ValueError) as exc:
+
+            raise PlacesIndexMissing(str(exc))
+
+        data['_by_governorate'] = {}
+
+        for place in data.get('places', []):
+
+            data['_by_governorate'].setdefault(
+                place.get('governorate'), []
+            ).append(place)
+
+        data['_governorate_by_key'] = {}
+
+        for row in data.get('governorates', []):
+
+            data['_governorate_by_key'][row['key'].upper()] = row
+            data['_governorate_by_key'][row['name_en'].lower()] = row
+            data['_governorate_by_key'][row['name_ar']] = row
+
+        outside = data.get('outside') or {}
+
+        if outside:
+
+            data['_governorate_by_key'][outside['key']] = outside
+            data['_governorate_by_key'][outside['name_en'].lower()] = outside
+            data['_governorate_by_key'][outside['name_ar']] = outside
+
+        _places_index = data
+
+    return _places_index
+
+
+# Arabic is typed with and without its marks, and with the alef written five
+# ways, so the search folds those together before it compares. It folds only
+# for the comparison: the place itself is always returned as the dataset has it.
+ARABIC_MARKS = re.compile(r'[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]')
+ARABIC_FOLD = str.maketrans({
+    'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا',
+    'ى': 'ي', 'ئ': 'ي', 'ؤ': 'و', 'ة': 'ه'
+})
+
+
+def fold_for_search(text):
+    if not text:
+
+        return ''
+
+    text = ARABIC_MARKS.sub('', str(text))
+
+    return text.translate(ARABIC_FOLD).lower().strip()
+
+
+def places_error(message, status=400, field=None):
+    body = {"ok": False, "error": message}
+
+    if field:
+
+        body['field'] = field
+
+    return jsonify(body), status
+
+
+def places_public(place):
+    """The place as the answer shows it. Nothing is added that is not held."""
+
+    return {
+        "id": place.get('id'),
+        "name": place.get('name'),
+        "name_ar": place.get('name_ar') or '',
+        "category": place.get('category'),
+        "type": place.get('type'),
+        "also_types": place.get('also_types') or [],
+        "type_source": place.get('type_source'),
+        "governorate": place.get('governorate'),
+        "lat": place.get('lat'),
+        "lon": place.get('lon'),
+        "nearest_city": place.get('nearest_city'),
+        "nearest_city_ar": place.get('nearest_city_ar') or '',
+        "nearest_city_km": place.get('nearest_city_km'),
+        "boundary_km": place.get('boundary_km'),
+        "source": place.get('source'),
+        "source_id": place.get('source_id'),
+        "license": place.get('license'),
+        "verification": place.get('verification'),
+        "description": place.get('description') or '',
+        "price": place.get('price')
+    }
+
+
+def places_dataset_summary(index):
+
+    dataset = index.get('dataset') or {}
+
+    return {
+        "places": dataset.get('records'),
+        "built_at": index.get('built_at'),
+        "source": dataset.get('repo'),
+        "tag": dataset.get('tag'),
+        "governorate_boundaries": (index.get('boundaries') or {}).get('name'),
+        "note": index.get('type_note')
+    }
+
+
+@app.route('/api/places/governorates', methods=['GET'])
+def places_governorates():
+    """Every governorate with how many places it holds, plus the outside group."""
+
+    try:
+
+        index = places_index()
+
+    except PlacesIndexMissing:
+
+        return places_error(
+            'The places index is not built on this deployment.',
+            503
+        )
+
+    rows = []
+
+    for row in index.get('governorates', []):
+
+        rows.append({
+            "key": row['key'],
+            "name_ar": row['name_ar'],
+            "name_en": row['name_en'],
+            "places": row['places'],
+            "outside": False
+        })
+
+    outside = index.get('outside') or {}
+
+    if outside:
+
+        rows.append({
+            "key": outside['key'],
+            "name_ar": outside['name_ar'],
+            "name_en": outside['name_en'],
+            "places": outside.get('places', 0),
+            "outside": True,
+            "note_ar": outside.get('note_ar')
+        })
+
+    return jsonify({
+        "ok": True,
+        "count": len(rows),
+        "total_places": (index.get('counts') or {}).get('places'),
+        "governorates": rows,
+        "dataset": places_dataset_summary(index)
+    }), 200
+
+
+@app.route('/api/places/types', methods=['GET'])
+def places_types():
+    """The tourism types the visitor can filter by, and where each one comes from."""
+
+    try:
+
+        index = places_index()
+
+    except PlacesIndexMissing:
+
+        return places_error(
+            'The places index is not built on this deployment.',
+            503
+        )
+
+    return jsonify({
+        "ok": True,
+        "count": len(index.get('types') or []),
+        "types": index.get('types') or [],
+        "categories": index.get('categories') or {},
+        "note": index.get('type_note')
+    }), 200
+
+
+@app.route('/api/places', methods=['GET'])
+def places_list():
+    """The places of one governorate, filtered, searched and paged.
+
+    The governorate is required: it is the first cut, and every place recorded
+    in it comes back, whatever its type. `counts` answers how many places the
+    governorate holds per type, per original category and per nearest city, so
+    a filter can show what is there before anyone narrows it.
+    """
+
+    try:
+
+        index = places_index()
+
+    except PlacesIndexMissing:
+
+        return places_error(
+            'The places index is not built on this deployment.',
+            503
+        )
+
+    wanted = (request.args.get('governorate') or '').strip()
+
+    if not wanted:
+
+        return places_error(
+            'governorate is required: pick one from /api/places/governorates.',
+            400,
+            'governorate'
+        )
+
+    governorate = index['_governorate_by_key'].get(wanted) \
+        or index['_governorate_by_key'].get(wanted.upper()) \
+        or index['_governorate_by_key'].get(wanted.lower())
+
+    if not governorate:
+
+        return places_error(
+            'Unknown governorate: %s. Use a key or a name from '
+            '/api/places/governorates.' % wanted[:40],
+            400,
+            'governorate'
+        )
+
+    key = governorate['key']
+
+    rows = index['_by_governorate'].get(key, [])
+
+    wanted_types = [
+        value.strip().lower()
+        for value in (request.args.get('type') or '').split(',')
+        if value.strip()
+    ]
+
+    wanted_categories = [
+        value.strip().lower()
+        for value in (request.args.get('category') or '').split(',')
+        if value.strip()
+    ]
+
+    wanted_city = fold_for_search(request.args.get('city'))
+
+    query = fold_for_search(request.args.get('q'))
+
+    known_types = {row['key'] for row in index.get('types') or []}
+
+    unknown_types = [value for value in wanted_types if value not in known_types]
+
+    if unknown_types:
+
+        return places_error(
+            'Unknown type: %s. Use a key from /api/places/types.'
+            % ', '.join(unknown_types)[:80],
+            400,
+            'type'
+        )
+
+    # The search runs first, and the counts below describe what it found, so a
+    # filter never offers a number the list cannot show.
+    if query:
+
+        searched = []
+
+        for place in rows:
+
+            haystack = ' '.join((
+                fold_for_search(place.get('name')),
+                fold_for_search(place.get('name_ar')),
+                fold_for_search(place.get('description')),
+                fold_for_search(place.get('nearest_city')),
+                fold_for_search(place.get('nearest_city_ar'))
+            ))
+
+            if query in haystack:
+
+                searched.append(place)
+
+        rows = searched
+
+    counts_types = {}
+
+    counts_categories = {}
+
+    counts_cities = {}
+
+    for place in rows:
+
+        for name in [place.get('type')] + list(place.get('also_types') or []):
+
+            if name:
+
+                counts_types[name] = counts_types.get(name, 0) + 1
+
+        category = place.get('category')
+
+        if category:
+
+            counts_categories[category] = counts_categories.get(category, 0) + 1
+
+        city = place.get('nearest_city')
+
+        if city:
+
+            counts_cities[city] = counts_cities.get(city, 0) + 1
+
+    selected = []
+
+    for place in rows:
+
+        if wanted_types:
+
+            held = {place.get('type')} | set(place.get('also_types') or [])
+
+            if not held & set(wanted_types):
+
+                continue
+
+        if wanted_categories and (place.get('category') or '').lower() not in wanted_categories:
+
+            continue
+
+        if wanted_city:
+
+            city_name = fold_for_search(place.get('nearest_city'))
+            city_arabic = fold_for_search(place.get('nearest_city_ar'))
+
+            if wanted_city not in (city_name, city_arabic):
+
+                continue
+
+        selected.append(place)
+
+    # A list that follows the import order reads as random. Places whose own
+    # name answers the search come first, then the places that carry an Arabic
+    # name, then the alphabet - so the page a visitor sees is the same page on
+    # every request, and the Arabic ones are not buried under the English ones.
+    def place_order(place):
+        name = fold_for_search(place.get('name'))
+        name_ar = fold_for_search(place.get('name_ar'))
+        if query:
+            named = 0 if (query in name or query in name_ar) else 1
+        else:
+            named = 0
+        return (named, 0 if name_ar else 1, name_ar or name, place.get('id') or '')
+
+    selected.sort(key=place_order)
+
+    total = len(selected)
+
+    try:
+
+        per_page = int(request.args.get('per_page') or PLACES_PER_PAGE_DEFAULT)
+
+    except (TypeError, ValueError):
+
+        return places_error('per_page must be a number.', 400, 'per_page')
+
+    if per_page < 1:
+
+        return places_error('per_page must be at least 1.', 400, 'per_page')
+
+    capped = per_page > PLACES_PER_PAGE_MAX
+
+    if capped:
+
+        per_page = PLACES_PER_PAGE_MAX
+
+    try:
+
+        page = int(request.args.get('page') or 1)
+
+    except (TypeError, ValueError):
+
+        return places_error('page must be a number.', 400, 'page')
+
+    if page < 1:
+
+        return places_error('page must be at least 1.', 400, 'page')
+
+    pages = (total + per_page - 1) // per_page if per_page else 0
+
+    start = (page - 1) * per_page
+
+    window = selected[start:start + per_page]
+
+    cities = [
+        {
+            "name": name,
+            "places": count
+        }
+        for name, count in sorted(counts_cities.items(), key=lambda row: (-row[1], row[0]))
+    ]
+
+    body = {
+        "ok": True,
+        "governorate": {
+            "key": key,
+            "name_ar": governorate.get('name_ar'),
+            "name_en": governorate.get('name_en'),
+            "outside": key == 'outside'
+        },
+        "filters": {
+            "type": wanted_types,
+            "category": wanted_categories,
+            "city": request.args.get('city') or '',
+            "q": request.args.get('q') or ''
+        },
+        "total": total,
+        "page": page,
+        "per_page": per_page,
+        "pages": pages,
+        "per_page_capped": capped,
+        "counts": {
+            "in_governorate": len(index['_by_governorate'].get(key, [])),
+            "after_search": len(rows),
+            "types": counts_types,
+            "categories": counts_categories,
+            "cities": cities
+        },
+        "dataset": places_dataset_summary(index),
+        "places": [places_public(place) for place in window]
+    }
+
+    return jsonify(body), 200
+
+
+@app.route('/api/places/<place_id>', methods=['GET'])
+def places_one(place_id):
+    """One place, with the price the planner holds for it when it has one."""
+
+    try:
+
+        index = places_index()
+
+    except PlacesIndexMissing:
+
+        return places_error(
+            'The places index is not built on this deployment.',
+            503
+        )
+
+    wanted = (place_id or '').strip()
+
+    for place in index.get('places', []):
+
+        if place.get('id') == wanted:
+
+            body = places_public(place)
+
+            body['price_note_ar'] = (
+                'السعر طبقة زيادة من فهرس البلانر الرسمي، مش من الداتا سيت.'
+                if place.get('price') else None
+            )
+
+            return jsonify({
+                "ok": True,
+                "place": body,
+                "dataset": places_dataset_summary(index)
+            }), 200
+
+    return places_error('No place with that id.', 404, 'id')
+
+
 if __name__ == '__main__':
 
     app.run(

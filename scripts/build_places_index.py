@@ -1,0 +1,510 @@
+"""Build data/places_index.json from the approved tourism dataset.
+
+The dataset (mahmoudnegm-dev/smart-traveller-ai-data, tag dataset-v1.0.0) keeps
+its places in `data/processed/places_normalized_part1..10.csv`: 3,317 rows, each
+with an id, a name, a category, coordinates, a source and a licence. It has no
+governorate column and no city column, so this script adds two derived fields
+and leaves every original field exactly as it was:
+
+    governorate   point-in-polygon against the 27 governorate boundaries in
+                  geoBoundaries gbOpen EGY ADM1 (ODbL 1.0, built from OSM).
+                  A place that falls outside every polygon is kept in the
+                  separate group `outside`, with its distance to the nearest
+                  boundary, and is never folded into a governorate.
+    nearest_city  the closest city in the dataset's own city table (261 rows)
+                  and the distance to it. Named "nearest", never "the city".
+
+It also adds the tourism type the visitor sees. The dataset's own `category`
+is an OpenStreetMap tag, so 39% of the rows are `archaeological_site` and there
+is no tag for a mosque, a dive site or a market. The type is therefore:
+
+    category -> type      a fixed table, every category mapped once
+    name -> type          only for the catch-all categories (`attraction`,
+                          `viewpoint`), with whole-word patterns, because those
+                          two hold the dive sites, beaches and mosques that
+                          OSM never tagged. Every match is also kept in
+                          `also_types`, so nothing found in a name is lost.
+
+The original `category` is written to every record untouched. A reader can
+always tell which field decided the type from `type_source`.
+
+    python3 scripts/build_places_index.py \
+        --places-dir /path/to/smart-traveller-ai-data/data/processed \
+        --cities /path/to/smart-traveller-ai-data/data/destinations/cities_part1.csv \
+        --boundaries /path/to/geoBoundaries-EGY-ADM1.geojson \
+        --priced data/priced_sites.json \
+        --out data/places_index.json --date 2026-12-11
+
+Sources and licences are recorded in the output under `sources`.
+"""
+import argparse
+import collections
+import csv
+import difflib
+import glob
+import json
+import math
+import os
+import re
+
+DATASET = {
+    'repo': 'mahmoudnegm-dev/smart-traveller-ai-data',
+    'tag': 'dataset-v1.0.0',
+    'places_files': 'data/processed/places_normalized_part1..10.csv',
+    'cities_file': 'data/destinations/cities_part1.csv',
+}
+
+BOUNDARIES = {
+    'name': 'geoBoundaries gbOpen EGY ADM1',
+    'units': 27,
+    'license': 'ODbL 1.0',
+    'built_from': 'OpenStreetMap',
+    'url': ('https://www.geoboundaries.org/data/snapshots/'
+            '1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/'
+            'gbOpen/EGY/ADM1/geoBoundaries-EGY-ADM1.geojson'),
+}
+
+# Arabic governorate names, read from Wikidata on 2026-12-11: every item with
+# ISO 3166-2 (P300) under Egypt, with its Arabic and English label. The
+# six-months-lived "6th of October" governorate (EG-SU) is left out; it has no
+# boundary in the current 27.
+GOVERNORATES = {
+    'EG-ALX': ('Alexandria', 'الإسكندرية'),
+    'EG-ASN': ('Aswan', 'أسوان'),
+    'EG-AST': ('Asyut', 'أسيوط'),
+    'EG-BA': ('Red Sea', 'البحر الأحمر'),
+    'EG-BH': ('Beheira', 'البحيرة'),
+    'EG-BNS': ('Beni Suef', 'بني سويف'),
+    'EG-C': ('Cairo', 'القاهرة'),
+    'EG-DK': ('Dakahlia', 'الدقهلية'),
+    'EG-DT': ('Damietta', 'دمياط'),
+    'EG-FYM': ('Faiyum', 'الفيوم'),
+    'EG-GH': ('Gharbia', 'الغربية'),
+    'EG-GZ': ('Giza', 'الجيزة'),
+    'EG-IS': ('Ismailia', 'الإسماعيلية'),
+    'EG-JS': ('South Sinai', 'جنوب سيناء'),
+    'EG-KB': ('Qalyubia', 'القليوبية'),
+    'EG-KFS': ('Kafr el-Sheikh', 'كفر الشيخ'),
+    'EG-KN': ('Qena', 'قنا'),
+    'EG-LX': ('Luxor', 'الأقصر'),
+    'EG-MN': ('Minya', 'المنيا'),
+    'EG-MNF': ('Monufia', 'المنوفية'),
+    'EG-MT': ('Matrouh', 'مطروح'),
+    'EG-PTS': ('Port Said', 'بورسعيد'),
+    'EG-SHG': ('Sohag', 'سوهاج'),
+    'EG-SHR': ('Sharqia', 'الشرقية'),
+    'EG-SIN': ('North Sinai', 'شمال سيناء'),
+    'EG-SUZ': ('Suez', 'السويس'),
+    'EG-WAD': ('New Valley', 'الوادي الجديد'),
+}
+
+OUTSIDE = {
+    'key': 'outside',
+    'name_ar': 'خارج حدود المحافظات',
+    'name_en': 'Outside governorate boundaries',
+    'note_ar': ('أماكن حقيقية في البيانات لكن إحداثياتها خارج مضلعات المحافظات '
+                'الـ27: أغلبها شعاب ومواقع غوص في البحر، ومعاها شوية مواقع على '
+                'الحد الجنوبي. متحطوطة في مجموعة لوحدها ومش مدسوسة في أي محافظة.'),
+}
+
+TYPES = [
+    ('heritage', 'آثار وتراث', 'Heritage',
+     ['archaeological_site', 'tomb', 'ruins', 'heritage_site', 'monument',
+      'memorial', 'castle', 'fort', 'temple']),
+    ('museum', 'متاحف وفنون', 'Museums and art', ['museum', 'gallery', 'artwork']),
+    ('attraction', 'معالم عامة', 'General attractions', ['attraction']),
+    ('nature', 'طبيعة', 'Nature', ['viewpoint']),
+    ('camping', 'تخييم وسفاري', 'Camping and safari', ['camp_site']),
+    ('family', 'ترفيه عائلي', 'Family fun', ['theme_park', 'zoo', 'aquarium']),
+]
+
+# Types that only a name can reveal, because the dataset has no tag for them.
+NAME_TYPES = [
+    ('religious', 'مواقع دينية', 'Religious sites',
+     r'\b(mosque|masjid|madrasa|church|cathedral|monastery|synagogue|shrine)\b'),
+    ('diving', 'غوص', 'Diving',
+     r'\b(dive|dives|diving|reef|reefs|wreck|wrecks)\b'),
+    ('beach', 'شواطئ', 'Beaches',
+     r'\b(beach|beaches|bay|lagoon)\b'),
+    ('markets', 'أسواق', 'Markets',
+     r'\b(market|markets|souq|suq|bazaar)\b'),
+    ('wellness', 'علاجي واستشفائي', 'Wellness',
+     r'\b(hot spring|hot springs|thermal spring|thermal springs|spa)\b'),
+]
+
+# A name that only mentions one of these words is a shop or a building part,
+# not a place of the type the word usually means.
+NAME_STOP = re.compile(
+    r'\b(chandelier|chandeliers|shop|shops|store|stores|exhibition|factory|'
+    r'office|garage|parking|showroom)\b', re.I)
+
+CATCH_ALL = ('attraction', 'viewpoint')
+
+MIN_CITY_POPULATION = 50000
+
+PRICE_MATCH_METRES = 300.0
+PRICE_MATCH_NAME = 0.5
+
+
+def haversine_km(lon1, lat1, lon2, lat2):
+    radius = 6371.0088
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+    a = (math.sin(dphi / 2) ** 2
+         + math.cos(p1) * math.cos(p2) * math.sin(dlambda / 2) ** 2)
+    return 2 * radius * math.asin(math.sqrt(a))
+
+
+def read_rows(pattern):
+    rows = []
+    for path in sorted(glob.glob(pattern)):
+        with open(path, newline='', encoding='utf-8') as fh:
+            rows.extend(csv.DictReader(fh))
+    return rows
+
+
+def load_boundaries(path):
+    with open(path, encoding='utf-8') as fh:
+        data = json.load(fh)
+
+    prepared = []
+    for feature in data['features']:
+        props = feature['properties']
+        iso = props['shapeISO']
+        geometry = feature['geometry']
+        if geometry['type'] == 'Polygon':
+            polygons = [geometry['coordinates']]
+        elif geometry['type'] == 'MultiPolygon':
+            polygons = geometry['coordinates']
+        else:
+            polygons = []
+        entries = []
+        for polygon in polygons:
+            outer = polygon[0]
+            xs = [point[0] for point in outer]
+            ys = [point[1] for point in outer]
+            entries.append(((min(xs), min(ys), max(xs), max(ys)), outer, polygon[1:]))
+        prepared.append((iso, entries))
+    return prepared
+
+
+def in_ring(x, y, ring):
+    inside = False
+    count = len(ring)
+    j = count - 1
+    for i in range(count):
+        xi, yi = ring[i][0], ring[i][1]
+        xj, yj = ring[j][0], ring[j][1]
+        if ((yi > y) != (yj > y)) and (x < (xj - xi) * (y - yi) / (yj - yi) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def locate(prepared, x, y):
+    for iso, entries in prepared:
+        for box, outer, holes in entries:
+            if not (box[0] <= x <= box[2] and box[1] <= y <= box[3]):
+                continue
+            if in_ring(x, y, outer) and not any(in_ring(x, y, hole) for hole in holes):
+                return iso
+    return None
+
+
+def boundary_distance_km(prepared, x, y):
+    """Distance to the nearest boundary vertex, for places outside every polygon."""
+    best = float('inf')
+    for iso, entries in prepared:
+        for box, outer, holes in entries:
+            if (x < box[0] - 2 or x > box[2] + 2
+                    or y < box[1] - 2 or y > box[3] + 2):
+                continue
+            for px, py in outer:
+                dx = (px - x) * math.cos(math.radians((py + y) / 2)) * 111.32
+                dy = (py - y) * 110.57
+                distance = math.hypot(dx, dy)
+                if distance < best:
+                    best = distance
+    return None if best == float('inf') else round(best, 1)
+
+
+def tourism_type(category, name):
+    """(type, source, also_types) for one place."""
+    also = []
+    for key, _ar, _en, pattern in NAME_TYPES:
+        if re.search(pattern, name, re.I) and not NAME_STOP.search(name):
+            also.append(key)
+
+    for key, _ar, _en, categories in TYPES:
+        if category in categories:
+            primary = key
+            break
+    else:
+        primary = 'attraction'
+
+    source = 'category'
+    if category in CATCH_ALL and also:
+        primary = also[0]
+        source = 'name'
+        also = also[1:]
+
+    return primary, source, also
+
+
+def nearest_city(cities, x, y):
+    best = None
+    for city in cities:
+        if not city['lat'] or not city['lon']:
+            continue
+        distance = haversine_km(x, y, city['lon'], city['lat'])
+        if best is None or distance < best[0]:
+            best = (distance, city)
+    if not best:
+        return None, None
+    return best[1], round(best[0], 1)
+
+
+def name_ratio(record, site):
+    """How alike the two names are, best of the English and Arabic pairs.
+
+    Two measures, because the Worker names a site the way a visitor says it
+    ("Giza Pyramids") and the dataset names the monument itself ("Great
+    Pyramid of Giza"): the character ratio catches a rename, and the shared
+    words catch a different word order.
+    """
+    best = 0.0
+    place_names = [record.get('name') or '', record.get('name_ar') or '']
+    site_names = [site.get('name_en') or '', site.get('name_ar') or '']
+    for left in place_names:
+        for right in site_names:
+            if not left.strip() or not right.strip():
+                continue
+            low_left = left.lower().strip()
+            low_right = right.lower().strip()
+            best = max(best, difflib.SequenceMatcher(None, low_left, low_right).ratio())
+            best = max(best, words_ratio(low_left, low_right))
+    return best
+
+
+def words_ratio(left, right):
+    """Shared words, counting "pyramid" and "pyramids" as the same word."""
+    skip = {'of', 'the', 'and', 'at', 'in', 'el', 'al', 'de'}
+
+    def words(text):
+        out = set()
+        for word in re.split(r'[^0-9a-z\u0600-\u06ff]+', text):
+            if not word or word in skip:
+                continue
+            out.add(word[:-1] if len(word) > 3 and word.endswith('s') else word)
+        return out
+
+    one = words(left)
+    two = words(right)
+    if not one or not two:
+        return 0.0
+    return len(one & two) / len(one | two)
+
+
+def load_priced(path):
+    if not path or not os.path.exists(path):
+        return None
+    with open(path, encoding='utf-8') as fh:
+        return json.load(fh)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--places-dir', required=True)
+    ap.add_argument('--cities', required=True)
+    ap.add_argument('--boundaries', required=True)
+    ap.add_argument('--priced', default='')
+    ap.add_argument('--out', required=True)
+    ap.add_argument('--date', required=True)
+    args = ap.parse_args()
+
+    places = read_rows(os.path.join(args.places_dir, 'places_normalized_part*.csv'))
+    if not places:
+        raise SystemExit('no places found in %s' % args.places_dir)
+
+    with open(args.cities, newline='', encoding='utf-8') as fh:
+        city_rows = list(csv.DictReader(fh))
+    # The city table holds districts as well as cities (Al-Jamaliyah is a
+    # Cairo quarter, not a city), so only rows with a recorded population of
+    # at least 50,000 are offered as a nearest city.
+    cities = []
+    for row in city_rows:
+        try:
+            lat = float(row['lat'])
+            lon = float(row['lon'])
+            population = float(row['population_wikidata'] or 0)
+        except (TypeError, ValueError):
+            continue
+        if population < MIN_CITY_POPULATION:
+            continue
+        cities.append({'name': row['name'], 'name_ar': row['name_ar'],
+                       'admin_area': row['admin_area'], 'lat': lat, 'lon': lon})
+
+    prepared = load_boundaries(args.boundaries)
+    priced = load_priced(args.priced)
+
+    by_iso = collections.Counter()
+    by_type = collections.Counter()
+    by_category = collections.Counter()
+    records = []
+
+    for row in places:
+        lon = float(row['lon'])
+        lat = float(row['lat'])
+        iso = locate(prepared, lon, lat)
+        city, city_km = nearest_city(cities, lon, lat)
+        primary, source, also = tourism_type(row['category'], row['name'])
+
+        record = {
+            'id': row['id'],
+            'name': row['name'],
+            'name_ar': row['name_ar'],
+            'category': row['category'],
+            'type': primary,
+            'type_source': source,
+            'also_types': also,
+            'governorate': iso or OUTSIDE['key'],
+            'lat': round(lat, 6),
+            'lon': round(lon, 6),
+            'source': row['source'],
+            'source_id': row['source_id'],
+            'license': row['license'],
+            'verification': row['verification_status'],
+        }
+        if row['description'].strip():
+            record['description'] = row['description'].strip()
+        if city:
+            record['nearest_city'] = city['name']
+            record['nearest_city_ar'] = city['name_ar']
+            record['nearest_city_km'] = city_km
+        if iso is None:
+            record['boundary_km'] = boundary_distance_km(prepared, lon, lat)
+
+        records.append(record)
+        by_iso[record['governorate']] += 1
+        by_type[primary] += 1
+        for extra in also:
+            by_type[extra] += 1
+        by_category[row['category']] += 1
+
+    priced_sites = []
+    if priced:
+        for site in priced.get('sites', []):
+            if site.get('lat') is None or site.get('lon') is None:
+                continue
+            priced_sites.append(site)
+
+    # A price belongs to the place the Worker named, not to every record that
+    # happens to sit near it (the plateau holds dozens of dataset rows). So a
+    # pair needs a close coordinate AND a matching name, and each priced site
+    # is handed to at most one place: the best pair wins.
+    pairs = []
+    for index, record in enumerate(records):
+        for site_index, site in enumerate(priced_sites):
+            metres = haversine_km(record['lon'], record['lat'],
+                                  float(site['lon']), float(site['lat'])) * 1000
+            if metres > PRICE_MATCH_METRES:
+                continue
+            ratio = name_ratio(record, site)
+            if ratio < PRICE_MATCH_NAME:
+                continue
+            pairs.append((ratio - metres / 10000.0, index, site_index, metres))
+    pairs.sort(reverse=True)
+
+    matched = 0
+    taken_places = set()
+    taken_sites = set()
+    for score, index, site_index, metres in pairs:
+        if index in taken_places or site_index in taken_sites:
+            continue
+        taken_places.add(index)
+        taken_sites.add(site_index)
+        record = records[index]
+        site = priced_sites[site_index]
+        record['price'] = {
+            'egp': site.get('price_egp'),
+            'currency': site.get('price_currency') or 'EGP',
+            'note_ar': site.get('price_note_ar'),
+            'record': site.get('price_record'),
+            'source': site.get('source'),
+            'planner_key': site.get('key'),
+            'city_en': site.get('city_name_en'),
+            'city_ar': site.get('city_name_ar'),
+            'snapshot_at': priced.get('snapshot_at'),
+            'match_m': round(metres, 1),
+            'match_name': round(name_ratio(record, site), 2),
+        }
+        matched += 1
+
+    governorates = []
+    for iso, (name_en, name_ar) in GOVERNORATES.items():
+        governorates.append({'key': iso, 'name_en': name_en, 'name_ar': name_ar,
+                             'places': by_iso.get(iso, 0)})
+    governorates.sort(key=lambda row: (-row['places'], row['name_en']))
+
+    types = []
+    for key, name_ar, name_en, categories in TYPES:
+        types.append({'key': key, 'name_ar': name_ar, 'name_en': name_en,
+                      'from': 'category', 'categories': categories,
+                      'places': sum(by_category.get(c, 0) for c in categories)})
+    for key, name_ar, name_en, pattern in NAME_TYPES:
+        types.append({'key': key, 'name_ar': name_ar, 'name_en': name_en,
+                      'from': 'name', 'pattern': pattern,
+                      'places': by_type.get(key, 0)})
+
+    payload = {
+        'built_at': args.date,
+        'dataset': dict(DATASET, records=len(records)),
+        'boundaries': BOUNDARIES,
+        'sources': {
+            'places': {'name': DATASET['repo'] + ' @ ' + DATASET['tag'],
+                       'license': 'ODbL 1.0 (OpenStreetMap) and CC0 (Wikidata)',
+                       'per_record': True},
+            'governorate_boundaries': {'name': BOUNDARIES['name'],
+                                       'license': BOUNDARIES['license'],
+                                       'url': BOUNDARIES['url']},
+            'governorate_names': {'name': 'Wikidata, ISO 3166-2 (P300) + Arabic labels',
+                                  'read_at': args.date},
+            'nearest_city': {'name': DATASET['repo'] + ' cities_part1.csv',
+                             'records': len(cities)},
+            'prices': {'name': priced['endpoint'] if priced else None,
+                       'snapshot_at': priced.get('snapshot_at') if priced else None,
+                       'note': ('Prices are a copy of the planner Worker answers. '
+                                'They are extra detail on a matched place, never a '
+                                'replacement for the full index.')},
+        },
+        'type_note': ('A place can carry more than one type: its category decides '
+                      'the first, and a name that names a mosque, a dive site, a '
+                      'beach, a market or a hot spring adds the rest. Counts per '
+                      'type therefore can add up to more than the number of places.'),
+        'governorates': governorates,
+        'outside': dict(OUTSIDE, places=by_iso.get(OUTSIDE['key'], 0)),
+        'types': types,
+        'categories': dict(by_category.most_common()),
+        'counts': {'places': len(records), 'governorates': len(governorates),
+                   'outside': by_iso.get(OUTSIDE['key'], 0),
+                   'priced_sites_in_snapshot': len(priced_sites),
+                   'priced_sites_matched': matched},
+        'places': records,
+    }
+
+    with open(args.out, 'w', encoding='utf-8') as fh:
+        json.dump(payload, fh, ensure_ascii=False, separators=(',', ':'),
+                  sort_keys=False)
+        fh.write('\n')
+
+    print('places:', len(records))
+    print('outside:', by_iso.get(OUTSIDE['key'], 0))
+    print('priced matched:', matched, 'of', len(priced_sites))
+    for row in governorates[:8]:
+        print('  %-14s %s %5d' % (row['key'], row['name_ar'], row['places']))
+    print('size:', os.path.getsize(args.out), 'bytes')
+
+
+if __name__ == '__main__':
+    main()
