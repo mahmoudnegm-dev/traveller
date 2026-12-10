@@ -6362,11 +6362,32 @@ def realtime_check():
     if blocked:
         return blocked
 
-    return jsonify({
+    answer = {
         "ok": True,
         "username": user.get('username'),
-        "hidden": hidden_usernames(user)
-    }), 200
+        "hidden": hidden_usernames(user),
+        # Where a publish would go, and whether it is set up at all. Neither
+        # reads the secret, and neither makes a call.
+        "configured": realtime.enabled(),
+        "host": realtime.host_of(realtime.publish_url()),
+        "ms": 0,
+        "error": ""
+    }
+
+    # A caller that asks for it gets one live attempt at the relay in the same
+    # answer. This door is the one place a signed-in member can ask whether
+    # the backend can reach the relay at all; the socket itself asks without
+    # the flag and pays nothing for it.
+    if (request.get_json(silent=True) or {}).get('diagnose'):
+
+        live = realtime.probe(room)
+
+        answer["configured"] = live.get('configured')
+        answer["host"] = live.get('host')
+        answer["ms"] = live.get('ms')
+        answer["error"] = live.get('error')
+
+    return jsonify(answer), 200
 
 
 @app.route(
