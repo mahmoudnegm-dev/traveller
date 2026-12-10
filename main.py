@@ -29562,9 +29562,12 @@ def search_public_groups():
 # the source and the licence it came from, grouped by governorate and readable
 # through every tourism type it holds. Two layers share one shape: the 3,317
 # places of the main table, and 1,065 natural features from the same dataset
-# (beaches, camping spots, nature and protected areas). The priced sites stay
-# as an extra layer on the place they belong to (data/places_index.json, built
-# by scripts/build_places_index.py, described in docs/PLACES_API.md).
+# (beaches, camping spots, nature and protected areas). A row whose coordinates
+# fall outside all 27 polygons is served in the governorate nearest to it,
+# marked `boundary_attached` with the distance, so nobody reads it as a place
+# inside that governorate. The priced sites stay as an extra layer on the place
+# they belong to (data/places_index.json, built by scripts/build_places_index.py,
+# described in docs/PLACES_API.md).
 #
 # Nothing here invents a place. A field the dataset does not hold (a rating, an
 # activity list, a price) is simply absent from the answer.
@@ -29691,6 +29694,7 @@ def places_public(place):
         "offshore": bool(place.get('offshore')),
         "governorate": place.get('governorate'),
         "nearest_governorate": place.get('nearest_governorate'),
+        "boundary_attached": bool(place.get('boundary_attached')),
         "lat": place.get('lat'),
         "lon": place.get('lon'),
         "nearest_city": place.get('nearest_city'),
@@ -29752,6 +29756,7 @@ def places_governorates():
             "places": row['places'],
             "natural": row.get('natural', 0),
             "total": row.get('total', row['places']),
+            "attached": row.get('attached', 0),
             "outside": False
         })
 
@@ -29766,6 +29771,7 @@ def places_governorates():
             "places": outside.get('places', 0),
             "natural": outside.get('natural', 0),
             "total": outside.get('total', outside.get('places', 0)),
+            "attached": outside.get('attached', 0),
             "offshore": outside.get('offshore', 0),
             "outside": True,
             "note_ar": outside.get('note_ar')
@@ -29935,6 +29941,8 @@ def places_list():
 
     counts_offshore = 0
 
+    counts_attached = 0
+
     for place in rows:
 
         layer = place.get('layer') or 'places'
@@ -29944,6 +29952,10 @@ def places_list():
         if place.get('offshore'):
 
             counts_offshore += 1
+
+        if place.get('boundary_attached'):
+
+            counts_attached += 1
 
         for name in [place.get('type')] + list(place.get('also_types') or []):
 
@@ -30064,7 +30076,9 @@ def places_list():
             "outside": key == 'outside',
             "places": governorate.get('places'),
             "natural": governorate.get('natural'),
-            "total": governorate.get('total', governorate.get('places'))
+            "total": governorate.get('total', governorate.get('places')),
+            "attached": governorate.get('attached', 0),
+            "note_ar": governorate.get('note_ar')
         },
         "filters": {
             "type": wanted_types,
@@ -30083,6 +30097,7 @@ def places_list():
             "after_search": len(rows),
             "layers": counts_layers,
             "offshore": counts_offshore,
+            "boundary_attached": counts_attached,
             "types": counts_types,
             "categories": counts_categories,
             "cities": cities

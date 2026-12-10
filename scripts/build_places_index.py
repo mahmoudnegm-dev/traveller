@@ -121,8 +121,9 @@ OUTSIDE = {
     'name_en': 'Outside governorate boundaries',
     'note_ar': ('أماكن حقيقية في البيانات لكن إحداثياتها خارج مضلعات المحافظات '
                 'الـ27: أغلبها شعاب ومواقع غوص في البحر، ومعاها شوية مواقع على '
-                'الحد الجنوبي. متحطوطة في مجموعة لوحدها ومش مدسوسة في أي محافظة، '
-                'ومعاها أقرب محافظة وكم كيلومتر عنها.'),
+                'الحد الجنوبي. كل واحد فيهم متحطوط في أقرب محافظة ليه ومتعلّم '
+                'بـ boundary_attached مع المسافة للحدود (boundary_km)، عشان يبان '
+                'إنه على الحدود ومحدش يفتكره جوه المحافظة بالغلط.'),
 }
 
 TYPES = [
@@ -476,6 +477,21 @@ def main():
         record['also_types'] = []
         records.append(record)
 
+    # A row outside every polygon is still a real place on the ground, so it is
+    # not left in a bucket nobody browses: it goes to the governorate whose
+    # boundary is closest, marked `boundary_attached` with the distance, so it
+    # can never be read as a place sitting inside that governorate.
+    attached = 0
+    for record in records:
+        if record['governorate'] != OUTSIDE['key']:
+            continue
+        nearest = record.get('nearest_governorate')
+        if not nearest:
+            continue
+        record['boundary_attached'] = True
+        record['governorate'] = nearest
+        attached += 1
+
     seen = set()
     unique = []
     duplicates = 0
@@ -488,6 +504,7 @@ def main():
     records = unique
 
     by_iso = collections.Counter()
+    by_attached = collections.Counter()
     by_layer_iso = collections.defaultdict(collections.Counter)
     by_type = collections.Counter()
     by_type_layer = collections.defaultdict(collections.Counter)
@@ -496,6 +513,8 @@ def main():
 
     for record in records:
         by_iso[record['governorate']] += 1
+        if record.get('boundary_attached'):
+            by_attached[record['governorate']] += 1
         by_layer_iso[record['governorate']][record['layer']] += 1
         by_layer[record['layer']] += 1
         by_type[record['type']] += 1
@@ -563,6 +582,7 @@ def main():
             'places': by_layer_iso[iso].get('places', 0),
             'natural': by_layer_iso[iso].get('natural', 0),
             'total': by_iso.get(iso, 0),
+            'attached': by_attached.get(iso, 0),
         })
     governorates.sort(key=lambda row: (-row['total'], row['name_en']))
 
@@ -621,7 +641,8 @@ def main():
                         natural=by_layer_iso[OUTSIDE['key']].get('natural', 0),
                         offshore=sum(1 for r in records
                                      if r.get('offshore')
-                                     and r['governorate'] == OUTSIDE['key'])),
+                                     and r['governorate'] == OUTSIDE['key']),
+                        attached=attached),
         'types': types,
         'categories': dict(by_category.most_common()),
         'counts': {'places': len(records),
@@ -629,6 +650,7 @@ def main():
                    'layer_natural': by_layer.get('natural', 0),
                    'governorates': len(governorates),
                    'outside': by_iso.get(OUTSIDE['key'], 0),
+                   'boundary_attached': attached,
                    'offshore': sum(1 for r in records if r.get('offshore')),
                    'duplicates_dropped': duplicates,
                    'natural_skipped': dict(natural_skipped),
@@ -643,7 +665,8 @@ def main():
         fh.write('\n')
 
     print('records:', len(records), 'by layer:', dict(by_layer))
-    print('outside:', by_iso.get(OUTSIDE['key'], 0),
+    print('outside left:', by_iso.get(OUTSIDE['key'], 0),
+          'attached to nearest governorate:', attached,
           'offshore dive sites:', payload['counts']['offshore'])
     print('natural skipped:', dict(natural_skipped), 'duplicates:', duplicates)
     print('priced matched:', matched, 'of', len(priced_sites))

@@ -42,14 +42,25 @@ verification_status`. These fields are added:
   `also_types`.
 - `offshore` — `true` on a row that sits in the water and is served as a dive
   site (see the offshore rule below).
+- `boundary_attached` — `true` on a row whose coordinates fall outside all 27
+  governorate polygons and which is therefore served in the governorate nearest
+  to it, with `boundary_km` (how far outside that polygon it sits) and
+  `nearest_governorate` (that governorate). The flag is what keeps such a row
+  from being read as a place inside the governorate.
 
-### The `outside` group
+### Rows outside every polygon
 
 178 rows fall outside all 27 governorate polygons: 104 from the main table and
 74 natural features. Most are reefs and dive sites a few hundred metres off the
-Red Sea and Sinai coast; a handful sit on the southern border. They are kept in
-one group named `outside` with `boundary_km` and `nearest_governorate`, and are
-never folded into a governorate.
+Red Sea and Sinai coast; a handful sit on the southern border. Each one is
+served in the governorate nearest to it and marked `boundary_attached`, never
+left in a bucket nobody browses and never quietly treated as an inside place:
+the Red Sea takes 74 of them, South Sinai 57, Alexandria 15, Matrouh 14,
+North Sinai 7, the New Valley 4, Aswan 4, Beheira 2 and Suez 1.
+
+The `outside` key stays, empty, so an old link never breaks: it answers with
+zero places and says in `note_ar` where its rows went. The governorates answer
+carries the same information as `attached` on each row.
 
 74 of the 104 main-table rows in that group sit within 15 km of the Red Sea or
 South Sinai coast, in the water. A row like that is not an attraction a visitor
@@ -57,7 +68,8 @@ walks to, so it is served as `type: diving` with `type_source: offshore`,
 keeping the type its own name or category gave it in `also_types`. The rule
 touches no row inside a governorate, and none of the 74 natural features that
 also fall outside a polygon: those keep the type their own feature class gives
-them (a bay is a bay, a protected area is a protected area).
+them (a bay is a bay, a protected area is a protected area), and `offshore`
+stays `false` on land.
 
 ### The type mapping
 
@@ -130,13 +142,16 @@ Every governorate with its place count, plus the `outside` group.
 ```json
 {"ok": true, "count": 28, "total_places": 4382,
  "total_natural": 1065, "total_offshore": 74,
- "governorates": [{"key": "EG-LX", "name_ar": "الأقصر", "name_en": "Luxor",
-                   "places": 875, "natural": 2, "total": 877, "outside": false}, ...]}
+ "governorates": [{"key": "EG-BA", "name_ar": "البحر الأحمر", "name_en": "Red Sea",
+                   "places": 200, "natural": 229, "total": 429, "attached": 74,
+                   "outside": false}, ...]}
 ```
 
 Every row splits the same way: `places` is the main table, `natural` is the
-natural layer, `total` is the two added up, and the three add up across all 28
-rows. The `outside` row also carries `offshore`, the dive sites inside it.
+natural layer, `total` is the two added up, and the three add up across the 28
+rows (the empty `outside` row adds nothing). `attached` counts the rows in that
+governorate that sit outside its own polygon, so the 178 attached rows are
+visible in the numbers and not only on the places themselves.
 
 ### `GET /api/places/types`
 
@@ -147,7 +162,7 @@ many places hold it.
 
 | parameter | meaning |
 | --- | --- |
-| `governorate` | **required**; an ISO key (`EG-LX`), an English name or an Arabic name, or `outside` |
+| `governorate` | **required**; an ISO key (`EG-LX`), an English name or an Arabic name. `outside` still answers, empty, for old links |
 | `layer` | `places` or `natural`, comma separated for both |
 | `type` | one or more type keys, comma separated |
 | `category` | one or more original categories, comma separated |
@@ -159,10 +174,12 @@ many places hold it.
 ```json
 {"ok": true,
  "governorate": {"key": "EG-JS", "name_ar": "جنوب سيناء", "name_en": "South Sinai",
-                 "outside": false, "places": 138, "natural": 165, "total": 303},
- "total": 303, "page": 1, "per_page": 50, "pages": 7,
+                 "outside": false, "places": 179, "natural": 181, "total": 360,
+                 "attached": 57, "note_ar": null},
+ "total": 360, "page": 1, "per_page": 50, "pages": 8,
  "counts": {"in_governorate": 303, "after_search": 303,
-            "layers": {"places": 138, "natural": 165}, "offshore": 0,
+            "layers": {"places": 179, "natural": 181}, "offshore": 12,
+            "boundary_attached": 57,
             "types": {"nature": 140, "attraction": 52, ...},
             "categories": {"attraction": 59, ...},
             "cities": [{"name": "Sharm el-Sheikh", "places": 238}]},
@@ -170,6 +187,7 @@ many places hold it.
              "layer": "places", "type": "beach", "also_types": [],
              "type_source": "name", "offshore": false,
              "governorate": "EG-JS", "nearest_governorate": null,
+             "boundary_attached": false,
              "lat": 28.5, "lon": 34.5,
              "nearest_city": "Sharm el-Sheikh", "nearest_city_km": 12.3,
              "source": "OpenStreetMap", "source_id": "node/123",
