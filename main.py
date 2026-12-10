@@ -29558,11 +29558,13 @@ def search_public_groups():
 # the prices come from the monuments portal. Choosing a governorate therefore
 # showed pharaonic and historical places and nothing else.
 #
-# This section serves the approved dataset instead: 3,317 places, each with
+# This section serves the approved dataset instead: 4,382 records, each with
 # the source and the licence it came from, grouped by governorate and readable
-# through every tourism type it holds. The priced sites stay as an extra layer
-# on the place they belong to (data/places_index.json, built by
-# scripts/build_places_index.py, described in docs/PLACES_API.md).
+# through every tourism type it holds. Two layers share one shape: the 3,317
+# places of the main table, and 1,065 natural features from the same dataset
+# (beaches, camping spots, nature and protected areas). The priced sites stay
+# as an extra layer on the place they belong to (data/places_index.json, built
+# by scripts/build_places_index.py, described in docs/PLACES_API.md).
 #
 # Nothing here invents a place. A field the dataset does not hold (a rating, an
 # activity list, a price) is simply absent from the answer.
@@ -29629,6 +29631,12 @@ def places_index():
 
         if outside:
 
+            # The outside group is the only row whose `places` is not one layer:
+            # the index stores its whole count there. Normalise it here so both
+            # endpoints read the same keys as a governorate row.
+            outside['total'] = outside.get('places', 0)
+            outside['places'] = outside.get('layer_places', outside.get('places', 0))
+
             data['_governorate_by_key'][outside['key']] = outside
             data['_governorate_by_key'][outside['name_en'].lower()] = outside
             data['_governorate_by_key'][outside['name_ar']] = outside
@@ -29676,10 +29684,13 @@ def places_public(place):
         "name": place.get('name'),
         "name_ar": place.get('name_ar') or '',
         "category": place.get('category'),
+        "layer": place.get('layer') or 'places',
         "type": place.get('type'),
         "also_types": place.get('also_types') or [],
         "type_source": place.get('type_source'),
+        "offshore": bool(place.get('offshore')),
         "governorate": place.get('governorate'),
+        "nearest_governorate": place.get('nearest_governorate'),
         "lat": place.get('lat'),
         "lon": place.get('lon'),
         "nearest_city": place.get('nearest_city'),
@@ -29699,11 +29710,17 @@ def places_dataset_summary(index):
 
     dataset = index.get('dataset') or {}
 
+    counts = index.get('counts') or {}
+
     return {
         "places": dataset.get('records'),
         "built_at": index.get('built_at'),
         "source": dataset.get('repo'),
         "tag": dataset.get('tag'),
+        "layers": {
+            "places": counts.get('layer_places'),
+            "natural": counts.get('layer_natural')
+        },
         "governorate_boundaries": (index.get('boundaries') or {}).get('name'),
         "note": index.get('type_note')
     }
@@ -29733,6 +29750,8 @@ def places_governorates():
             "name_ar": row['name_ar'],
             "name_en": row['name_en'],
             "places": row['places'],
+            "natural": row.get('natural', 0),
+            "total": row.get('total', row['places']),
             "outside": False
         })
 
@@ -29745,6 +29764,9 @@ def places_governorates():
             "name_ar": outside['name_ar'],
             "name_en": outside['name_en'],
             "places": outside.get('places', 0),
+            "natural": outside.get('natural', 0),
+            "total": outside.get('total', outside.get('places', 0)),
+            "offshore": outside.get('offshore', 0),
             "outside": True,
             "note_ar": outside.get('note_ar')
         })
@@ -29753,6 +29775,8 @@ def places_governorates():
         "ok": True,
         "count": len(rows),
         "total_places": (index.get('counts') or {}).get('places'),
+        "total_natural": (index.get('counts') or {}).get('layer_natural'),
+        "total_offshore": (index.get('counts') or {}).get('offshore'),
         "governorates": rows,
         "dataset": places_dataset_summary(index)
     }), 200
@@ -29787,9 +29811,10 @@ def places_list():
     """The places of one governorate, filtered, searched and paged.
 
     The governorate is required: it is the first cut, and every place recorded
-    in it comes back, whatever its type. `counts` answers how many places the
-    governorate holds per type, per original category and per nearest city, so
-    a filter can show what is there before anyone narrows it.
+    in it comes back, whatever its type or its layer. `counts` answers how many
+    places the governorate holds per layer, per type, per original category and
+    per nearest city, so a filter can show what is there before anyone narrows
+    it. `layer=places` or `layer=natural` narrows to one of the two layers.
     """
 
     try:
@@ -29842,6 +29867,12 @@ def places_list():
         if value.strip()
     ]
 
+    wanted_layers = [
+        value.strip().lower()
+        for value in (request.args.get('layer') or '').split(',')
+        if value.strip()
+    ]
+
     wanted_city = fold_for_search(request.args.get('city'))
 
     query = fold_for_search(request.args.get('q'))
@@ -29857,6 +29888,19 @@ def places_list():
             % ', '.join(unknown_types)[:80],
             400,
             'type'
+        )
+
+    unknown_layers = [
+        value for value in wanted_layers if value not in ('places', 'natural')
+    ]
+
+    if unknown_layers:
+
+        return places_error(
+            'Unknown layer: %s. Use places or natural.'
+            % ', '.join(unknown_layers)[:80],
+            400,
+            'layer'
         )
 
     # The search runs first, and the counts below describe what it found, so a
@@ -29883,11 +29927,23 @@ def places_list():
 
     counts_types = {}
 
+    counts_layers = {}
+
     counts_categories = {}
 
     counts_cities = {}
 
+    counts_offshore = 0
+
     for place in rows:
+
+        layer = place.get('layer') or 'places'
+
+        counts_layers[layer] = counts_layers.get(layer, 0) + 1
+
+        if place.get('offshore'):
+
+            counts_offshore += 1
 
         for name in [place.get('type')] + list(place.get('also_types') or []):
 
@@ -29920,6 +29976,10 @@ def places_list():
                 continue
 
         if wanted_categories and (place.get('category') or '').lower() not in wanted_categories:
+
+            continue
+
+        if wanted_layers and (place.get('layer') or 'places') not in wanted_layers:
 
             continue
 
@@ -30001,11 +30061,15 @@ def places_list():
             "key": key,
             "name_ar": governorate.get('name_ar'),
             "name_en": governorate.get('name_en'),
-            "outside": key == 'outside'
+            "outside": key == 'outside',
+            "places": governorate.get('places'),
+            "natural": governorate.get('natural'),
+            "total": governorate.get('total', governorate.get('places'))
         },
         "filters": {
             "type": wanted_types,
             "category": wanted_categories,
+            "layer": wanted_layers,
             "city": request.args.get('city') or '',
             "q": request.args.get('q') or ''
         },
@@ -30017,6 +30081,8 @@ def places_list():
         "counts": {
             "in_governorate": len(index['_by_governorate'].get(key, [])),
             "after_search": len(rows),
+            "layers": counts_layers,
+            "offshore": counts_offshore,
             "types": counts_types,
             "categories": counts_categories,
             "cities": cities

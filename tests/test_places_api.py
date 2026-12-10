@@ -1,27 +1,32 @@
 """The places index: every place of the dataset, by governorate.
 
 These tests pin the promise the governorate picker makes now: choose a
-governorate and every place recorded there comes back, whatever its type -
-not the 56 ticketed monuments the planner used to know. They also pin what the
-API must not do: invent a rating, invent an activity, invent a place, or move a
-place into a governorate it does not sit in.
+governorate and every place recorded there comes back, whatever its type or
+its layer - not the 56 ticketed monuments the planner used to know. Two layers
+share the one answer: the 3,317 places of the main table, and 1,065 natural
+features (beaches, camping spots, nature and protected areas). They also pin
+what the API must not do: invent a rating, invent an activity, invent a place,
+or move a place into a governorate it does not sit in.
 """
 
 from conftest import main
 
+# The whole governorate, both layers: what a visitor is offered when they pick
+# one. The main table alone is 3,317 records; the natural layer adds 1,065.
 SEVEN = {
-    'EG-C': 312,      # Cairo
-    'EG-LX': 875,     # Luxor
-    'EG-ASN': 197,    # Aswan
-    'EG-BA': 156,     # Red Sea
-    'EG-JS': 138,     # South Sinai
-    'EG-ALX': 111,    # Alexandria
-    'EG-MT': 102,     # Matrouh
+    'EG-C': 347,      # Cairo
+    'EG-LX': 877,     # Luxor
+    'EG-ASN': 210,    # Aswan
+    'EG-BA': 355,     # Red Sea
+    'EG-JS': 303,     # South Sinai
+    'EG-ALX': 164,    # Alexandria
+    'EG-MT': 212,     # Matrouh
 }
 
 PLACE_FIELDS = {
-    'id', 'name', 'name_ar', 'category', 'type', 'also_types', 'type_source',
-    'governorate', 'lat', 'lon', 'nearest_city', 'nearest_city_ar',
+    'id', 'name', 'name_ar', 'category', 'layer', 'type', 'also_types',
+    'type_source', 'offshore', 'governorate', 'nearest_governorate',
+    'lat', 'lon', 'nearest_city', 'nearest_city_ar',
     'nearest_city_km', 'boundary_km', 'source', 'source_id', 'license',
     'verification', 'description', 'price',
 }
@@ -43,26 +48,41 @@ def listing(client, **params):
 def test_every_place_is_in_one_group_and_the_counts_add_up(client):
     body = governorates(client)
 
-    assert body['total_places'] == 3317
+    assert body['total_places'] == 4382
+    assert body['total_natural'] == 1065
+    assert body['total_offshore'] == 74
     assert body['count'] == 28                      # 27 governorates + outside
 
-    places = sum(row['places'] for row in body['governorates'])
-    assert places == 3317
+    assert sum(row['places'] for row in body['governorates']) == 3317
+    assert sum(row['natural'] for row in body['governorates']) == 1065
+    assert sum(row['total'] for row in body['governorates']) == 4382
+
+    for row in body['governorates']:
+        assert row['places'] + row['natural'] == row['total']
 
     outside = [row for row in body['governorates'] if row['outside']]
     assert len(outside) == 1
     assert outside[0]['key'] == 'outside'
     assert outside[0]['places'] == 104
+    assert outside[0]['natural'] == 74
+    assert outside[0]['total'] == 178
+    assert outside[0]['offshore'] == 74
 
 
 def test_the_seven_governorates_hold_the_numbers_the_dataset_holds(client):
     body = governorates(client)
-    by_key = {row['key']: row['places'] for row in body['governorates']}
+    by_key = {row['key']: row['total'] for row in body['governorates']}
 
     for key, expected in SEVEN.items():
         assert by_key[key] == expected, (key, by_key[key], expected)
 
-    assert sum(SEVEN.values()) == 1891
+    assert sum(SEVEN.values()) == 2468
+
+    # The main table and the natural layer both land in the same governorate.
+    by_layers = {row['key']: (row['places'], row['natural']) for row in body['governorates']}
+    assert by_layers['EG-BA'] == (156, 199)
+    assert by_layers['EG-JS'] == (138, 165)
+    assert by_layers['EG-MT'] == (102, 110)
 
 
 def test_a_governorate_comes_back_by_key_by_english_name_and_by_arabic_name(client):
@@ -70,7 +90,7 @@ def test_a_governorate_comes_back_by_key_by_english_name_and_by_arabic_name(clie
     by_english = listing(client, governorate='South Sinai')
     by_arabic = listing(client, governorate='جنوب سيناء')
 
-    assert by_key['total'] == by_english['total'] == by_arabic['total'] == 138
+    assert by_key['total'] == by_english['total'] == by_arabic['total'] == 303
     assert by_key['governorate']['name_ar'] == 'جنوب سيناء'
 
 
@@ -89,25 +109,28 @@ def test_the_governorate_is_required_and_must_be_known(client):
 def test_luxor_returns_every_type_it_holds_not_only_its_tombs(client):
     body = listing(client, governorate='EG-LX')
 
-    assert body['total'] == 875
-    assert body['counts']['in_governorate'] == 875
+    assert body['total'] == 877
+    assert body['counts']['in_governorate'] == 877
+    assert body['counts']['layers'] == {'places': 875, 'natural': 2}
 
     types = body['counts']['types']
     assert types['heritage'] == 800
     assert types['attraction'] == 63
     assert types['museum'] == 11
     assert types['religious'] == 7
-    assert types['camping'] == 1
+    assert types['camping'] == 2
     assert types['beach'] == 1
+    assert types['protected'] == 1
 
 
 def test_the_category_counts_of_a_governorate_add_up_to_its_total(client):
     body = listing(client, governorate='EG-C')
 
-    assert body['total'] == 312
-    assert sum(body['counts']['categories'].values()) == 312
+    assert body['total'] == 347
+    assert sum(body['counts']['categories'].values()) == 347
     assert body['counts']['categories']['attraction'] == 86
     assert body['counts']['categories']['museum'] == 69
+    assert body['counts']['layers'] == {'places': 312, 'natural': 35}
 
 
 def test_a_type_filter_returns_only_places_of_that_type(client):
@@ -123,15 +146,15 @@ def test_a_type_filter_returns_only_places_of_that_type(client):
 def test_two_types_can_be_asked_for_at_once(client):
     body = listing(client, governorate='EG-JS', type='beach,diving')
 
-    assert body['total'] == 8
-    assert body['counts']['types']['beach'] == 8
+    assert body['total'] == 33
+    assert body['counts']['types']['beach'] == 33
     assert 'diving' not in body['counts']['types']
     for place in body['places']:
         assert set([place['type']] + place['also_types']) & {'beach', 'diving'}
 
     red_sea = listing(client, governorate='EG-BA', type='beach,diving')
 
-    assert red_sea['total'] == 4
+    assert red_sea['total'] == 27
 
 
 def test_an_unknown_type_is_refused_with_the_field_that_is_wrong(client):
@@ -144,7 +167,7 @@ def test_an_unknown_type_is_refused_with_the_field_that_is_wrong(client):
 def test_the_original_category_can_be_filtered_too(client):
     body = listing(client, governorate='EG-JS', category='camp_site')
 
-    assert body['total'] == 16
+    assert body['total'] == 29
     for place in body['places']:
         assert place['category'] == 'camp_site'
 
@@ -152,8 +175,8 @@ def test_the_original_category_can_be_filtered_too(client):
 def test_the_nearest_city_is_a_filter_and_a_shown_distance(client):
     body = listing(client, governorate='EG-JS', city='Sharm el-Sheikh')
 
-    assert body['total'] == 116
-    assert body['counts']['cities'][0] == {'name': 'Sharm el-Sheikh', 'places': 116}
+    assert body['total'] == 238
+    assert body['counts']['cities'][0] == {'name': 'Sharm el-Sheikh', 'places': 238}
 
     for place in body['places']:
         assert place['nearest_city'] == 'Sharm el-Sheikh'
@@ -168,7 +191,7 @@ def test_search_runs_inside_the_governorate_and_folds_the_arabic(client):
 
     assert karnak['total'] == 5
     assert karnak_english['total'] == 8
-    assert with_alef['total'] == with_hamza['total'] == 840
+    assert with_alef['total'] == with_hamza['total'] == 842
 
     for place in karnak['places']:
         assert 'كرنك' in (place['name_ar'] or '') or 'كرنك' in place['description']
@@ -177,19 +200,19 @@ def test_search_runs_inside_the_governorate_and_folds_the_arabic(client):
 def test_paging_walks_the_whole_governorate_without_hiding_anyone(client):
     first = listing(client, governorate='EG-C', per_page=10)
 
-    assert first['total'] == 312
-    assert first['pages'] == 32
+    assert first['total'] == 347
+    assert first['pages'] == 35
     assert len(first['places']) == 10
 
-    last = listing(client, governorate='EG-C', per_page=10, page=32)
+    last = listing(client, governorate='EG-C', per_page=10, page=35)
 
-    assert len(last['places']) == 2
-    assert last['total'] == 312
+    assert len(last['places']) == 7
+    assert last['total'] == 347
 
     beyond = listing(client, governorate='EG-C', per_page=10, page=99)
 
     assert beyond['places'] == []
-    assert beyond['total'] == 312
+    assert beyond['total'] == 347
 
 
 def test_a_huge_page_size_is_capped_and_says_so(client):
@@ -198,7 +221,7 @@ def test_a_huge_page_size_is_capped_and_says_so(client):
     assert body['per_page'] == 200
     assert body['per_page_capped'] is True
     assert len(body['places']) == 200
-    assert body['total'] == 312
+    assert body['total'] == 347
 
 
 def test_a_page_number_below_one_is_refused(client):
@@ -211,12 +234,17 @@ def test_a_page_number_below_one_is_refused(client):
 def test_the_outside_group_is_its_own_group_with_its_distance(client):
     body = listing(client, governorate='outside', per_page=5)
 
-    assert body['total'] == 104
+    assert body['total'] == 178
     assert body['governorate']['outside'] is True
+    assert body['governorate']['places'] == 104
+    assert body['governorate']['natural'] == 74
+    assert body['counts']['layers'] == {'places': 104, 'natural': 74}
+    assert body['counts']['offshore'] == 74
 
     place = body['places'][0]
     assert place['governorate'] == 'outside'
     assert isinstance(place['boundary_km'], float)
+    assert place['nearest_governorate'] in ('EG-BA', 'EG-JS')
 
 
 def test_no_rating_and_no_activities_are_invented(client):
@@ -288,14 +316,21 @@ def test_the_types_endpoint_lists_where_each_type_comes_from(client):
 
     assert answer.status_code == 200
     body = answer.get_json()
-    assert body['count'] == 11
+    assert body['count'] == 12
 
     by_key = {row['key']: row for row in body['types']}
     assert by_key['heritage']['from'] == 'category'
     assert by_key['religious']['from'] == 'name'
+    assert by_key['protected']['from'] == 'natural'
     assert by_key['heritage']['places'] == 1959
-    assert by_key['camping']['places'] == 261
+    assert by_key['camping']['places'] == 509
+    assert by_key['camping']['layer_natural'] == 248
     assert by_key['museum']['places'] == 233
+    assert by_key['beach']['places'] == 158
+    assert by_key['beach']['layer_natural'] == 136
+    assert by_key['protected']['places'] == 39
+    assert by_key['nature']['places'] == 709
+    assert by_key['nature']['layer_natural'] == 642
 
 
 def test_the_old_places_proxy_is_still_there(client):
@@ -312,9 +347,110 @@ def test_the_index_itself_is_sound():
     index = main.places_index()
 
     ids = [place['id'] for place in index['places']]
-    assert len(ids) == len(set(ids)) == 3317
+    assert len(ids) == len(set(ids)) == 4382
 
     known = {row['key'] for row in index['governorates']} | {'outside'}
+    types = {row['key'] for row in index['types']}
     for place in index['places']:
         assert place['governorate'] in known
-        assert place['type'] in {row['key'] for row in index['types']}
+        assert place['type'] in types
+        assert place['layer'] in ('places', 'natural')
+        assert set(place['also_types'] or []) <= types
+
+
+def test_the_natural_layer_carries_its_own_feature_types(client):
+    red_sea = listing(client, governorate='EG-BA', layer='natural')
+
+    assert red_sea['total'] == 199
+
+    # The counts describe what the governorate holds, before the filters narrow
+    # it, so they still carry both layers.
+    assert red_sea['counts']['layers'] == {'places': 156, 'natural': 199}
+
+    # What the natural layer itself holds in the Red Sea.
+    primary = {}
+
+    for place in main.places_index()['places']:
+
+        if place['governorate'] == 'EG-BA' and place['layer'] == 'natural':
+
+            primary[place['type']] = primary.get(place['type'], 0) + 1
+
+    assert primary == {'nature': 161, 'beach': 23, 'camping': 14, 'protected': 1}
+    assert sum(primary.values()) == 199
+
+    # The counts carry both layers and every type a place holds, so a places row
+    # whose name says "beach" is in there too. The natural numbers are the floor.
+    types = red_sea['counts']['types']
+    assert types['nature'] == 165
+    assert types['beach'] == 25
+    assert types['camping'] == 30
+    assert types['protected'] == 1
+
+    for place in red_sea['places'][:20]:
+        assert place['layer'] == 'natural'
+        assert place['type_source'] in ('natural', 'offshore')
+        assert place['source'] == 'OpenStreetMap'
+
+
+def test_the_layer_filter_narrows_and_the_two_layers_add_up(client):
+    whole = listing(client, governorate='EG-JS')
+    places = listing(client, governorate='EG-JS', layer='places')
+    natural = listing(client, governorate='EG-JS', layer='natural')
+    both = listing(client, governorate='EG-JS', layer='places,natural')
+
+    assert whole['total'] == 303
+    assert places['total'] == 138
+    assert natural['total'] == 165
+    assert both['total'] == 303
+    assert places['total'] + natural['total'] == whole['total']
+
+    for place in places['places']:
+        assert place['layer'] == 'places'
+
+    unknown = client.get('/api/places?governorate=EG-JS&layer=sea')
+
+    assert unknown.status_code == 400
+    assert unknown.get_json()['field'] == 'layer'
+
+
+def test_a_hot_spring_row_is_never_served_as_a_tourist_site():
+    index = main.places_index()
+
+    # Every one of the 31 hot_spring rows in the natural table is a house, a
+    # flat block or a restaurant, not a spring. None of them is in the index.
+    assert [place for place in index['places'] if place['category'] == 'hot_spring'] == []
+    assert index['counts']['natural_skipped'] == {'hot_spring': 31}
+    assert 'hot_spring' not in index['categories']
+
+
+def test_an_offshore_row_becomes_a_dive_site_and_says_why():
+    index = main.places_index()
+    offshore = [place for place in index['places'] if place.get('offshore')]
+
+    assert len(offshore) == 74
+
+    for place in offshore:
+        assert place['governorate'] == 'outside'
+        assert place['nearest_governorate'] in ('EG-BA', 'EG-JS')
+        assert 0 < place['boundary_km'] <= 15
+        assert place['type'] == 'diving'
+        assert place['type_source'] == 'offshore'
+        assert 'diving' not in place['also_types']
+
+    # Nothing in a governorate was relabelled: the rule only touches the rows
+    # that sit outside every polygon.
+    inside = [place for place in index['places']
+              if place.get('offshore') and place['governorate'] != 'outside']
+    assert inside == []
+
+
+def test_the_offshore_rows_keep_the_type_they_already_had(client):
+    body = listing(client, governorate='outside', layer='places', per_page=200)
+
+    diving = [place for place in body['places'] if place['type'] == 'diving']
+    assert len(diving) == 78
+    assert all(place['offshore'] for place in diving if place['type_source'] == 'offshore')
+
+    named = [place for place in diving if place['type_source'] == 'name']
+    assert len(named) == 4

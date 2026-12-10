@@ -10,26 +10,42 @@ and leaves every original field exactly as it was:
                   geoBoundaries gbOpen EGY ADM1 (ODbL 1.0, built from OSM).
                   A place that falls outside every polygon is kept in the
                   separate group `outside`, with its distance to the nearest
-                  boundary, and is never folded into a governorate.
-    nearest_city  the closest city in the dataset's own city table (261 rows)
-                  and the distance to it. Named "nearest", never "the city".
+                  boundary and the governorate that boundary belongs to, and is
+                  never folded into a governorate's own count.
+    nearest_city  the closest city in the dataset's own city table (261 rows,
+                  limited to the 88 with a recorded population over 50,000) and
+                  the distance to it. Named "nearest", never "the city".
 
-It also adds the tourism type the visitor sees. The dataset's own `category`
-is an OpenStreetMap tag, so 39% of the rows are `archaeological_site` and there
-is no tag for a mosque, a dive site or a market. The type is therefore:
+Two tables feed the index, and every record says which one it came from in
+`layer`:
+
+    places            3,317 rows, the site's main tourism table
+    natural           1,065 rows from data/geographic/natural_features_part*.csv:
+                      beaches, bays, springs, peaks, caves, camp sites and
+                      protected areas. The 31 `hot_spring` rows are left out:
+                      every one of their names is a house, a block of flats or a
+                      restaurant, so the tag is simply wrong and a "hot spring"
+                      in Cairo would be a lie. Their licence and source are kept
+                      on every row that is included.
+
+The dataset's own `category` is an OpenStreetMap tag, so 39% of the places are
+`archaeological_site` and there is no tag for a mosque, a dive site or a
+market. The tourism type the visitor filters by is therefore built in three
+steps, and the original `category` is always written out untouched:
 
     category -> type      a fixed table, every category mapped once
     name -> type          only for the catch-all categories (`attraction`,
                           `viewpoint`), with whole-word patterns, because those
-                          two hold the dive sites, beaches and mosques that
-                          OSM never tagged. Every match is also kept in
+                          two hold the dive sites, beaches and mosques OSM
+                          never tagged. Every match is also kept in
                           `also_types`, so nothing found in a name is lost.
-
-The original `category` is written to every record untouched. A reader can
-always tell which field decided the type from `type_source`.
+    offshore -> diving    a place outside every governorate boundary, within
+                          15 km of the Red Sea or South Sinai coast, is a reef
+                          or a dive site: that is what those 80 rows are.
 
     python3 scripts/build_places_index.py \
         --places-dir /path/to/smart-traveller-ai-data/data/processed \
+        --natural-dir /path/to/smart-traveller-ai-data/data/geographic \
         --cities /path/to/smart-traveller-ai-data/data/destinations/cities_part1.csv \
         --boundaries /path/to/geoBoundaries-EGY-ADM1.geojson \
         --priced data/priced_sites.json \
@@ -51,6 +67,7 @@ DATASET = {
     'repo': 'mahmoudnegm-dev/smart-traveller-ai-data',
     'tag': 'dataset-v1.0.0',
     'places_files': 'data/processed/places_normalized_part1..10.csv',
+    'natural_files': 'data/geographic/natural_features_part1..4.csv',
     'cities_file': 'data/destinations/cities_part1.csv',
 }
 
@@ -104,7 +121,8 @@ OUTSIDE = {
     'name_en': 'Outside governorate boundaries',
     'note_ar': ('أماكن حقيقية في البيانات لكن إحداثياتها خارج مضلعات المحافظات '
                 'الـ27: أغلبها شعاب ومواقع غوص في البحر، ومعاها شوية مواقع على '
-                'الحد الجنوبي. متحطوطة في مجموعة لوحدها ومش مدسوسة في أي محافظة.'),
+                'الحد الجنوبي. متحطوطة في مجموعة لوحدها ومش مدسوسة في أي محافظة، '
+                'ومعاها أقرب محافظة وكم كيلومتر عنها.'),
 }
 
 TYPES = [
@@ -116,6 +134,7 @@ TYPES = [
     ('nature', 'طبيعة', 'Nature', ['viewpoint']),
     ('camping', 'تخييم وسفاري', 'Camping and safari', ['camp_site']),
     ('family', 'ترفيه عائلي', 'Family fun', ['theme_park', 'zoo', 'aquarium']),
+    ('protected', 'محميات', 'Protected areas', []),
 ]
 
 # Types that only a name can reveal, because the dataset has no tag for them.
@@ -123,7 +142,7 @@ NAME_TYPES = [
     ('religious', 'مواقع دينية', 'Religious sites',
      r'\b(mosque|masjid|madrasa|church|cathedral|monastery|synagogue|shrine)\b'),
     ('diving', 'غوص', 'Diving',
-     r'\b(dive|dives|diving|reef|reefs|wreck|wrecks)\b'),
+     r'\b(dive|dives|diving|reef|reefs|wreck|wrecks|snorkel|snorkelling|snorkeling)\b'),
     ('beach', 'شواطئ', 'Beaches',
      r'\b(beach|beaches|bay|lagoon)\b'),
     ('markets', 'أسواق', 'Markets',
@@ -139,6 +158,31 @@ NAME_STOP = re.compile(
     r'office|garage|parking|showroom)\b', re.I)
 
 CATCH_ALL = ('attraction', 'viewpoint')
+
+# The natural features table, by the subcategory the dataset gave it.
+NATURAL_TYPES = {
+    'beach': 'beach',
+    'beach_resort': 'beach',
+    'bay': 'beach',
+    'spring': 'nature',
+    'peak': 'nature',
+    'cave_entrance': 'nature',
+    'camp_site': 'camping',
+    'protected_area': 'protected',
+    'nature_reserve': 'protected',
+}
+
+# Left out on purpose, with the reason written into the index.
+NATURAL_EXCLUDED = {
+    'hot_spring': ('all 31 rows carry names of houses, blocks of flats and '
+                   'restaurants ("المنزل", "بلوك 63", "بيتي", "Jacuzzi pool"), '
+                   'so the tag is wrong and a hot spring in Cairo would be a lie'),
+}
+
+# Offshore rows within this distance of the Red Sea or South Sinai coast are
+# reefs and dive sites, not attractions a visitor walks to.
+OFFSHORE_GOVERNORATES = ('EG-BA', 'EG-JS')
+OFFSHORE_KM = 15.0
 
 MIN_CITY_POPULATION = 50000
 
@@ -212,25 +256,27 @@ def locate(prepared, x, y):
     return None
 
 
-def boundary_distance_km(prepared, x, y):
-    """Distance to the nearest boundary vertex, for places outside every polygon."""
-    best = float('inf')
+def nearest_boundary(prepared, x, y):
+    """(distance in km, governorate iso) of the closest boundary."""
+    best = (float('inf'), None)
     for iso, entries in prepared:
         for box, outer, holes in entries:
-            if (x < box[0] - 2 or x > box[2] + 2
-                    or y < box[1] - 2 or y > box[3] + 2):
+            if (x < box[0] - 3 or x > box[2] + 3
+                    or y < box[1] - 3 or y > box[3] + 3):
                 continue
             for px, py in outer:
                 dx = (px - x) * math.cos(math.radians((py + y) / 2)) * 111.32
                 dy = (py - y) * 110.57
                 distance = math.hypot(dx, dy)
-                if distance < best:
-                    best = distance
-    return None if best == float('inf') else round(best, 1)
+                if distance < best[0]:
+                    best = (distance, iso)
+    if best[1] is None:
+        return None, None
+    return round(best[0], 1), best[1]
 
 
 def tourism_type(category, name):
-    """(type, source, also_types) for one place."""
+    """(type, source, also_types) for one place of the main table."""
     also = []
     for key, _ar, _en, pattern in NAME_TYPES:
         if re.search(pattern, name, re.I) and not NAME_STOP.search(name):
@@ -255,8 +301,6 @@ def tourism_type(category, name):
 def nearest_city(cities, x, y):
     best = None
     for city in cities:
-        if not city['lat'] or not city['lon']:
-            continue
         distance = haversine_km(x, y, city['lon'], city['lat'])
         if best is None or distance < best[0]:
             best = (distance, city)
@@ -313,9 +357,43 @@ def load_priced(path):
         return json.load(fh)
 
 
+def base_record(row, layer, category, prepared, cities):
+    lon = float(row['lon'])
+    lat = float(row['lat'])
+    iso = locate(prepared, lon, lat)
+    city, city_km = nearest_city(cities, lon, lat)
+
+    record = {
+        'id': row['id'],
+        'name': row['name'],
+        'name_ar': row['name_ar'],
+        'category': category,
+        'layer': layer,
+        'governorate': iso or OUTSIDE['key'],
+        'lat': round(lat, 6),
+        'lon': round(lon, 6),
+        'source': row['source'],
+        'source_id': row['source_id'],
+        'license': row['license'],
+        'verification': row['verification_status'],
+    }
+    if (row.get('description') or '').strip():
+        record['description'] = row['description'].strip()
+    if city:
+        record['nearest_city'] = city['name']
+        record['nearest_city_ar'] = city['name_ar']
+        record['nearest_city_km'] = city_km
+    if iso is None:
+        distance, nearest = nearest_boundary(prepared, lon, lat)
+        record['boundary_km'] = distance
+        record['nearest_governorate'] = nearest
+    return record
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--places-dir', required=True)
+    ap.add_argument('--natural-dir', default='')
     ap.add_argument('--cities', required=True)
     ap.add_argument('--boundaries', required=True)
     ap.add_argument('--priced', default='')
@@ -323,12 +401,17 @@ def main():
     ap.add_argument('--date', required=True)
     args = ap.parse_args()
 
-    places = read_rows(os.path.join(args.places_dir, 'places_normalized_part*.csv'))
-    if not places:
+    place_rows = read_rows(os.path.join(args.places_dir, 'places_normalized_part*.csv'))
+    if not place_rows:
         raise SystemExit('no places found in %s' % args.places_dir)
+
+    natural_rows = []
+    if args.natural_dir:
+        natural_rows = read_rows(os.path.join(args.natural_dir, 'natural_features_part*.csv'))
 
     with open(args.cities, newline='', encoding='utf-8') as fh:
         city_rows = list(csv.DictReader(fh))
+
     # The city table holds districts as well as cities (Al-Jamaliyah is a
     # Cairo quarter, not a city), so only rows with a recorded population of
     # at least 50,000 are offered as a nearest city.
@@ -348,49 +431,79 @@ def main():
     prepared = load_boundaries(args.boundaries)
     priced = load_priced(args.priced)
 
-    by_iso = collections.Counter()
-    by_type = collections.Counter()
-    by_category = collections.Counter()
     records = []
 
-    for row in places:
-        lon = float(row['lon'])
-        lat = float(row['lat'])
-        iso = locate(prepared, lon, lat)
-        city, city_km = nearest_city(cities, lon, lat)
+    for row in place_rows:
+        record = base_record(row, 'places', row['category'], prepared, cities)
         primary, source, also = tourism_type(row['category'], row['name'])
 
-        record = {
-            'id': row['id'],
-            'name': row['name'],
-            'name_ar': row['name_ar'],
-            'category': row['category'],
-            'type': primary,
-            'type_source': source,
-            'also_types': also,
-            'governorate': iso or OUTSIDE['key'],
-            'lat': round(lat, 6),
-            'lon': round(lon, 6),
-            'source': row['source'],
-            'source_id': row['source_id'],
-            'license': row['license'],
-            'verification': row['verification_status'],
-        }
-        if row['description'].strip():
-            record['description'] = row['description'].strip()
-        if city:
-            record['nearest_city'] = city['name']
-            record['nearest_city_ar'] = city['name_ar']
-            record['nearest_city_km'] = city_km
-        if iso is None:
-            record['boundary_km'] = boundary_distance_km(prepared, lon, lat)
+        # A reef or a dive site a few hundred metres off the Red Sea or South
+        # Sinai coast is not an attraction a visitor walks to.
+        if (record['governorate'] == OUTSIDE['key']
+                and record.get('nearest_governorate') in OFFSHORE_GOVERNORATES
+                and (record.get('boundary_km') or 999) <= OFFSHORE_KM):
+            if primary != 'diving':
+                also = [primary] + also if primary else also
+            primary = 'diving'
+            source = 'offshore'
+            record['offshore'] = True
 
+        record['type'] = primary
+        record['type_source'] = source
+        # A type the name gave the place can become the primary type (a reef
+        # named as a dive site is a dive site, whatever its category said), so
+        # the list is cleaned: no repeat, and never the primary type itself.
+        record['also_types'] = [
+            name for name in dict.fromkeys(also) if name and name != primary
+        ]
         records.append(record)
+
+    natural_skipped = collections.Counter()
+
+    for row in natural_rows:
+        subcategory = row['subcategory'].strip()
+        if subcategory in NATURAL_EXCLUDED:
+            natural_skipped[subcategory] += 1
+            continue
+        mapped = NATURAL_TYPES.get(subcategory)
+        if not mapped:
+            natural_skipped[subcategory or '(empty)'] += 1
+            continue
+
+        record = base_record(row, 'natural', subcategory, prepared, cities)
+        record['type'] = mapped
+        record['type_source'] = 'natural'
+        record['also_types'] = []
+        records.append(record)
+
+    seen = set()
+    unique = []
+    duplicates = 0
+    for record in records:
+        if record['id'] in seen:
+            duplicates += 1
+            continue
+        seen.add(record['id'])
+        unique.append(record)
+    records = unique
+
+    by_iso = collections.Counter()
+    by_layer_iso = collections.defaultdict(collections.Counter)
+    by_type = collections.Counter()
+    by_type_layer = collections.defaultdict(collections.Counter)
+    by_category = collections.Counter()
+    by_layer = collections.Counter()
+
+    for record in records:
         by_iso[record['governorate']] += 1
-        by_type[primary] += 1
-        for extra in also:
+        by_layer_iso[record['governorate']][record['layer']] += 1
+        by_layer[record['layer']] += 1
+        by_type[record['type']] += 1
+        by_type_layer[record['type']][record['layer']] += 1
+        for extra in record['also_types']:
             by_type[extra] += 1
-        by_category[row['category']] += 1
+            by_type_layer[extra][record['layer']] += 1
+        by_category[record['category']] += 1
 
     priced_sites = []
     if priced:
@@ -443,19 +556,34 @@ def main():
 
     governorates = []
     for iso, (name_en, name_ar) in GOVERNORATES.items():
-        governorates.append({'key': iso, 'name_en': name_en, 'name_ar': name_ar,
-                             'places': by_iso.get(iso, 0)})
-    governorates.sort(key=lambda row: (-row['places'], row['name_en']))
+        governorates.append({
+            'key': iso,
+            'name_en': name_en,
+            'name_ar': name_ar,
+            'places': by_layer_iso[iso].get('places', 0),
+            'natural': by_layer_iso[iso].get('natural', 0),
+            'total': by_iso.get(iso, 0),
+        })
+    governorates.sort(key=lambda row: (-row['total'], row['name_en']))
 
     types = []
+
+    def type_row(key, name_ar, name_en, source, extra):
+        row = {'key': key, 'name_ar': name_ar, 'name_en': name_en,
+               'from': source}
+        row.update(extra)
+        row['places'] = by_type.get(key, 0)
+        row['layer_places'] = by_type_layer[key].get('places', 0)
+        row['layer_natural'] = by_type_layer[key].get('natural', 0)
+        return row
+
     for key, name_ar, name_en, categories in TYPES:
-        types.append({'key': key, 'name_ar': name_ar, 'name_en': name_en,
-                      'from': 'category', 'categories': categories,
-                      'places': sum(by_category.get(c, 0) for c in categories)})
+        types.append(type_row(key, name_ar, name_en,
+                              'category' if categories else 'natural',
+                              {'categories': categories}))
     for key, name_ar, name_en, pattern in NAME_TYPES:
-        types.append({'key': key, 'name_ar': name_ar, 'name_en': name_en,
-                      'from': 'name', 'pattern': pattern,
-                      'places': by_type.get(key, 0)})
+        types.append(type_row(key, name_ar, name_en, 'name',
+                              {'pattern': pattern}))
 
     payload = {
         'built_at': args.date,
@@ -465,6 +593,9 @@ def main():
             'places': {'name': DATASET['repo'] + ' @ ' + DATASET['tag'],
                        'license': 'ODbL 1.0 (OpenStreetMap) and CC0 (Wikidata)',
                        'per_record': True},
+            'natural': {'name': DATASET['repo'] + ' ' + DATASET['natural_files'],
+                        'license': 'ODbL 1.0 (OpenStreetMap)',
+                        'excluded': NATURAL_EXCLUDED},
             'governorate_boundaries': {'name': BOUNDARIES['name'],
                                        'license': BOUNDARIES['license'],
                                        'url': BOUNDARIES['url']},
@@ -479,15 +610,28 @@ def main():
                                 'replacement for the full index.')},
         },
         'type_note': ('A place can carry more than one type: its category decides '
-                      'the first, and a name that names a mosque, a dive site, a '
-                      'beach, a market or a hot spring adds the rest. Counts per '
+                      'the first, a name that names a mosque, a dive site, a beach, '
+                      'a market or a hot spring adds the rest, and a natural feature '
+                      'carries the type its own feature class gives it. Counts per '
                       'type therefore can add up to more than the number of places.'),
         'governorates': governorates,
-        'outside': dict(OUTSIDE, places=by_iso.get(OUTSIDE['key'], 0)),
+        'outside': dict(OUTSIDE,
+                        places=by_iso.get(OUTSIDE['key'], 0),
+                        layer_places=by_layer_iso[OUTSIDE['key']].get('places', 0),
+                        natural=by_layer_iso[OUTSIDE['key']].get('natural', 0),
+                        offshore=sum(1 for r in records
+                                     if r.get('offshore')
+                                     and r['governorate'] == OUTSIDE['key'])),
         'types': types,
         'categories': dict(by_category.most_common()),
-        'counts': {'places': len(records), 'governorates': len(governorates),
+        'counts': {'places': len(records),
+                   'layer_places': by_layer.get('places', 0),
+                   'layer_natural': by_layer.get('natural', 0),
+                   'governorates': len(governorates),
                    'outside': by_iso.get(OUTSIDE['key'], 0),
+                   'offshore': sum(1 for r in records if r.get('offshore')),
+                   'duplicates_dropped': duplicates,
+                   'natural_skipped': dict(natural_skipped),
                    'priced_sites_in_snapshot': len(priced_sites),
                    'priced_sites_matched': matched},
         'places': records,
@@ -498,11 +642,14 @@ def main():
                   sort_keys=False)
         fh.write('\n')
 
-    print('places:', len(records))
-    print('outside:', by_iso.get(OUTSIDE['key'], 0))
+    print('records:', len(records), 'by layer:', dict(by_layer))
+    print('outside:', by_iso.get(OUTSIDE['key'], 0),
+          'offshore dive sites:', payload['counts']['offshore'])
+    print('natural skipped:', dict(natural_skipped), 'duplicates:', duplicates)
     print('priced matched:', matched, 'of', len(priced_sites))
     for row in governorates[:8]:
-        print('  %-14s %s %5d' % (row['key'], row['name_ar'], row['places']))
+        print('  %-8s %-14s %5d (places %d + natural %d)'
+              % (row['key'], row['name_ar'], row['total'], row['places'], row['natural']))
     print('size:', os.path.getsize(args.out), 'bytes')
 
 
