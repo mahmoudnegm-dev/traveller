@@ -41,6 +41,10 @@ from itsdangerous import (
 )
 from dotenv import load_dotenv
 
+# The live chat channel. Optional on purpose: with its two environment
+# variables unset it does nothing, and the chat polls exactly as it does today.
+import realtime
+
 
 # ============================================================
 # 1. ENVIRONMENT / APP CONFIG
@@ -2233,6 +2237,8 @@ def bearer_token():
 # was: status, register, login, feedback, the AI proxies.
 PROTECTED_PREFIXES = (
     '/api/community/',
+    # The relay's door: it asks who a socket belongs to, with the same token.
+    '/api/realtime/',
     '/api/update-profile',
     # Closing your own account is an account surface like the profile.
     '/api/account',
@@ -6295,6 +6301,16 @@ def send_community_msg():
                     str(new_msg.get('message') or '')[:120]
                 )
 
+        # Tell the live channel, so the people already looking at this room
+        # see it now instead of at their next poll. Best effort by design: the
+        # message is saved either way, and a page whose socket is down keeps
+        # polling without noticing.
+        realtime.publish(
+            room,
+            'message',
+            build_message_response(new_msg)
+        )
+
         return jsonify({
             "status": "success",
             "data": build_message_response(
@@ -6305,6 +6321,52 @@ def send_community_msg():
     except Exception as e:
 
         return server_error(e)
+
+
+# ============================================================
+# 11b. THE LIVE CHANNEL'S DOOR
+# ============================================================
+
+@app.route(
+    '/api/realtime/check',
+    methods=['POST', 'OPTIONS']
+)
+def realtime_check():
+    """Who a socket belongs to, asked once when it opens.
+
+    The relay holds no password and reads no database. It hands the browser's
+    session token here, the guard in front of every community route resolves
+    it, and the answer is the name to tag the socket with plus the people this
+    reader must not be shown in a room.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    room = clean_room(
+        (request.get_json(silent=True) or {}).get('room')
+    )
+
+    # The same rule the room routes use, so a socket cannot open a room the
+    # caller could not read over HTTP.
+    blocked = room_access_error(room)
+
+    if blocked:
+        return blocked
+
+    return jsonify({
+        "ok": True,
+        "username": user.get('username'),
+        "hidden": hidden_usernames(user)
+    }), 200
 
 
 # ============================================================
