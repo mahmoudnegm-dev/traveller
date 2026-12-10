@@ -6369,6 +6369,41 @@ def realtime_check():
     }), 200
 
 
+@app.route(
+    '/api/realtime/probe',
+    methods=['POST', 'OPTIONS']
+)
+def realtime_probe():
+    """One publish an admin asks for, and what came back.
+
+    The live channel is silent by design, so a publish that never lands leaves
+    nothing to read anywhere. This runs the same call once and answers with
+    where it went, how long it took and what it raised.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    if not getattr(g, 'current_user', None):
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    if not is_admin():
+        return jsonify({
+            "status": "error",
+            "message": "Admins only.",
+            "code": "not_admin"
+        }), 403
+
+    room = clean_room(
+        (request.get_json(silent=True) or {}).get('room') or 'probe_room'
+    )
+
+    return jsonify(realtime.probe(room)), 200
+
+
 # ============================================================
 # 12. INCREMENTAL NEW MESSAGES
 # ============================================================
