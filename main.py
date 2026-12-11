@@ -16395,6 +16395,23 @@ def ai_chat():
 
         premium_usage_add(caller.get('username'), 'assistant_messages')
 
+    else:
+
+        # No account to count against, so the address is counted instead: the
+        # burst limit in front of this is per minute, and a day is long enough
+        # for one script to spend the key without one.
+        ip = client_ip()
+
+        if premium_usage_today(
+            ip, 'anon_assistant_messages'
+        ) >= ANON_ASSISTANT_DAILY_LIMIT:
+
+            return premium_daily_limit(
+                'assistant_messages', ANON_ASSISTANT_DAILY_LIMIT
+            )
+
+        premium_usage_add(ip, 'anon_assistant_messages')
+
     return ai_forward('chat')
 
 
@@ -30205,6 +30222,10 @@ PREMIUM_SOURCES = ('manual', 'code', 'payment')
 PREMIUM_GRANTS_COLLECTION = 'premium_grants'
 
 PREMIUM_USAGE_COLLECTION = 'premium_usage'
+
+# A visitor with no account at all is counted by address, so one script
+# cannot spend the assistant's key in an afternoon.
+ANON_ASSISTANT_DAILY_LIMIT = 20
 
 # What a free account may do. These four numbers are the whole paywall.
 FREE_LIMITS = {

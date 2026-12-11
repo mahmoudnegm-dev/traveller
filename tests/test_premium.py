@@ -215,6 +215,29 @@ def test_a_visitor_with_no_account_still_gets_the_assistant(client, forward_ok):
     assert response.status_code == 200
 
 
+def test_a_visitor_with_no_account_gets_twenty_a_day(client, forward_ok):
+    for _ in range(20):
+        main.AI_RATE_BUCKETS.clear()
+
+        assert client.post(
+            '/api/ai/chat',
+            json={'messages': [{'role': 'user', 'content': 'hello'}]}
+        ).status_code == 200
+
+    main.AI_RATE_BUCKETS.clear()
+
+    refused = client.post(
+        '/api/ai/chat',
+        json={'messages': [{'role': 'user', 'content': 'again'}]}
+    )
+
+    assert refused.status_code == 429
+    body = refused.get_json()
+    assert body['code'] == 'daily_limit'
+    assert body['feature'] == 'assistant_messages'
+    assert body['limit'] == 20
+
+
 def test_the_assistant_allowance_belongs_to_the_account(client, forward_ok):
     user = make_user('counted')
 
