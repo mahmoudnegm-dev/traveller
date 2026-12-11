@@ -105,8 +105,10 @@ places, and every one of them answers the same thing:
 | Assistant messages a day | 20 | no cap |
 | Stories a day | 1 | 3 |
 
-A Premium account that spends its own daily story allowance is told
-`429 {"code": "daily_limit"}` rather than sold an upgrade nobody can buy.
+Two refusals are not upgrade prompts: a Premium account over the 14-day cap
+is told `403 {"code": "limit_reached", "feature": "plan_days", "limit": 14}`,
+and one that has spent its three stories is told `429 {"code": "daily_limit"}`.
+There is nothing above Premium, so neither offers an upgrade.
 
 There is no payment provider yet: an admin grants Premium with a reason and an
 optional end date (`POST /api/admin/users/<user_id>/premium`), the grant is

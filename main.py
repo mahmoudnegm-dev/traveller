@@ -30301,6 +30301,31 @@ def premium_refusal(feature, limit):
     }), 403
 
 
+def limit_reached(feature, limit):
+    """The end of a cap that Premium itself carries.
+
+    Not an upgrade prompt: the account is already on the top tier, so the
+    page says what the longest trip is instead of offering something that
+    would not change it.
+    """
+    return jsonify({
+        "status": "error",
+        "code": "limit_reached",
+        "feature": feature,
+        "limit": limit,
+        "message": "That is the most this plan allows."
+    }), 403
+
+
+def cap_refusal(user, feature, limit):
+    """The right refusal for this account: an upgrade, or its own ceiling."""
+    if tier_of(user) == PREMIUM:
+
+        return limit_reached(feature, limit)
+
+    return premium_refusal(feature, limit)
+
+
 def premium_daily_limit(feature, limit):
     """A premium account that has spent its own daily allowance.
 
@@ -30438,7 +30463,7 @@ def gate_plan_days(user, fields):
 
     if days is not None and days > limit:
 
-        return premium_refusal('plan_days', limit)
+        return cap_refusal(user, 'plan_days', limit)
 
     return None
 

@@ -548,9 +548,12 @@ decides who is Premium. One refusal shape, for every gated feature:
 | `assistant_messages` | 20 a day | no cap | `premium_usage`, counted on `POST /api/ai/chat` |
 | `stories` | 1 a day | 3 a day | `premium_usage`, counted on `POST /api/community/posts` with `kind: "story"` |
 
-A Premium account that spends its own daily story allowance is answered
-`429 {"code": "daily_limit", "feature": "stories", "limit": 3}`, which is not
-an upgrade prompt: there is nothing above it.
+Two refusals are not upgrade prompts, because there is nothing above them:
+
+- `403 {"code": "limit_reached", "feature": "plan_days", "limit": 14}` - a
+  Premium account asking for a longer trip than the plan builds.
+- `429 {"code": "daily_limit", "feature": "stories", "limit": 3}` - a Premium
+  account that has spent today's stories.
 
 `POST /api/ai/chat` stays open to a visitor with no account; the daily count
 belongs to the account when a token is present.

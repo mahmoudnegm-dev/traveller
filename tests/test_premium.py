@@ -144,8 +144,34 @@ def test_premium_stops_at_fourteen_days(client):
     refused = save_plan(client, user, days=15)
 
     assert refused.status_code == 403
-    assert refused.get_json()['feature'] == 'plan_days'
-    assert refused.get_json()['limit'] == 14
+    body = refused.get_json()
+    assert body['feature'] == 'plan_days'
+    assert body['limit'] == 14
+    # Premium is the top tier, so this is the end of the plan, not a wall an
+    # upgrade would take down.
+    assert body['code'] == 'limit_reached'
+
+
+def test_a_free_account_over_the_day_cap_is_still_offered_the_upgrade(client):
+    user = make_user('short_trip_again')
+
+    refused = save_plan(client, user, days=6)
+
+    assert refused.get_json()['code'] == 'premium_required'
+    assert refused.get_json()['limit'] == 5
+
+
+def test_premium_stories_keep_the_daily_code(client):
+    user = make_premium('story_cap')
+
+    for index in range(3):
+        assert post_story(client, user, body='s%d' % index).status_code == 201
+
+    refused = post_story(client, user, body='fourth')
+
+    assert refused.status_code == 429
+    assert refused.get_json()['code'] == 'daily_limit'
+    assert refused.get_json()['limit'] == 3
 
 
 def test_the_day_cap_also_holds_when_a_saved_plan_is_updated(client):
