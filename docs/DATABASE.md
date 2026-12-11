@@ -37,6 +37,8 @@ MongoDB (Atlas M0). The tourism dataset stays in its own store; the community ke
 - `community_typing`
 - `community_upload_chunks`
 - `community_upload_sessions`
+- `premium_grants`
+- `premium_usage`
 - `custom_rooms`
 - `feedbacks`
 - `fs.files`

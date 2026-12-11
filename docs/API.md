@@ -2,7 +2,7 @@
 
 Every route below is registered in `main.py`, generated from the source.
 
-Routes: 221
+Routes: 225
 
 ## Roles and refusals
 
@@ -53,6 +53,7 @@ owner-only tabs.
 | --- | --- | --- |
 | `/api/account` | DELETE,POST,OPTIONS | `delete_my_account` |
 | `/api/feedback` | POST,OPTIONS | `save_feedback` |
+| `/api/premium` | GET,OPTIONS | `premium_status` |
 | `/api/profile` | GET,OPTIONS | `my_profile` |
 | `/api/profile/<username>` | GET,OPTIONS | `member_profile` |
 | `/api/update-profile` | POST,OPTIONS | `update_profile` |
@@ -102,6 +103,8 @@ owner-only tabs.
 | `/api/admin/support/reply` | POST | `admin_support_reply` |
 | `/api/admin/support/threads` | GET | `admin_support_threads` |
 | `/api/admin/support/threads/cleanup` | POST,OPTIONS | `admin_support_threads_cleanup` |
+| `/api/admin/users/<user_id>/premium` | POST | `admin_grant_premium` |
+| `/api/admin/users/<user_id>/premium/revoke` | POST | `admin_revoke_premium` |
 | `/api/admin/users/<user_id>/unverify` | POST | `admin_unverify_user` |
 | `/api/admin/users/<user_id>/verification` | GET | `admin_verification_history` |
 | `/api/admin/users/<user_id>/verify` | POST | `admin_verify_user` |
@@ -526,3 +529,49 @@ There is no scheduled copy and nothing is stored on the server. `GET
 /api/admin/backup/export` builds one gzipped file from the current rows and
 streams it to whoever pressed the download button; the file is never written
 to the database, so there is nothing to keep, count or delete.
+
+## Premium
+
+The server is the paywall. The page reads `code` and explains it; it never
+decides who is Premium. One refusal shape, for every gated feature:
+
+```json
+{"status": "error", "code": "premium_required", "feature": "saved_plans", "limit": 3, "message": "This is part of Premium."}
+```
+
+`403`. The four features and their two sets of numbers:
+
+| `feature` | Free | Premium | Where it is counted |
+| --- | --- | --- | --- |
+| `saved_plans` | 3 plans | no cap | rows in `community_plans` for the caller, `POST /api/plans` |
+| `plan_days` | 5 days | 14 days | `request.days` on `POST /api/plans` and `PUT /api/plans/<plan_id>` |
+| `assistant_messages` | 20 a day | no cap | `premium_usage`, counted on `POST /api/ai/chat` |
+| `stories` | 1 a day | 3 a day | `premium_usage`, counted on `POST /api/community/posts` with `kind: "story"` |
+
+A Premium account that spends its own daily story allowance is answered
+`429 {"code": "daily_limit", "feature": "stories", "limit": 3}`, which is not
+an upgrade prompt: there is nothing above it.
+
+`POST /api/ai/chat` stays open to a visitor with no account; the daily count
+belongs to the account when a token is present.
+
+Emergency numbers, visa notes and every other piece of safety information stay
+free: nothing on those routes asks for a tier.
+
+`GET /api/premium` answers the caller's own tier, the limits that apply and
+what has been used today, so the profile page and the planner can show the
+line before someone hits it.
+
+The grant is an admin surface, because there is no payment provider yet:
+
+- `POST /api/admin/users/<user_id>/premium` with
+  `{"reason": "...", "days": 30}`. `reason` is required and kept; `days` is
+  optional, and leaving it out grants Premium with no end date. Writes
+  `users.tier`, `tier_since`, `tier_source: "manual"`, `tier_ends_at`, and one
+  `premium_grants` row naming the admin, the reason and the end date.
+- `POST /api/admin/users/<user_id>/premium/revoke` with `{"reason": "..."}`,
+  which sets the account back to `free` and records the revocation the same
+  way.
+
+An expired `tier_ends_at` reads as `free` everywhere the tier is checked, so a
+grant that ran out needs no cron to stop working.

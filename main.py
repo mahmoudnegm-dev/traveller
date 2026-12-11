@@ -2338,7 +2338,9 @@ PROTECTED_PREFIXES = (
     '/api/profile',
     '/api/admin/',
     # A saved plan is the owner's own document, so it sits behind the guard too.
-    '/api/plans'
+    '/api/plans',
+    # The tier read is an account surface: it answers for the caller only.
+    '/api/premium'
 )
 
 # Media is fetched by <img>, <audio> and <a> tags, which cannot send a header.
@@ -5643,6 +5645,7 @@ def profile_payload(user):
         "visited_places": list(user.get('visited_places') or []),
         "privacy": (user.get('privacy') or 'public'),
         "verified": bool(user.get('verified')),
+        "tier": tier_of(user),
         "verification": {
             "granted_by": verification.get('granted_by_username'),
             "granted_at": iso_utc(verification.get('granted_at'))
@@ -8593,6 +8596,13 @@ def forum_create_post():
                 "code": "auth_required"
             }), 401
 
+        if kind == 'story':
+
+            blocked = gate_story(user)
+
+            if blocked:
+                return blocked
+
         # A post can belong to one of his rooms. Membership is checked from
         # the room itself, never from anything the body claims.
         room_id = (data.get('room') or '').strip()
@@ -8667,6 +8677,10 @@ def forum_create_post():
         result = mongo.db.community_posts.insert_one(row)
 
         row['_id'] = result.inserted_id
+
+        if kind == 'story':
+
+            premium_usage_add(user.get('username'), 'stories')
 
         flag_if_spam('post', str(result.inserted_id), user.get('username'), body)
 
@@ -11935,10 +11949,20 @@ def saved_plans():
                 "data": [build_plan_response(row, full=False) for row in rows]
             }), 200
 
+        blocked = gate_saved_plans(getattr(g, 'current_user', None))
+
+        if blocked:
+            return blocked
+
         fields, error = read_plan_body()
 
         if error:
             return error
+
+        blocked = gate_plan_days(getattr(g, 'current_user', None), fields)
+
+        if blocked:
+            return blocked
 
         now = utc_now()
 
@@ -12004,6 +12028,11 @@ def saved_plan(plan_id):
 
         if error:
             return error
+
+        blocked = gate_plan_days(getattr(g, 'current_user', None), fields)
+
+        if blocked:
+            return blocked
 
         mongo.db.community_plans.update_one(
             {"_id": plan['_id']},
@@ -16352,6 +16381,19 @@ def ai_chat():
 
     if request.method == 'OPTIONS':
         return make_response('', 204)
+
+    # A visitor with no account still gets the assistant; a signed-in account
+    # has a daily allowance, and the count is the server's, not the page's.
+    caller = optional_caller()
+
+    if caller:
+
+        blocked = gate_assistant_messages(caller)
+
+        if blocked:
+            return blocked
+
+        premium_usage_add(caller.get('username'), 'assistant_messages')
 
     return ai_forward('chat')
 
@@ -30144,6 +30186,477 @@ def places_one(place_id):
             }), 200
 
     return places_error('No place with that id.', 404, 'id')
+
+
+# ============================================================
+# 50. PREMIUM TIER
+#
+# The server is the gate; the site only reads `code` and explains it. Phase
+# one is granted by an admin, so a tier is real and testable before there is
+# a payment provider. Safety information is never behind any of this.
+# ============================================================
+
+PREMIUM = 'premium'
+
+FREE = 'free'
+
+PREMIUM_SOURCES = ('manual', 'code', 'payment')
+
+PREMIUM_GRANTS_COLLECTION = 'premium_grants'
+
+PREMIUM_USAGE_COLLECTION = 'premium_usage'
+
+# What a free account may do. These four numbers are the whole paywall.
+FREE_LIMITS = {
+    'saved_plans': 3,
+    'plan_days': 5,
+    'assistant_messages': 20,
+    'stories': 1
+}
+
+# What a premium account may do. None means no cap at all.
+PREMIUM_LIMITS = {
+    'saved_plans': None,
+    'plan_days': 14,
+    'assistant_messages': None,
+    'stories': 3
+}
+
+
+def tier_of(user):
+    """'premium' while the account says so and its grant has not run out."""
+    if not user:
+
+        return FREE
+
+    if (user.get('tier') or FREE) != PREMIUM:
+
+        return FREE
+
+    ends = user.get('tier_ends_at')
+
+    if ends and ends <= utc_now():
+
+        return FREE
+
+    return PREMIUM
+
+
+def tier_limits(user):
+    """The numbers that apply to this account today."""
+    if tier_of(user) == PREMIUM:
+
+        return dict(PREMIUM_LIMITS)
+
+    return dict(FREE_LIMITS)
+
+
+def premium_refusal(feature, limit):
+    """The one shape the site knows: what the wall is, and where it stands."""
+    return jsonify({
+        "status": "error",
+        "code": "premium_required",
+        "feature": feature,
+        "limit": limit,
+        "message": "This is part of Premium."
+    }), 403
+
+
+def premium_daily_limit(feature, limit):
+    """A premium account that has spent its own daily allowance.
+
+    Not an upgrade prompt: there is nothing above it, so it says plainly
+    that today is used up and comes back tomorrow.
+    """
+    return jsonify({
+        "status": "error",
+        "code": "daily_limit",
+        "feature": feature,
+        "limit": limit,
+        "message": "That is today's allowance. It comes back tomorrow."
+    }), 429
+
+
+def premium_usage_key(feature, username):
+    return '%s:%s:%s' % (feature, username, quiz_day())
+
+
+def premium_usage_today(username, feature):
+    """How many times this account has used the feature today."""
+    row = mongo.db[PREMIUM_USAGE_COLLECTION].find_one({
+        "_id": premium_usage_key(feature, username)
+    }) or {}
+
+    return int(row.get('count') or 0)
+
+
+def premium_usage_add(username, feature):
+    """Count one use, for the day the request is on."""
+    key = premium_usage_key(feature, username)
+
+    mongo.db[PREMIUM_USAGE_COLLECTION].update_one(
+        {"_id": key},
+        {"$inc": {"count": 1}, "$set": {"updated_at": utc_now()}},
+        upsert=True
+    )
+
+    return premium_usage_today(username, feature)
+
+
+def optional_caller():
+    """The signed-in caller when a valid token comes with the request.
+
+    The assistant is open to a visitor with no account, so this route cannot
+    sit behind the community guard. A token that is present and valid names
+    the account the daily count belongs to; anything else stays anonymous.
+    """
+    try:
+
+        token, _source = request_token()
+
+        payload = read_auth_token(token)
+
+    except Exception:
+
+        return None
+
+    if not payload:
+
+        return None
+
+    user = get_user_by_id(payload.get('uid'))
+
+    if not user:
+
+        return None
+
+    if int(payload.get('ver', 0) or 0) != int(
+        user.get('token_version', 0) or 0
+    ):
+
+        return None
+
+    return user
+
+
+def gate_saved_plans(user):
+    """None while the account has room for one more saved plan."""
+    limit = tier_limits(user).get('saved_plans')
+
+    if limit is None:
+
+        return None
+
+    used = mongo.db.community_plans.count_documents({
+        "owner": user.get('username')
+    })
+
+    if used >= limit:
+
+        return premium_refusal('saved_plans', limit)
+
+    return None
+
+
+def plan_days_of(fields):
+    """The number of days a save is asking for, or None when it says none."""
+    saved = fields.get('request')
+
+    if not isinstance(saved, dict):
+
+        return None
+
+    days = saved.get('days')
+
+    if isinstance(days, bool):
+
+        return None
+
+    try:
+
+        days = int(days)
+
+    except (TypeError, ValueError):
+
+        return None
+
+    if days < 1:
+
+        return None
+
+    return days
+
+
+def gate_plan_days(user, fields):
+    """None while the plan being saved fits the account's day cap."""
+    limit = tier_limits(user).get('plan_days')
+
+    if limit is None:
+
+        return None
+
+    days = plan_days_of(fields)
+
+    if days is not None and days > limit:
+
+        return premium_refusal('plan_days', limit)
+
+    return None
+
+
+def gate_assistant_messages(user):
+    """None while today's assistant allowance is not spent."""
+    limit = tier_limits(user).get('assistant_messages')
+
+    if limit is None:
+
+        return None
+
+    if premium_usage_today(
+        user.get('username'), 'assistant_messages'
+    ) >= limit:
+
+        return premium_refusal('assistant_messages', limit)
+
+    return None
+
+
+def gate_story(user):
+    """None while today's story allowance is not spent."""
+    limit = tier_limits(user).get('stories')
+
+    if limit is None:
+
+        return None
+
+    if premium_usage_today(user.get('username'), 'stories') >= limit:
+
+        if tier_of(user) == PREMIUM:
+
+            return premium_daily_limit('stories', limit)
+
+        return premium_refusal('stories', limit)
+
+    return None
+
+
+@app.route('/api/premium', methods=['GET', 'OPTIONS'])
+def premium_status():
+    """What this account has, and how much of today it has used."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    tier = tier_of(user)
+
+    return jsonify({
+        "status": "success",
+        "tier": tier,
+        "tier_since": iso_utc(user.get('tier_since'))
+        if user.get('tier_since') else None,
+        "tier_source": user.get('tier_source') or None,
+        "tier_ends_at": iso_utc(user.get('tier_ends_at'))
+        if user.get('tier_ends_at') else None,
+        "limits": tier_limits(user),
+        "used": {
+            "saved_plans": mongo.db.community_plans.count_documents({
+                "owner": user.get('username')
+            }),
+            "assistant_messages": premium_usage_today(
+                user.get('username'), 'assistant_messages'
+            ),
+            "stories": premium_usage_today(user.get('username'), 'stories')
+        }
+    }), 200
+
+
+@app.route('/api/admin/users/<user_id>/premium', methods=['POST'])
+def admin_grant_premium(user_id):
+    """Give an account Premium: who gave it, why, and until when."""
+    admin, error = admin_or_error()
+
+    if error:
+
+        return error
+
+    target = get_user_by_id(user_id)
+
+    if not target:
+
+        return jsonify({
+            "status": "error",
+            "message": "That account does not exist."
+        }), 404
+
+    data = request.get_json(silent=True) or {}
+
+    reason = (data.get('reason') or '').strip()
+
+    if not reason:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say why this account is getting Premium.",
+            "field": "reason"
+        }), 400
+
+    if len(reason) > 500:
+
+        return jsonify({
+            "status": "error",
+            "message": "Keep the reason under 500 characters.",
+            "field": "reason"
+        }), 400
+
+    ends_at = None
+
+    days = data.get('days')
+
+    if days is not None:
+
+        try:
+
+            days = int(days)
+
+        except (TypeError, ValueError):
+
+            return jsonify({
+                "status": "error",
+                "message": "days must be a whole number.",
+                "field": "days"
+            }), 400
+
+        if days < 1 or days > 3650:
+
+            return jsonify({
+                "status": "error",
+                "message": "days must be between 1 and 3650.",
+                "field": "days"
+            }), 400
+
+        ends_at = utc_now() + timedelta(days=days)
+
+    now = utc_now()
+
+    mongo.db.users.update_one(
+        {"_id": target['_id']},
+        {"$set": {
+            "tier": PREMIUM,
+            "tier_since": now,
+            "tier_source": 'manual',
+            "tier_ends_at": ends_at,
+            "tier_granted_by": admin.get('username'),
+            "tier_grant_reason": reason
+        }}
+    )
+
+    mongo.db[PREMIUM_GRANTS_COLLECTION].insert_one({
+        "username": target.get('username'),
+        "user_id": str(target['_id']),
+        "action": 'grant',
+        "source": 'manual',
+        "reason": reason,
+        "granted_by": admin.get('username'),
+        "granted_at": now,
+        "ends_at": ends_at
+    })
+
+    return jsonify({
+        "status": "success",
+        "user_id": str(target['_id']),
+        "username": target.get('username'),
+        "tier": PREMIUM,
+        "tier_since": iso_utc(now),
+        "tier_ends_at": iso_utc(ends_at) if ends_at else None,
+        "grant": {
+            "granted_by": admin.get('username'),
+            "reason": reason,
+            "ends_at": iso_utc(ends_at) if ends_at else None
+        }
+    }), 200
+
+
+@app.route(
+    '/api/admin/users/<user_id>/premium/revoke',
+    methods=['POST']
+)
+def admin_revoke_premium(user_id):
+    """Take Premium back, with the same reason on the record."""
+    admin, error = admin_or_error()
+
+    if error:
+
+        return error
+
+    target = get_user_by_id(user_id)
+
+    if not target:
+
+        return jsonify({
+            "status": "error",
+            "message": "That account does not exist."
+        }), 404
+
+    if tier_of(target) != PREMIUM:
+
+        return jsonify({
+            "status": "error",
+            "message": "That account is not on Premium."
+        }), 409
+
+    data = request.get_json(silent=True) or {}
+
+    reason = (data.get('reason') or '').strip()
+
+    if not reason:
+
+        return jsonify({
+            "status": "error",
+            "message": "Say why Premium is being taken back.",
+            "field": "reason"
+        }), 400
+
+    now = utc_now()
+
+    mongo.db.users.update_one(
+        {"_id": target['_id']},
+        {"$set": {
+            "tier": FREE,
+            "tier_ends_at": now,
+            "tier_revoked_by": admin.get('username'),
+            "tier_revoke_reason": reason
+        }}
+    )
+
+    mongo.db[PREMIUM_GRANTS_COLLECTION].insert_one({
+        "username": target.get('username'),
+        "user_id": str(target['_id']),
+        "action": 'revoke',
+        "source": 'manual',
+        "reason": reason,
+        "granted_by": admin.get('username'),
+        "granted_at": now,
+        "ends_at": now
+    })
+
+    return jsonify({
+        "status": "success",
+        "user_id": str(target['_id']),
+        "username": target.get('username'),
+        "tier": FREE,
+        "revoked_by": admin.get('username'),
+        "reason": reason
+    }), 200
 
 
 if __name__ == '__main__':

@@ -38,6 +38,25 @@ def make_admin():
     return make_user('boss', role='admin')
 
 
+def make_premium(user):
+    """A highlight is built from more than one story a day.
+
+    A free account posts one story a day, so the tests about highlights put
+    their author on Premium rather than testing the story allowance twice.
+    """
+    main.mongo.db.users.update_one(
+        {'username': user['username']},
+        {'$set': {
+            'tier': 'premium',
+            'tier_since': main.utc_now(),
+            'tier_source': 'manual',
+            'tier_ends_at': None
+        }}
+    )
+
+    return user
+
+
 def highlights(client, user, username=None):
     response = client.get(
         '/api/community/highlights/%s' % (username or user['username']),
@@ -179,7 +198,7 @@ def test_an_author_feed_hides_a_hidden_post_from_strangers_only(client):
 # ------------------------------------------------------------------ highlights
 
 def test_a_highlight_groups_my_own_stories(client):
-    mona = make_user('mona')
+    mona = make_premium(make_user('mona'))
     sam = make_user('sam')
 
     one = write_story(client, mona, body='the nile at dawn')
@@ -284,7 +303,7 @@ def test_a_highlight_can_hold_one_story_twice(client):
 
 
 def test_highlights_are_newest_first(client):
-    mona = make_user('mona')
+    mona = make_premium(make_user('mona'))
 
     one = write_story(client, mona)
     two = write_story(client, mona)
@@ -334,7 +353,7 @@ def test_only_the_owner_deletes_a_highlight(client):
 
 
 def test_a_deleted_story_drops_out_of_the_highlight(client):
-    mona = make_user('mona')
+    mona = make_premium(make_user('mona'))
 
     kept = write_story(client, mona, body='kept')
     gone = write_story(client, mona, body='gone')

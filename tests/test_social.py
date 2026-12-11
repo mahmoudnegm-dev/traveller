@@ -370,6 +370,13 @@ def test_closing_an_account_takes_its_social_rows(client):
 
 def test_stories_come_back_in_one_strip_per_person(client):
     guide = make_user('guide')
+
+    # Two stories in one day is Premium; a free account posts one.
+    main.mongo.db.users.update_one(
+        {'username': 'guide'},
+        {'$set': {'tier': 'premium', 'tier_since': main.utc_now(),
+                  'tier_source': 'manual', 'tier_ends_at': None}}
+    )
     other = make_user('other')
     reader = make_user('reader')
 

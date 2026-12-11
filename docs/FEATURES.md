@@ -92,6 +92,28 @@ Three levels, and the top one is a single account:
 Nobody can grant the owner role from the panel (`403 super_admin_locked`), and
 the owner's own role cannot be changed there either.
 
+## Premium tier
+
+The wall is the server's, not the page's. A free account meets it at four
+places, and every one of them answers the same thing:
+`403 {"code": "premium_required", "feature": "...", "limit": N}`.
+
+| Feature | Free | Premium |
+| --- | --- | --- |
+| Saved plans | 3 | no cap |
+| Days in a plan | 5 | 14 |
+| Assistant messages a day | 20 | no cap |
+| Stories a day | 1 | 3 |
+
+A Premium account that spends its own daily story allowance is told
+`429 {"code": "daily_limit"}` rather than sold an upgrade nobody can buy.
+
+There is no payment provider yet: an admin grants Premium with a reason and an
+optional end date (`POST /api/admin/users/<user_id>/premium`), the grant is
+recorded in `premium_grants`, and an expired grant reads as free everywhere
+without a scheduled job. Emergency numbers, visa notes and every other piece
+of safety information stay free, and no route asks for a tier to show them.
+
 ## Partial
 
 - Badges exist as points and levels, not as a badge catalogue with awards.
