@@ -404,3 +404,35 @@ def test_the_profile_says_which_tier_the_account_is_on(client):
 
     assert response.status_code == 200
     assert response.get_json()['profile']['tier'] == 'premium'
+
+
+def test_svc_me_carries_the_tier_the_site_reads(client):
+    free_user = make_user('plain')
+    premium_user = make_premium('paying', days=3)
+
+    free_me = client.get('/svc/me', headers=auth(free_user)).get_json()['user']
+    paid_me = client.get('/svc/me', headers=auth(premium_user)).get_json()['user']
+
+    assert free_me['tier'] == 'free'
+    assert free_me['tier_ends_at'] is None
+
+    assert paid_me['tier'] == 'premium'
+    assert paid_me['tier_ends_at'].endswith('Z')
+
+
+def test_an_expired_grant_reads_free_on_svc_me(client):
+    user = make_premium('lapsed', days=-1)
+
+    me = client.get('/svc/me', headers=auth(user)).get_json()['user']
+
+    assert me['tier'] == 'free'
+
+
+def test_the_profile_and_svc_me_agree_on_the_tier(client):
+    user = make_premium('both')
+
+    me = client.get('/svc/me', headers=auth(user)).get_json()['user']
+    profile = client.get('/api/profile', headers=auth(user)).get_json()['profile']
+
+    assert me['tier'] == profile['tier'] == 'premium'
+    assert me['tier_ends_at'] == profile['tier_ends_at']

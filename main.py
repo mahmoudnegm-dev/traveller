@@ -3950,6 +3950,8 @@ def who_am_i():
             ),
             "email": user.get('email'),
             "role": user.get('role', 'user'),
+            "tier": tier_fields(user)['tier'],
+            "tier_ends_at": tier_fields(user)['tier_ends_at'],
             "profile_pic": user.get(
                 'profile_pic',
                 DEFAULT_PROFILE_PIC
@@ -5645,7 +5647,8 @@ def profile_payload(user):
         "visited_places": list(user.get('visited_places') or []),
         "privacy": (user.get('privacy') or 'public'),
         "verified": bool(user.get('verified')),
-        "tier": tier_of(user),
+        "tier": tier_fields(user)['tier'],
+        "tier_ends_at": tier_fields(user)['tier_ends_at'],
         "verification": {
             "granted_by": verification.get('granted_by_username'),
             "granted_at": iso_utc(verification.get('granted_at'))
@@ -30270,6 +30273,21 @@ def tier_limits(user):
         return dict(PREMIUM_LIMITS)
 
     return dict(FREE_LIMITS)
+
+
+def tier_fields(user):
+    """The tier as every account payload reports it, from one place.
+
+    /svc/me and the profile both hand this out, so the site reads the same
+    two names wherever it asks who is signed in, and an expired grant reads
+    as free in both.
+    """
+    ends = user.get('tier_ends_at') if user else None
+
+    return {
+        "tier": tier_of(user),
+        "tier_ends_at": iso_utc(ends) if isinstance(ends, datetime) else None
+    }
 
 
 def premium_refusal(feature, limit):
