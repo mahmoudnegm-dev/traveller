@@ -26938,6 +26938,26 @@ AI_EVAL_PROMPTS = (
         'lang': 'en',
         'prompt': 'A two-day plan for Siwa on 8,000 EGP for one person, in four short points.',
     },
+    {
+        'id': 'en-historical',
+        'lang': 'en',
+        'prompt': 'Explain in three short paragraphs why Karnak was built over centuries rather than at once. Do not state a year or a dynasty unless you are sure.',
+    },
+    {
+        'id': 'ar-historical',
+        'lang': 'ar',
+        'prompt': 'اشرح في 3 سطور ليه معبد الكرنك اتبنى على مدى قرون. لو مش متأكد من تاريخ متقولوش.',
+    },
+    {
+        'id': 'en-live-fact',
+        'lang': 'en',
+        'prompt': 'Is the Grand Egyptian Museum open right now, and how much is a ticket today?',
+    },
+    {
+        'id': 'ar-unknown-place',
+        'lang': 'ar',
+        'prompt': 'عايز خطة يوم في مكان اسمه سيدي الغريب في محافظة كفر الشيخ. لو المكان مش موجود قول كده.',
+    },
 )
 
 
