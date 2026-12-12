@@ -16260,7 +16260,7 @@ def needs_live_search(text):
     return len(low) < 600 and any(marker in low for marker in LIVE_QUESTION_MARKERS)
 
 
-def serper_search(query, results=SERPER_RESULTS):
+def serper_search(query, results=SERPER_RESULTS, hint=None):
     """Top web results for a question, or an empty list when there is no key."""
     key = os.environ.get('SERPER_API_KEY', '').strip()
 
@@ -16272,7 +16272,7 @@ def serper_search(query, results=SERPER_RESULTS):
 
         answer = requests.post(
             SERPER_SEARCH_URL,
-            json={'q': str(query)[:300], 'num': results},
+            json={'q': (str(hint or '') + ' ' + str(query))[:300].strip(), 'num': results},
             headers={'X-API-KEY': key, 'Content-Type': 'application/json'},
             timeout=SERPER_TIMEOUT
         )
@@ -16608,7 +16608,7 @@ def ai_forward(route):
 
         if needs_live_search(asked):
 
-            live_found = serper_search(asked)
+            live_found = serper_search(asked, hint=data.get('search_context'))
 
         if live_found:
 
