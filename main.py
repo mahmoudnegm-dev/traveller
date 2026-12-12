@@ -16721,6 +16721,14 @@ def ai_forward(route):
 
         pass
 
+    # The links travel with the answer, so a page can show where a live fact
+    # came from instead of asking the reader to trust the sentence.
+    if live_found:
+
+        payload['sources'] = [
+            {'title': row['title'], 'link': row['link']} for row in live_found
+        ]
+
     return jsonify(payload), 200
 
 
