@@ -26188,15 +26188,20 @@ def ai_catalog_store(provider, ids, error):
 
         return {'provider': provider, 'status': 'failed', 'error': error, 'models': 0}
 
+    from pymongo import UpdateOne
+
     now = utc_now()
 
-    for model in ids:
-
-        mongo.db[AI_CATALOG_COLLECTION].update_one(
+    # One round trip for the whole list: a provider that publishes 400 models
+    # would otherwise cost 400 writes inside one request.
+    mongo.db[AI_CATALOG_COLLECTION].bulk_write([
+        UpdateOne(
             {'provider': provider, 'model': model},
             {'$set': {'listed': True, 'fetched_at': now}},
             upsert=True
         )
+        for model in ids
+    ], ordered=False)
 
     # A model the provider no longer lists is marked, never deleted.
     mongo.db[AI_CATALOG_COLLECTION].update_many(
