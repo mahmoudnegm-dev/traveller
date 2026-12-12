@@ -8695,6 +8695,25 @@ def forum_create_post():
                     "field": "rating"
                 }), 400
 
+            # One active review per account per place: a second one is an edit,
+            # not another vote on the average.
+            existing = mongo.db.community_posts.find_one({
+                "kind": "review",
+                "place_id": review_place.get('id'),
+                "username": user.get('username'),
+                "hidden": {"$ne": True}
+            })
+
+            if existing:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "You already reviewed this place. Edit your review instead.",
+                    "code": "review_exists",
+                    "field": "place_id",
+                    "post_id": str(existing['_id'])
+                }), 409
+
         row = {
             "username": user.get('username'),
             "user_id": str(user['_id']),
