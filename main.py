@@ -390,6 +390,21 @@ def cohere_model_from_catalog(default='command-a'):
 
 
 
+AI_LIMITS_COLLECTION = 'ai_model_limits'
+
+
+def ai_limit_override(model):
+    """Rate limits an operator copied from the provider's own console."""
+    try:
+
+        return mongo.db[AI_LIMITS_COLLECTION].find_one({'model': model}) or {}
+
+    except Exception:
+
+        return {}
+
+
+
 def llm_registry():
     """Every free model this deployment can reach, with its real free limits.
 
@@ -425,6 +440,15 @@ def llm_registry():
             'model': 'gemma-4-31b-it', 'provider': 'gemini',
             'rpm': 30, 'rpd': 14400, 'long_ok': False
         })
+        # The widest context on the free tier, and the newest preview.
+        chain.append({
+            'model': 'gemini-4-hydrogen', 'provider': 'gemini',
+            'rpm': 5, 'rpd': 20, 'long_ok': True
+        })
+        chain.append({
+            'model': 'gemini-3-flash-preview', 'provider': 'gemini',
+            'rpm': 5, 'rpd': 20, 'long_ok': True
+        })
 
     if (
         os.environ.get('GROQ_API_KEY', '').strip()
@@ -438,11 +462,34 @@ def llm_registry():
             'model': 'openai/gpt-oss-120b', 'provider': 'groq',
             'rpm': 10, 'rpd': 100, 'long_ok': False
         })
+        # A photo plus a question is a normal request here, so one vision
+        # model sits next to the workhorse.
+        chain.append({
+            'model': 'qwen/qwen3.8-27b', 'provider': 'groq',
+            'rpm': 10, 'rpd': 100, 'long_ok': True
+        })
+        chain.append({
+            'model': 'openai/gpt-oss-20b', 'provider': 'groq',
+            'rpm': 10, 'rpd': 100, 'long_ok': False
+        })
 
     if os.environ.get('OPENROUTER_API_KEY', '').strip():
         chain.append({
             'model': 'nvidia/nemotron-3-ultra-550b-a55b:free',
             'provider': 'openrouter', 'rpm': 20, 'rpd': 50, 'long_ok': True
+        })
+        # Gemma 4 is the only free model whose maker documents its languages.
+        chain.append({
+            'model': 'google/gemma-4-31b-it:free', 'provider': 'openrouter',
+            'rpm': 20, 'rpd': 50, 'long_ok': True
+        })
+        chain.append({
+            'model': 'meta/muse-ember-1.1:free', 'provider': 'openrouter',
+            'rpm': 20, 'rpd': 50, 'long_ok': True
+        })
+        chain.append({
+            'model': 'nvidia/nemotron-3.5-super-vl:free', 'provider': 'openrouter',
+            'rpm': 20, 'rpd': 50, 'long_ok': True
         })
 
     if (
@@ -453,12 +500,33 @@ def llm_registry():
             'model': '@cf/openai/gpt-oss-120b', 'provider': 'cloudflare',
             'rpm': 20, 'rpd': 200, 'long_ok': True
         })
+        # Qwen on Workers AI reads images and sits inside the free neurons.
+        chain.append({
+            'model': '@cf/qwen/qwen3.8-27b', 'provider': 'cloudflare',
+            'rpm': 20, 'rpd': 200, 'long_ok': True
+        })
 
     if os.environ.get('COHERE_API_KEY', '').strip():
         chain.append({
             'model': cohere_model_from_catalog(), 'provider': 'cohere',
             'rpm': 20, 'rpd': 33, 'long_ok': True
         })
+
+    if os.environ.get('ZAI_API_KEY', '').strip():
+        # Three Flash models are free on Z.AI. Its rate limits are not
+        # published, so they stay cautious until the console numbers are
+        # recorded in ai_model_limits.
+        for zai_model in ('GLM-4.7-Flash', 'GLM-4.5-Flash', 'GLM-4.6V-Flash'):
+            chain.append({
+                'model': zai_model, 'provider': 'zai',
+                'rpm': 20, 'rpd': 200, 'long_ok': True
+            })
+
+    for entry in chain:
+        override = ai_limit_override(entry['model'])
+        for field in ('rpm', 'rpd', 'long_ok'):
+            if field in override:
+                entry[field] = override[field]
 
     return chain
 
@@ -25910,6 +25978,17 @@ AI_MODEL_META = {
     'openai/gpt-oss-120b': {'caps': ['chat', 'json', 'tools'], 'ar': 3, 'en': 4, 'ctx': 131072, 'max_out': 32768},
     'nvidia/nemotron-3-ultra-550b-a55b:free': {'caps': ['chat', 'json'], 'ar': 3, 'en': 4, 'ctx': 131072, 'max_out': 8192},
     '@cf/openai/gpt-oss-120b': {'caps': ['chat', 'json'], 'ar': 3, 'en': 4, 'ctx': 131072, 'max_out': 8192},
+    'gemini-4-hydrogen': {'caps': ['chat', 'json', 'vision', 'tools'], 'ar': 5, 'en': 5, 'ctx': 1048576, 'max_out': 65536},
+    'gemini-3-flash-preview': {'caps': ['chat', 'json', 'vision'], 'ar': 4, 'en': 4, 'ctx': 1000000, 'max_out': 8192},
+    'qwen/qwen3.8-27b': {'caps': ['chat', 'json', 'vision', 'tools'], 'ar': 4, 'en': 4, 'ctx': 131072, 'max_out': 16384},
+    'openai/gpt-oss-20b': {'caps': ['chat', 'json'], 'ar': 3, 'en': 4, 'ctx': 131072, 'max_out': 65536},
+    'google/gemma-4-31b-it:free': {'caps': ['chat', 'json', 'vision', 'tools'], 'ar': 4, 'en': 4, 'ctx': 262144, 'max_out': 32768},
+    'meta/muse-ember-1.1:free': {'caps': ['chat', 'json', 'tools'], 'ar': 3, 'en': 4, 'ctx': 1048576, 'max_out': 524288},
+    'nvidia/nemotron-3.5-super-vl:free': {'caps': ['chat', 'json', 'vision', 'tools'], 'ar': 3, 'en': 4, 'ctx': 1000000, 'max_out': 131072},
+    '@cf/qwen/qwen3.8-27b': {'caps': ['chat', 'json', 'vision'], 'ar': 4, 'en': 4, 'ctx': 262144, 'max_out': 8192},
+    'GLM-4.7-Flash': {'caps': ['chat', 'json'], 'ar': 4, 'en': 4, 'ctx': 200000, 'max_out': 8192},
+    'GLM-4.5-Flash': {'caps': ['chat', 'json'], 'ar': 4, 'en': 4, 'ctx': 128000, 'max_out': 8192},
+    'GLM-4.6V-Flash': {'caps': ['chat', 'json', 'vision'], 'ar': 4, 'en': 4, 'ctx': 128000, 'max_out': 8192},
     'command-a': {'caps': ['chat', 'json', 'tools'], 'ar': 4, 'en': 4, 'ctx': 256000, 'max_out': 8192},
 }
 
