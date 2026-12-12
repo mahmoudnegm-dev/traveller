@@ -32068,6 +32068,81 @@ def places_list():
     return jsonify(body), 200
 
 
+@app.route('/api/places/<place_id>/community', methods=['GET'])
+def place_community(place_id):
+    """Community posts about one place, readable without an account.
+
+    A place page is where someone decides whether to go; the conversation about
+    it belongs there too. The full feed stays behind sign-in, so this answers for
+    one place id and returns only what a post card shows.
+    """
+    try:
+
+        place = place_by_id(place_id)
+
+        if not place:
+
+            return jsonify({
+                "status": "error",
+                "message": "No place with that id.",
+                "code": "unknown_place"
+            }), 404
+
+        try:
+
+            limit = int(request.args.get('limit') or 6)
+
+        except (TypeError, ValueError):
+
+            limit = 6
+
+        limit = max(1, min(limit, 20))
+
+        query = {
+            "place_id": {"$in": place_id_family(place.get('id'))},
+            "hidden": {"$ne": True},
+        }
+
+        rows = list(
+            mongo.db.community_posts.find(query).sort('created_at', -1).limit(limit)
+        )
+
+        count = mongo.db.community_posts.count_documents(query)
+
+        posts = []
+
+        for row in rows:
+
+            body = build_post_response(row)
+
+            posts.append({
+                "post_id": body.get('post_id'),
+                "kind": body.get('kind') or 'post',
+                "author": body.get('author'),
+                "body": (body.get('body') or '')[:600],
+                "rating": row.get('rating'),
+                "created_at": body.get('created_at'),
+                "likes": body.get('likes'),
+                "comments": body.get('comments'),
+            })
+
+        return jsonify({
+            "status": "success",
+            "place": {
+                "id": place.get('id'),
+                "name": place.get('name'),
+                "name_ar": place.get('name_ar') or ''
+            },
+            "count": count,
+            "posts": posts
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+
 @app.route('/api/places/<place_id>/reviews', methods=['GET'])
 def place_reviews(place_id):
     """A place's reviews and its average, readable without an account.
