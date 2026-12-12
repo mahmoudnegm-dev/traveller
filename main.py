@@ -32004,9 +32004,29 @@ def my_suggestions():
 
             rows.append(place)
 
-            if len(rows) >= 6:
+        # A tomb numbered KV38 is a fact, not a suggestion. Places with a picture
+        # and an official price are the ones a visitor can act on, so they come
+        # first; the rest still appear rather than being dropped.
+        extras = place_extras()
+        photos = extras.get('photos') or {}
+        priced = official_prices()['by_place'] or {}
 
-                break
+        def rank(row):
+
+            score = 0
+
+            if str(row.get('id')) in photos:
+
+                score += 2
+
+            if str(row.get('id')) in priced:
+
+                score += 1
+
+            return (-score, str(row.get('name') or ''))
+
+        rows.sort(key=rank)
+        rows = rows[:6]
 
         return jsonify({
             "status": "success",
