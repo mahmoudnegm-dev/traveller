@@ -2492,7 +2492,9 @@ PROTECTED_PREFIXES = (
     # A saved plan is the owner's own document, so it sits behind the guard too.
     '/api/plans',
     # The tier read is an account surface: it answers for the caller only.
-    '/api/premium'
+    '/api/premium',
+    # Anything under /api/me answers for the signed-in caller and nobody else.
+    '/api/me/'
 )
 
 # Media is fetched by <img>, <audio> and <a> tags, which cannot send a header.
