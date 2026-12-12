@@ -30654,6 +30654,12 @@ def admin_grant_premium(user_id):
         "ends_at": ends_at
     })
 
+    audit(admin, 'premium.grant', target, {
+        "reason": reason,
+        "days": days,
+        "ends_at": iso_utc(ends_at) if ends_at else None
+    })
+
     return jsonify({
         "status": "success",
         "user_id": str(target['_id']),
@@ -30730,6 +30736,10 @@ def admin_revoke_premium(user_id):
         "granted_by": admin.get('username'),
         "granted_at": now,
         "ends_at": now
+    })
+
+    audit(admin, 'premium.revoke', target, {
+        "reason": reason
     })
 
     return jsonify({
