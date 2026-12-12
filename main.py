@@ -15755,6 +15755,15 @@ def admin_delete_feedback(feedback_id):
 
         mongo.db.feedbacks.delete_one({"_id": object_id})
 
+        # A feedback row is someone's words. Taking it off the board is a
+        # decision, so it leaves the same kind of record every other admin
+        # action does.
+        audit(admin, "feedback.delete", {"_id": object_id, "username": row.get('name')}, {
+            "name": row.get('name') or '',
+            "email": row.get('email') or '',
+            "excerpt": (row.get('message') or '')[:120]
+        })
+
         return jsonify({
             "status": "success",
             "data": {
