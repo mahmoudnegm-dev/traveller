@@ -31361,6 +31361,7 @@ def places_sources_public():
     sources = {}
     verification = {}
     priced = 0
+    priced_any = 0
 
     for row in by_id.values():
 
@@ -31382,6 +31383,11 @@ def places_sources_public():
 
             priced += 1
 
+        # Whether any layer can answer the price question for this place.
+        if place_price_block(row)[0]:
+
+            priced_any += 1
+
     ordered = sorted(sources.values(), key=lambda item: item['places'], reverse=True)
 
     # How much of the dataset can answer "how much is the ticket?" with a page
@@ -31397,6 +31403,7 @@ def places_sources_public():
         'status': 'success',
         'places': len(by_id),
         'with_price': priced,
+        'with_price_any_layer': priced_any,
         'with_official_price': official_places,
         'with_official_free_entry': official_free,
         'official_rows': len(official_map),
