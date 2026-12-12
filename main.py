@@ -19703,7 +19703,11 @@ def admin_accounts():
             "banned": bool(doc.get('banned')),
             "banned_reason": doc.get('banned_reason'),
             "created_at": iso_utc(doc['created_at'])
-            if doc.get('created_at') else None
+            if doc.get('created_at') else None,
+            "user_id": str(doc['_id']),
+            "tier": tier_of(doc),
+            "tier_ends_at": iso_utc(doc.get('tier_ends_at'))
+            if doc.get('tier_ends_at') else None
         })
 
     return jsonify({
