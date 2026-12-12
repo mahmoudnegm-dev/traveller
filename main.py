@@ -30980,6 +30980,8 @@ def priced_sites():
             detail = json.load(handle)
 
         rows = detail.get('sites') or []
+        PRICED_SITES_CACHE['snapshot_at'] = detail.get('snapshot_at')
+
 
     except Exception:
 
@@ -31044,7 +31046,7 @@ def place_price_block(place):
         'currency': row.get('price_currency') or 'EGP',
         'note_ar': row.get('price_note_ar'),
         'source': row.get('source'),
-        'snapshot_at': row.get('snapshot_at'),
+        'snapshot_at': row.get('snapshot_at') or PRICED_SITES_CACHE.get('snapshot_at'),
         'record': row.get('price_record'),
     }, 'planner'
 
