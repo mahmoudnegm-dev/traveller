@@ -19700,6 +19700,7 @@ def admin_accounts():
             "role": doc.get('role') or 'user',
             "is_env_admin": doc.get('username') in names,
             "verified": bool(doc.get('verified')),
+            "email_verified": email_verified(doc),
             "banned": bool(doc.get('banned')),
             "banned_reason": doc.get('banned_reason'),
             "created_at": iso_utc(doc['created_at'])
