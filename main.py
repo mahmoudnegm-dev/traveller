@@ -32304,6 +32304,8 @@ def places_one(place_id):
         )
 
     wanted = (place_id or '').strip()
+    # A merged id reads as the row it was merged into.
+    wanted = canonical_place_id(wanted)
 
     for place in index.get('places', []):
 
