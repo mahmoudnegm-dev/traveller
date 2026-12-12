@@ -1,27 +1,52 @@
 {
  "meta": {
-  "dataset": "Egypt tourist-site ticket prices, official sources only",
-  "generated_at_utc": "2026-12-12T21:05:14Z",
-  "primary_source": "https://egymonuments.gov.eg (Ministry of Tourism and Antiquities) — every row comes from that site's own page for the place, ticket block read verbatim from the page",
-  "how_the_list_was_built": "site slugs taken from the ministry's official sitemap https://egymonuments.gov.eg/en/sitemap.aspx; each English page fetched and its ticket block parsed; Arabic name taken from the matching /ar/ page",
+  "dataset": "Egypt tourist-site ticket prices, official sources only (expanded: every place page on the ministry site)",
+  "generated_at_utc": "2026-12-12T21:07:45Z",
+  "primary_source": "https://egymonuments.gov.eg (Ministry of Tourism and Antiquities). Every row comes from that site's own page for the place; the ticket block is stored verbatim in source_ticket_text.",
+  "how_the_list_was_built": "place slugs taken from the ministry's own sitemap https://egymonuments.gov.eg/en/sitemap.aspx (190 place pages: 34 archaeological sites, 24 museums, 132 monuments). The Arabic sitemap https://egymonuments.gov.eg/ar/sitemap.aspx lists exactly the same 190 slugs, so no place is missing from the English one. Each English page was fetched and its ticket block parsed; the Arabic name comes from the matching /ar/ page. The other sitemap categories (collections 159, sunken monuments 8, world heritage 6, news, events) publish no ticket prices.",
   "rules": {
    "null_means": "the official page does not publish that price; nothing is estimated or filled from memory",
-   "prices": "adult and student admission in the currency named per row, as printed on the official page",
-   "free_entry_stated": "true when the official page states entry is free of charge (prices recorded as 0)",
+   "price_status": "published = a ticket block with a figure; free_entry = the page states entry is free (prices recorded as 0); not_published_on_page = the page has no ticket block; dynamic_only = prices only exist inside a date-dependent booking page",
    "ticket_items": "every adult figure the page lists for that visitor group, in page order; the first one is used for foreigner_adult / egyptian_adult",
    "multi_currency": "a row carries foreigner_currency / egyptian_currency only when the page prints a different currency from the row default",
    "place_id": "key in the platform place index when the place exists there, otherwise null"
   },
   "counts": {
-   "rows": 120,
+   "rows": 191,
+   "published_prices": 107,
+   "free_entry": 8,
+   "not_published_on_page": 75,
+   "dynamic_only": 1,
    "with_egyptian_adult": 115,
    "with_foreigner_adult": 115,
    "mapped_to_place_id": 39
   },
-  "imported_at_utc": "2026-12-12T21:07:00Z",
-  "note": "Only a single exact name match (after diacritic folding) is attached to a place id. Anything else waits in price_review_candidates.json."
+  "imported_at_utc": "2026-12-12T21:09:00Z",
+  "note": "Only a single exact name match (after diacritic folding) attaches a row to a place id. Everything else waits in price_review_candidates.json and prices nothing."
  },
  "rows": [
+  {
+   "slug": "gem",
+   "name_en": "Grand Egyptian Museum (GEM)",
+   "name_ar": "المتحف المصري الكبير",
+   "kind": "museum-own-site",
+   "governorate": "Giza",
+   "planner_key": "gem",
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "GEM publishes admission prices only inside its date- and experience-dependent ticketing page; the official FAQ states prices vary by experience, nationality and age and points to the ticketing page, so no static figure is published.",
+   "null_reason": null,
+   "source_url": "https://tickets.gem.eg/",
+   "source_ar_url": null,
+   "read_at_utc": "2026-12-12T21:07:50Z",
+   "source_ticket_text": ""
+  },
   {
    "slug": "archaeological-sites_abu-simbel",
    "name_en": "Abu Simbel",
@@ -40,10 +65,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/abu-simbel",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/abu-simbel",
    "read_at_utc": "2026-12-12T20:56:19Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 750/ Student: EGP 375\nFebruary 22nd & October 22nd :\nAdult: EGP 1200/ Student: EGP 600\n\nEGYPTIANS:\nAdult: EGP 30/ Student: EGP 10\nFebruary 22nd & October 22nd :\nAdult: EGP 60/ Student: EGP 20\n\nCars ticket:\nCar& Taxi: EGP25 / Micro-bus: EGP50 /Coaster: EGP75/ Bus: EGP100"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 750/ Student: EGP 375\nFebruary 22nd & October 22nd :\nAdult: EGP 1200/ Student: EGP 600\n\nEGYPTIANS:\nAdult: EGP 30/ Student: EGP 10\nFebruary 22nd & October 22nd :\nAdult: EGP 60/ Student: EGP 20\n\nCars ticket:\nCar& Taxi: EGP25 / Micro-bus: EGP50 /Coaster: EGP75/ Bus: EGP100"
   },
   {
    "slug": "archaeological-sites_beni-hasan",
@@ -63,10 +89,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/beni-hasan",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/beni-hasan",
    "read_at_utc": "2026-12-12T20:56:35Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10"
   },
   {
    "slug": "archaeological-sites_cairo-citadel",
@@ -84,10 +111,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/cairo-citadel",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/cairo-citadel",
    "read_at_utc": "2026-12-12T20:56:37Z",
-   "source_ticket_text": "Area entry ticket\nFOREIGNERS:\nAdult: EGP 550 / Student: EGP 275\nEGYPTIANS:\nAdult: EGP 60 / Student: EGP 30\n\nCart:\nFOREIGNERS:\n Adult: EGP 10 / Student: EGP 5\nEGYPTIANS/ ARABS:\nAdult: EGP 5 / Student: EGP 5\n\n- Cars ticket:\nTaxi/ Car: EGP 25 /Coaster: EGP 75/ Mini-bus: EGP 50 / Bus: EGP 100"
+   "source_ticket_text": "ticketPriceItem\">\n Area entry ticket\nFOREIGNERS:\nAdult: EGP 550 / Student: EGP 275\nEGYPTIANS:\nAdult: EGP 60 / Student: EGP 30\n\nCart:\nFOREIGNERS:\n Adult: EGP 10 / Student: EGP 5\nEGYPTIANS/ ARABS:\nAdult: EGP 5 / Student: EGP 5\n\n- Cars ticket:\nTaxi/ Car: EGP 25 /Coaster: EGP 75/ Mini-bus: EGP 50 / Bus: EGP 100"
   },
   {
    "slug": "archaeological-sites_dahshur",
@@ -105,10 +133,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/dahshur",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/dahshur",
    "read_at_utc": "2026-12-12T20:56:39Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10 / Student: EGP 5"
   },
   {
    "slug": "archaeological-sites_el-sheikh-hamad-athribis",
@@ -126,10 +155,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/el-sheikh-hamad-athribis",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/el-sheikh-hamad-athribis",
    "read_at_utc": "2026-12-12T20:56:43Z",
-   "source_ticket_text": "FOREIGNERS:\nِAdult: 150EGP\nStudent: 75EGP\n\nEGYPTIANS:\nِAdult: 10 EGP\nStudent: 5 EGP"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nِAdult: 150EGP\nStudent: 75EGP\n\nEGYPTIANS:\nِAdult: 10 EGP\nStudent: 5 EGP"
   },
   {
    "slug": "archaeological-sites_gebel-el-silsila",
@@ -147,10 +177,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/gebel-el-silsila",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/gebel-el-silsila",
    "read_at_utc": "2026-12-12T20:56:46Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 100/ Student: EGP 50\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 100/ Student: EGP 50\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
   },
   {
    "slug": "archaeological-sites_giza-plateau",
@@ -170,10 +201,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/giza-plateau",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/giza-plateau",
    "read_at_utc": "2026-12-12T20:56:47Z",
-   "source_ticket_text": "FOREIGNERS: \n- Area entry:\nAdult: EGP 700/ Student: EGP 350\n \nThis ticket does not cover the Great Pyramid, Pyramid of Khafre, Pyramid of Menkaure, Tomb of Meresankh III, Worker's Cemetery.\n\nEGYPTIANS:\n- Area entry:\nAdult: EGP 60 / Student: EGP 30\n\nThis ticket does not cover the Great Pyramid, Pyramid of Khafre, Pyramid of Menkaure, Tomb of Meresankh III, and Worker's Cemetery.\n\nCars ticket:\nCar& Taxi: EGP25 / Micro-bus: EGP50 /Coaster: EGP75/ Bus: EGP100"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS: \n- Area entry:\nAdult: EGP 700/ Student: EGP 350\n \nThis ticket does not cover the Great Pyramid, Pyramid of Khafre, Pyramid of Menkaure, Tomb of Meresankh III, Worker's Cemetery.\n\nEGYPTIANS:\n- Area entry:\nAdult: EGP 60 / Student: EGP 30\n\nThis ticket does not cover the Great Pyramid, Pyramid of Khafre, Pyramid of Menkaure, Tomb of Meresankh III, and Worker's Cemetery.\n\nCars ticket:\nCar& Taxi: EGP25 / Micro-bus: EGP50 /Coaster: EGP75/ Bus: EGP100"
   },
   {
    "slug": "archaeological-sites_karnak",
@@ -193,10 +225,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/karnak",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/karnak",
    "read_at_utc": "2026-12-12T20:56:50Z",
-   "source_ticket_text": "Karnak Temple:\nFOREIGNERS:\n- Inclusive tickets allowing entry into Karnak Temple and Open Museum in Karnak.\nAdult: EGP 600 / Student: EGP 300\n-Tickets of Mut Temple in Karnak:\nAdult: EGP 200 / Student: EGP 100\n\nEGYPTIANS:\n- Karnak Temple tickets: \nAdult: EGP 40/ Student: EGP 20\n-Tickets of Mut Temple in Karnak:\nAdult: EGP 10 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n Karnak Temple:\nFOREIGNERS:\n- Inclusive tickets allowing entry into Karnak Temple and Open Museum in Karnak.\nAdult: EGP 600 / Student: EGP 300\n-Tickets of Mut Temple in Karnak:\nAdult: EGP 200 / Student: EGP 100\n\nEGYPTIANS:\n- Karnak Temple tickets: \nAdult: EGP 40/ Student: EGP 20\n-Tickets of Mut Temple in Karnak:\nAdult: EGP 10 / Student: EGP 5"
   },
   {
    "slug": "archaeological-sites_philae",
@@ -216,10 +249,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/philae",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/philae",
    "read_at_utc": "2026-12-12T20:56:54Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 550/ Student: EGP 275\nTemple panorama: \nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 40 / Student: EGP 20\nTemple panorama: \nAdult: EGP 40/ Student: EGP 20"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 550/ Student: EGP 275\nTemple panorama: \nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 40 / Student: EGP 20\nTemple panorama: \nAdult: EGP 40/ Student: EGP 20"
   },
   {
    "slug": "archaeological-sites_saqqara",
@@ -239,10 +273,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/saqqara",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/saqqara",
    "read_at_utc": "2026-12-12T20:56:59Z",
-   "source_ticket_text": "FOREIGNERS:\n- Saqqara Area:\nAdult: EGP 600/ Student: EGP 300\n- Noble Tombs + New Kingdom Tombs:\nAdult: EGP 400 Student: EGP 200\n- Tomb of Mereruka:\nAdult: EGP 200/ Student: EGP 100\n- Pyramid of Djoser:\nAdult: EGP 280/ Student: EGP 140\n- The Southern Tomb in Djoser complex:\nAdult: EGP 300/ Student: EGP 150\nSerapeum:\nAdult: EGP 340/ Student: EGP 170\n- Inclusive ticket:\nAdult: EGP 1400/ Student: EGP 700\nInclusive ticket allowing entry into the site, Imhotep Museum, Nobles Tombs, New Kingdom Tombs, Tomb of Mereruka, Tomb of Mehu.\n\nEGYPTIANS:\n- Saqqara:\nAdult: EGP 30 / Student: EGP 10\n- Noble Tombs + New Kingdom Tombs:\nAdult: EGP 20 / Student: EGP 10\n- Serapeum:\nAdult: EGP 20 / Student: EGP 5\n- Tomb of Mereruka:\nAdult: EGP 20 / Student: EGP 5\n- Pyramid of Djoser:\nAdult: EGP 40 / Student: EGP 20\n- The Southern Tomb in Djoser complex:\nAdult: EGP 40 / Student: EGP 20\n- Inclusive ticket:\nAdult: EGP 120/ Student: EGP 60\nInclusive ticket allowing entry into the site, Imhotep Museum, Nobles Tombs, New Kingdom Tombs, Tomb of Mereruka, Tomb of Mehu.\n\nCars ticket:\nCar& Taxi: EGP25 / Micro-bus: EGP50 /Coaster: EGP75/ Bus: EGP100"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\n- Saqqara Area:\nAdult: EGP 600/ Student: EGP 300\n- Noble Tombs + New Kingdom Tombs:\nAdult: EGP 400 Student: EGP 200\n- Tomb of Mereruka:\nAdult: EGP 200/ Student: EGP 100\n- Pyramid of Djoser:\nAdult: EGP 280/ Student: EGP 140\n- The Southern Tomb in Djoser complex:\nAdult: EGP 300/ Student: EGP 150\nSerapeum:\nAdult: EGP 340/ Student: EGP 170\n- Inclusive ticket:\nAdult: EGP 1400/ Student: EGP 700\nInclusive ticket allowing entry into the site, Imhotep Museum, Nobles Tombs, New Kingdom Tombs, Tomb of Mereruka, Tomb of Mehu.\n\nEGYPTIANS:\n- Saqqara:\nAdult: EGP 30 / Student: EGP 10\n- Noble Tombs + New Kingdom Tombs:\nAdult: EGP 20 / Student: EGP 10\n- Serapeum:\nAdult: EGP 20 / Student: EGP 5\n- Tomb of Mereruka:\nAdult: EGP 20 / Student: EGP 5\n- Pyramid of Djoser:\nAdult: EGP 40 / Student: EGP 20\n- The Southern Tomb in Djoser complex:\nAdult: EGP 40 / Student: EGP 20\n- Inclusive ticket:\nAdult: EGP 120/ Student: EGP 60\nInclusive ticket allowing entry into the site, Imhotep Museum, Nobles Tombs, New Kingdom Tombs, Tomb of Mereruka, Tomb of Mehu.\n\nCars ticket:\nCar& Taxi: EGP25 / Micro-bus: EGP50 /Coaster: EGP75/ Bus: EGP100"
   },
   {
    "slug": "archaeological-sites_temples-of-wadi-al-sebua",
@@ -260,10 +295,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/temples-of-wadi-al-sebua",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/temples-of-wadi-al-sebua",
    "read_at_utc": "2026-12-12T20:57:03Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 150\nStudent: EGP 75\n\nEGYPTIAN:\nAdult: EGP 10\nStudent: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 150\nStudent: EGP 75\n\nEGYPTIAN:\nAdult: EGP 10\nStudent: EGP 5"
   },
   {
    "slug": "archaeological-sites_valley-of-the-kings",
@@ -281,10 +317,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/valley-of-the-kings",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/valley-of-the-kings",
    "read_at_utc": "2026-12-12T20:57:05Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 750/ Student: EGP 375\n\nEGYPTIANS:\nAdult: EGP 60 / Student: EGP 30"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 750/ Student: EGP 375\n\nEGYPTIANS:\nAdult: EGP 60 / Student: EGP 30"
   },
   {
    "slug": "museums_alexandria-national-museum",
@@ -304,10 +341,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/alexandria-national-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/alexandria-national-museum",
    "read_at_utc": "2026-12-12T20:57:08Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 220\\ Student: EGP 110\n\nEGYPTIAN:\nAdult: EGP 20\\ Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 220\\ Student: EGP 110\n\nEGYPTIAN:\nAdult: EGP 20\\ Student: EGP 5"
   },
   {
    "slug": "museums_gayer-anderson-museum",
@@ -327,10 +365,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/gayer-anderson-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/gayer-anderson-museum",
    "read_at_utc": "2026-12-12T20:57:16Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 100\\ Student: EGP 50\n\nEGYPTIANS:\nAdult: EGP 10\\ Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 100\\ Student: EGP 50\n\nEGYPTIANS:\nAdult: EGP 10\\ Student: EGP 5"
   },
   {
    "slug": "museums_graeco-roman-museum",
@@ -350,31 +389,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/graeco-roman-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/graeco-roman-museum",
    "read_at_utc": "2026-12-12T20:57:18Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 400\\ Student: EGP 200\n\nEGYPTIANS:\nAdult: EGP 40\\ Student: EGP 20"
-  },
-  {
-   "slug": "gem",
-   "name_en": "Grand Egyptian Museum (GEM)",
-   "name_ar": "المتحف المصري الكبير",
-   "kind": "museum-own-site",
-   "governorate": "Giza",
-   "planner_key": "gem",
-   "place_ids": [],
-   "egyptian_adult": null,
-   "egyptian_student": null,
-   "foreigner_adult": null,
-   "foreigner_student": null,
-   "egyptian_currency": "EGP",
-   "foreigner_currency": "EGP",
-   "free_entry_stated": false,
-   "price_note": "GEM publishes admission prices only inside its dynamic ticketing page (date- and experience-dependent); the official FAQ states prices vary by experience, nationality and age and points to the ticketing page. No static figure is published, so all prices are null.",
-   "source_url": "https://tickets.gem.eg/",
-   "source_ar_url": null,
-   "read_at_utc": "2026-12-12T21:05:14Z",
-   "source_ticket_text": ""
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 400\\ Student: EGP 200\n\nEGYPTIANS:\nAdult: EGP 40\\ Student: EGP 20"
   },
   {
    "slug": "museums_hurghada-museum",
@@ -394,10 +413,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/hurghada-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/hurghada-museum",
    "read_at_utc": "2026-12-12T20:57:20Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 300 \\ Student: EGP 150\n\nEGYPTIAN:\nAdult: EGP 80 \\ Student: EGP 40\n\nAudio tour:\nFOREIGNER: 50 EGP\nEGYPTIAN: 30 EGP"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 300 \\ Student: EGP 150\n\nEGYPTIAN:\nAdult: EGP 80 \\ Student: EGP 40\n\nAudio tour:\nFOREIGNER: 50 EGP\nEGYPTIAN: 30 EGP"
   },
   {
    "slug": "museums_manial-palace-museum",
@@ -415,10 +435,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/manial-palace-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/manial-palace-museum",
    "read_at_utc": "2026-12-12T20:57:25Z",
-   "source_ticket_text": "FOREIGNER:\nadults : EGP 220/ students: EGP 110\n\nEGYPTIANS:\nadults: EGP 60/ students: EGP 20"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nadults : EGP 220/ students: EGP 110\n\nEGYPTIANS:\nadults: EGP 60/ students: EGP 20"
   },
   {
    "slug": "museums_mummification-museum",
@@ -436,10 +457,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/mummification-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/mummification-museum",
    "read_at_utc": "2026-12-12T20:57:28Z",
-   "source_ticket_text": "FOREIGNER: \nAdult: EGP 220\\ Student: EGP 110\n\nEGYPTIANS: \nAdult: EGP 20\\ Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER: \nAdult: EGP 220\\ Student: EGP 110\n\nEGYPTIANS: \nAdult: EGP 20\\ Student: EGP 5"
   },
   {
    "slug": "museums_museum-of-islamic-art",
@@ -459,10 +481,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/museum-of-islamic-art",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/museum-of-islamic-art",
    "read_at_utc": "2026-12-12T20:57:30Z",
-   "source_ticket_text": "FOREIGNER: \nAdult: EGP 340\\ Student: EGP 170\n\nEGYPTIANS: \nAdult: EGP 20 \\ Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER: \nAdult: EGP 340\\ Student: EGP 170\n\nEGYPTIANS: \nAdult: EGP 20 \\ Student: EGP 10"
   },
   {
    "slug": "museums_national-museum-of-egyptian-civilization-nmec",
@@ -480,10 +503,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/national-museum-of-egyptian-civilization-nmec",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/national-museum-of-egyptian-civilization-nmec",
    "read_at_utc": "2026-12-12T20:57:33Z",
-   "source_ticket_text": "FOREIGNERS:\nadults: 550 EGP/ students: 300 EGP\n\nEGYPTIANS:\nadults: 90 EGP/ students: 45 EGP\n\nFree entrance for children under 6 years"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nadults: 550 EGP/ students: 300 EGP\n\nEGYPTIANS:\nadults: 90 EGP/ students: 45 EGP\n\nFree entrance for children under 6 years"
   },
   {
    "slug": "museums_nubia-museum",
@@ -501,10 +525,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/nubia-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/nubia-museum",
    "read_at_utc": "2026-12-12T20:57:36Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 400\\ Student: EGP 200\n\nEGYPTIAN:\nAdult: EGP 30\\ Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 400\\ Student: EGP 200\n\nEGYPTIAN:\nAdult: EGP 30\\ Student: EGP 10"
   },
   {
    "slug": "museums_sharm-al-sheikh-museum",
@@ -524,10 +549,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/sharm-al-sheikh-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/sharm-al-sheikh-museum",
    "read_at_utc": "2026-12-12T20:57:39Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 200 \\ Student: EGP 100\n\nEGYPTIAN:\nAdult: EGP 40 \\ Student: EGP 20\n\nAudio tour:\nFOREIGNER: 50 EGP\nEGYPTIAN: 30 EGP"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 200 \\ Student: EGP 100\n\nEGYPTIAN:\nAdult: EGP 40 \\ Student: EGP 20\n\nAudio tour:\nFOREIGNER: 50 EGP\nEGYPTIAN: 30 EGP"
   },
   {
    "slug": "museums_the-coptic-museum",
@@ -545,10 +571,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/the-coptic-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/the-coptic-museum",
    "read_at_utc": "2026-12-12T20:57:41Z",
-   "source_ticket_text": "FOREIGNERS: \nAdult: EGP 280\\ Student: EGP 140\n\nEGYPTIANS: \nAdult: EGP 20 \\ Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS: \nAdult: EGP 280\\ Student: EGP 140\n\nEGYPTIANS: \nAdult: EGP 20 \\ Student: EGP 10"
   },
   {
    "slug": "museums_egyptian-museum",
@@ -566,10 +593,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/egyptian-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/egyptian-museum",
    "read_at_utc": "2026-12-12T20:57:15Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 550\\ Student: EGP 275\n\n\nEGYPTIANS:\nAdult: EGP 30\\ Student: EGP 10\n\nAudio tour:\nEGYPTIANS: 30 EGP\nFOREIGNER: 75 EGP"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 550\\ Student: EGP 275\n\n\nEGYPTIANS:\nAdult: EGP 30\\ Student: EGP 10\n\nAudio tour:\nEGYPTIANS: 30 EGP\nFOREIGNER: 75 EGP"
   },
   {
    "slug": "museums_the-royal-carriages-museum",
@@ -587,10 +615,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/the-royal-carriages-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/the-royal-carriages-museum",
    "read_at_utc": "2026-12-12T20:57:44Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 300\\ Student: EGP 150\n\nEGYPTIAN:\nAdult: EGP 30\\ Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 300\\ Student: EGP 150\n\nEGYPTIAN:\nAdult: EGP 30\\ Student: EGP 10"
   },
   {
    "slug": "monuments_al-ghuri-s-wikala",
@@ -608,10 +637,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/al-ghuri-s-wikala",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/al-ghuri-s-wikala",
    "read_at_utc": "2026-12-12T20:58:03Z",
-   "source_ticket_text": "FOREIGNERS:\nAdults: EGP 100 / Student: EGP 50\n\nEGYPTIANS:\nAdults: EGP 10 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdults: EGP 100 / Student: EGP 50\n\nEGYPTIANS:\nAdults: EGP 10 / Student: EGP 5"
   },
   {
    "slug": "monuments_al-rifa-i-mosque",
@@ -629,10 +659,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/al-rifa-i-mosque",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/al-rifa-i-mosque",
    "read_at_utc": "2026-12-12T20:58:05Z",
-   "source_ticket_text": "Area entry:\nFOREIGNERS:\nAdult: EGP 220 / Student: EGP 110\nInclusive tickets allowing entry into Sultan Hassan Mosque and Madrassa.\n\nEGYPTIANS:\nAdult: EGP 0 / Student: EGP 0"
+   "source_ticket_text": "ticketPriceItem\">\n Area entry:\nFOREIGNERS:\nAdult: EGP 220 / Student: EGP 110\nInclusive tickets allowing entry into Sultan Hassan Mosque and Madrassa.\n\nEGYPTIANS:\nAdult: EGP 0 / Student: EGP 0"
   },
   {
    "slug": "monuments_bab-zuwayla",
@@ -652,10 +683,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/bab-zuwayla",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/bab-zuwayla",
    "read_at_utc": "2026-12-12T20:58:15Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 100 / Student: EGP 50\n\nEGYPTIANS:\nAdult: EGP 10 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 100 / Student: EGP 50\n\nEGYPTIANS:\nAdult: EGP 10 / Student: EGP 5"
   },
   {
    "slug": "monuments_baron-empain-palace",
@@ -675,10 +707,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/baron-empain-palace",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/baron-empain-palace",
    "read_at_utc": "2026-12-12T20:58:18Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 220 / Student: EGP110\nEGYPTIANS:\nAdult: EGP 60 / Student: EGP 30\n\n- The Roof\nForeigners: EGP 120\nEgyptians: EGP 30"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 220 / Student: EGP110\nEGYPTIANS:\nAdult: EGP 60 / Student: EGP 30\n\n- The Roof\nForeigners: EGP 120\nEgyptians: EGP 30"
   },
   {
    "slug": "monuments_temple-of-edfu",
@@ -696,10 +729,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/temple-of-edfu",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/temple-of-edfu",
    "read_at_utc": "2026-12-12T21:00:00Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 550/ Student: EGP 275\n\nEGYPTIANS:\nAdult: EGP 40/Student: EGP 20"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 550/ Student: EGP 275\n\nEGYPTIANS:\nAdult: EGP 40/Student: EGP 20"
   },
   {
    "slug": "monuments_haward-carter-and-his-house-at-thebes",
@@ -717,10 +751,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/haward-carter-and-his-house-at-thebes",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/haward-carter-and-his-house-at-thebes",
    "read_at_utc": "2026-12-12T20:58:31Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 220/ Student: EGP 110\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 220/ Student: EGP 110\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
   },
   {
    "slug": "monuments_kom-ombo-temple",
@@ -740,10 +775,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/kom-ombo-temple",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/kom-ombo-temple",
    "read_at_utc": "2026-12-12T20:58:43Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 450\nStudent: EGP 225\n\nEGYPTIANS:\nAdult: EGP 40\nStudent: EGP 20\n\nCars ticket:\nCar& Taxi: EGP25 / Micro-bus: EGP50 /Coaster: EGP75/ Bus: EGP100"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 450\nStudent: EGP 225\n\nEGYPTIANS:\nAdult: EGP 40\nStudent: EGP 20\n\nCars ticket:\nCar& Taxi: EGP25 / Micro-bus: EGP50 /Coaster: EGP75/ Bus: EGP100"
   },
   {
    "slug": "monuments_luxor-temple",
@@ -763,10 +799,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/luxor-temple",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/luxor-temple",
    "read_at_utc": "2026-12-12T20:58:45Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 500/ Student: EGP 250\n\nEGYPTIANS:\nAdult: EGP 40 / Student: EGP 20"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 500/ Student: EGP 250\n\nEGYPTIANS:\nAdult: EGP 40 / Student: EGP 20"
   },
   {
    "slug": "monuments_qaitbay-fort",
@@ -786,10 +823,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/qaitbay-fort",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/qaitbay-fort",
    "read_at_utc": "2026-12-12T20:59:28Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 200 / Student: EGP 100\nEGYPTIANS:\nAdult: EGP 60 / Student: EGP 30"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 200 / Student: EGP 100\nEGYPTIANS:\nAdult: EGP 60 / Student: EGP 30"
   },
   {
    "slug": "monuments_rock-inscriptions-of-sehel-island",
@@ -807,10 +845,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/rock-inscriptions-of-sehel-island",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/rock-inscriptions-of-sehel-island",
    "read_at_utc": "2026-12-12T20:59:31Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: 100 EGP \nStudent: 50 EGP \n\nEGYPTIAN:\nAdult:10 EGP \nStudent: 5 EGP"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: 100 EGP \nStudent: 50 EGP \n\nEGYPTIAN:\nAdult:10 EGP \nStudent: 5 EGP"
   },
   {
    "slug": "monuments_temple-of-dendera",
@@ -828,10 +867,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/temple-of-dendera",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/temple-of-dendera",
    "read_at_utc": "2026-12-12T20:59:59Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 300/ Student: EGP 150\nTemple panorama: EGP 100\nTemple serdab: EGP 100\n\nEGYPTIANS:\nAdult: EGP 20/ Student: EGP 10\nTemple panorama: EGP 20\nTemple serdab: EGP 50\n\nCars ticket:\nCar& Taxi: EGP25 / Micro-bus: EGP50 /Coaster: EGP75/ Bus: EGP100"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 300/ Student: EGP 150\nTemple panorama: EGP 100\nTemple serdab: EGP 100\n\nEGYPTIANS:\nAdult: EGP 20/ Student: EGP 10\nTemple panorama: EGP 20\nTemple serdab: EGP 50\n\nCars ticket:\nCar& Taxi: EGP25 / Micro-bus: EGP50 /Coaster: EGP75/ Bus: EGP100"
   },
   {
    "slug": "monuments_the-ramesseum-the-temple-of-ramses-ii",
@@ -849,10 +889,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-ramesseum-the-temple-of-ramses-ii",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-ramesseum-the-temple-of-ramses-ii",
    "read_at_utc": "2026-12-12T21:00:22Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10"
   },
   {
    "slug": "monuments_the-temple-of-medinet-habu",
@@ -870,10 +911,77 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-temple-of-medinet-habu",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-temple-of-medinet-habu",
    "read_at_utc": "2026-12-12T21:00:34Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 230 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 230 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10"
+  },
+  {
+   "slug": "archaeological-sites_abu-mina-1",
+   "name_en": "Abu Mina",
+   "name_ar": "ابو مينا",
+   "kind": "archaeological-sites",
+   "governorate": "Alexandria",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/abu-mina-1",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/abu-mina-1",
+   "read_at_utc": "2026-12-12T20:56:18Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "archaeological-sites_al-bahnasa-tombs",
+   "name_en": "Al-Bahnasa Tombs",
+   "name_ar": "مقابر البهنسا",
+   "kind": "archaeological-sites",
+   "governorate": "Al-Minya",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-bahnasa-tombs",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/al-bahnasa-tombs",
+   "read_at_utc": "2026-12-12T20:56:21Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "archaeological-sites_al-fustat-old-cairo",
+   "name_en": "Al-Fustat (Old Cairo)",
+   "name_ar": "الفسطاط( مصر القديمة )",
+   "kind": "archaeological-sites",
+   "governorate": "Cairo",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-fustat-old-cairo",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/al-fustat-old-cairo",
+   "read_at_utc": "2026-12-12T20:56:22Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "archaeological-sites_al-muizz-street",
@@ -891,10 +999,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-muizz-street",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/al-muizz-street",
    "read_at_utc": "2026-12-12T20:56:25Z",
-   "source_ticket_text": "FOREIGNERS:\nArea entry:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10\n\nInclusive tickets allowing entry into the site,Qalawun Group, Suleyman Agha Al-Selehdar Mosque and Sabil , Al-Kamil School, Al-Nasir Muhammad Ibn Qalawun Mosque and School, Sultan Barqouk Mosque, Musa Bin Maimun Temple, Hammam Inal, Amir Bishtak Palace .\n\nThis ticket does not cover Wekalet Bazaraa and Bayt Al-Suhaymi, Their prices are listed on their individual pages."
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nArea entry:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10\n\nInclusive tickets allowing entry into the site,Qalawun Group, Suleyman Agha Al-Selehdar Mosque and Sabil , Al-Kamil School, Al-Nasir Muhammad Ibn Qalawun Mosque and School, Sultan Barqouk Mosque, Musa Bin Maimun Temple, Hammam Inal, Amir Bishtak Palace .\n\nThis ticket does not cover Wekalet Bazaraa and Bayt Al-Suhaymi, Their prices are listed on their individual pages."
   },
   {
    "slug": "archaeological-sites_al-saliba-street",
@@ -912,10 +1021,57 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": true,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-saliba-street",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/al-saliba-street",
    "read_at_utc": "2026-12-12T20:56:26Z",
-   "source_ticket_text": "Entry area is free of charge"
+   "source_ticket_text": "ticketPriceItem\">\n Entry area is free of charge"
+  },
+  {
+   "slug": "archaeological-sites_al-suyufiyya-street",
+   "name_en": "Al-Suyufiyya Street",
+   "name_ar": "شارع السيوفية",
+   "kind": "archaeological-sites",
+   "governorate": "Cairo",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-suyufiyya-street",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/al-suyufiyya-street",
+   "read_at_utc": "2026-12-12T20:56:27Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "archaeological-sites_alexandria",
+   "name_en": "Alexandria",
+   "name_ar": "الإسكندرية",
+   "kind": "archaeological-sites",
+   "governorate": "Alexandria",
+   "planner_key": null,
+   "place_ids": [
+    "wd-Q87"
+   ],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/alexandria",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/alexandria",
+   "read_at_utc": "2026-12-12T20:56:29Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "archaeological-sites_amada-temples",
@@ -933,10 +1089,55 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/amada-temples",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/amada-temples",
    "read_at_utc": "2026-12-12T20:56:31Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 150\nStudent: EGP 75\n\nEGYPTIAN:\nAdult: EGP 10\nStudent: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 150\nStudent: EGP 75\n\nEGYPTIAN:\nAdult: EGP 10\nStudent: EGP 5"
+  },
+  {
+   "slug": "archaeological-sites_aswan",
+   "name_en": "Aswan",
+   "name_ar": "أسوان",
+   "kind": "archaeological-sites",
+   "governorate": "Aswan",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/aswan",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/aswan",
+   "read_at_utc": "2026-12-12T20:56:32Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "archaeological-sites_ayn-shams-city",
+   "name_en": "Ayn Shams City",
+   "name_ar": "مدينة عين شمس",
+   "kind": "archaeological-sites",
+   "governorate": "Cairo",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/ayn-shams-city",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/ayn-shams-city",
+   "read_at_utc": "2026-12-12T20:56:34Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "archaeological-sites_deir-al-bahari",
@@ -954,10 +1155,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/deir-al-bahari",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/deir-al-bahari",
    "read_at_utc": "2026-12-12T20:56:40Z",
-   "source_ticket_text": "FOREIGNERS:\nAdults: EGP 360/ Student: EGP 180\n\nEGYPTIANS:\nAdults: EGP 40 / Student: EGP 20"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdults: EGP 360/ Student: EGP 180\n\nEGYPTIANS:\nAdults: EGP 40 / Student: EGP 20"
   },
   {
    "slug": "archaeological-sites_al-kab",
@@ -975,10 +1177,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-kab",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/al-kab",
    "read_at_utc": "2026-12-12T20:56:23Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 200\nStudent: EGP 100\n\nEGYPTIAN:\nAdult: EGP 10\nStudent: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 200\nStudent: EGP 100\n\nEGYPTIAN:\nAdult: EGP 10\nStudent: EGP 5"
   },
   {
    "slug": "archaeological-sites_el-hawawish",
@@ -996,10 +1199,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/el-hawawish",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/el-hawawish",
    "read_at_utc": "2026-12-12T20:56:41Z",
-   "source_ticket_text": "FOREIGNERS:\nِAdult: 150EGP\nStudent: 75EGP\n\nEGYPTIANS/ARABS:\nِAdult: 10 EGP\nStudent: 5 EGP"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nِAdult: 150EGP\nStudent: 75EGP\n\nEGYPTIANS/ARABS:\nِAdult: 10 EGP\nStudent: 5 EGP"
   },
   {
    "slug": "archaeological-sites_elephantine-1",
@@ -1017,10 +1221,35 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/elephantine-1",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/elephantine-1",
    "read_at_utc": "2026-12-12T20:56:44Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 200\nStudent: EGP 100\n\nEGYPTIAN:\nAdult: EGP 20\nStudent: EGP10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 200\nStudent: EGP 100\n\nEGYPTIAN:\nAdult: EGP 20\nStudent: EGP10"
+  },
+  {
+   "slug": "archaeological-sites_heliopolis",
+   "name_en": "Heliopolis",
+   "name_ar": "مصر الجديدة (هليوبوليس)",
+   "kind": "archaeological-sites",
+   "governorate": "Cairo",
+   "planner_key": null,
+   "place_ids": [
+    "wd-Q191687"
+   ],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/heliopolis",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/heliopolis",
+   "read_at_utc": "2026-12-12T20:56:48Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "archaeological-sites_marys-tree-archaeological-site",
@@ -1038,10 +1267,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/marys-tree-archaeological-site",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/marys-tree-archaeological-site",
    "read_at_utc": "2026-12-12T20:56:53Z",
-   "source_ticket_text": "FOREIGNERS:\nAdults: EGP 120 / Student: EGP60\n\nEGYPTIANS:\nAdults: EGP 10 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdults: EGP 120 / Student: EGP60\n\nEGYPTIANS:\nAdults: EGP 10 / Student: EGP 5"
   },
   {
    "slug": "archaeological-sites_qubbat-al-hawa-cemetery-1",
@@ -1059,10 +1289,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/qubbat-al-hawa-cemetery-1",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/qubbat-al-hawa-cemetery-1",
    "read_at_utc": "2026-12-12T20:56:55Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 200\nStudent: EGP 100\n\nEGYPTIAN:\nAdult: EGP 20\nStudent: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 200\nStudent: EGP 100\n\nEGYPTIAN:\nAdult: EGP 20\nStudent: EGP 10"
   },
   {
    "slug": "archaeological-sites_saint-catherine-s-monastery",
@@ -1080,10 +1311,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": "the official page publishes opening hours only, no ticket price",
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/saint-catherine-s-monastery",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/saint-catherine-s-monastery",
    "read_at_utc": "2026-12-12T20:56:57Z",
-   "source_ticket_text": "Opening Hours:\nFrom 8:45 am to 12:45 pm\n\nExcept on Friday\nFrom 10:30 am to 11:30 am\nSunday closed"
+   "source_ticket_text": "ticketPriceItem\">\n Opening Hours:\nFrom 8:45 am to 12:45 pm\n\nExcept on Friday\nFrom 10:30 am to 11:30 am\nSunday closed"
   },
   {
    "slug": "archaeological-sites_salah-al-din-square",
@@ -1101,10 +1333,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": true,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/salah-al-din-square",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/salah-al-din-square",
    "read_at_utc": "2026-12-12T20:56:58Z",
-   "source_ticket_text": "It's free of charge."
+   "source_ticket_text": "ticketPriceItem\">\n It's free of charge."
+  },
+  {
+   "slug": "archaeological-sites_shali-village-in-siwa-oasis",
+   "name_en": "Shali village in Siwa Oasis",
+   "name_ar": "قرية شالي بواحة سيوة",
+   "kind": "archaeological-sites",
+   "governorate": "Matrouh",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/shali-village-in-siwa-oasis",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/shali-village-in-siwa-oasis",
+   "read_at_utc": "2026-12-12T20:57:01Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "archaeological-sites_tal-basta",
@@ -1122,10 +1377,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/tal-basta",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/tal-basta",
    "read_at_utc": "2026-12-12T20:57:02Z",
-   "source_ticket_text": "FOREIGNERS:\nِAdult: 150EGP\nStudent: 75EGP\n\nEGYPTIANS:\nِAdult: 10 EGP\nStudent: 5 EGP\n\nCars ticket:\nCar& Taxi: EGP25 / Micro-bus: EGP50 /Coaster: EGP75/ Bus: EGP100"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nِAdult: 150EGP\nStudent: 75EGP\n\nEGYPTIANS:\nِAdult: 10 EGP\nStudent: 5 EGP\n\nCars ticket:\nCar& Taxi: EGP25 / Micro-bus: EGP50 /Coaster: EGP75/ Bus: EGP100"
   },
   {
    "slug": "archaeological-sites_kom-el-dikka",
@@ -1143,10 +1399,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/kom-el-dikka",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/kom-el-dikka",
    "read_at_utc": "2026-12-12T20:56:51Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 200 / Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 20/ Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 200 / Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 20/ Student: EGP 10"
   },
   {
    "slug": "museums_cairo-international-airport-museum-terminal-2",
@@ -1164,10 +1421,11 @@
    "foreigner_currency": "USD",
    "free_entry_stated": false,
    "price_note": "foreigner price published in US dollars (5$)",
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/cairo-international-airport-museum-terminal-2",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/cairo-international-airport-museum-terminal-2",
    "read_at_utc": "2026-12-12T20:57:10Z",
-   "source_ticket_text": "Opening Hours:\n24 hours daily.\n\nEgyptians: EGP 25. \n\nForeigners: 5$."
+   "source_ticket_text": "ticketPriceItem\">\n Opening Hours:\n24 hours daily.\n\nEgyptians: EGP 25. \n\nForeigners: 5$."
   },
   {
    "slug": "museums_cairo-international-airport-museum-terminal-3",
@@ -1185,10 +1443,11 @@
    "foreigner_currency": "USD",
    "free_entry_stated": false,
    "price_note": "foreigner price published in US dollars (5$)",
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/cairo-international-airport-museum-terminal-3",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/cairo-international-airport-museum-terminal-3",
    "read_at_utc": "2026-12-12T20:57:12Z",
-   "source_ticket_text": "Opening Hours:\n24 hours daily.\n\nEgyptians: EGP 25. \n\nForeigners: 5$."
+   "source_ticket_text": "ticketPriceItem\">\n Opening Hours:\n24 hours daily.\n\nEgyptians: EGP 25. \n\nForeigners: 5$."
   },
   {
    "slug": "museums_crocodile-museum",
@@ -1208,10 +1467,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/crocodile-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/crocodile-museum",
    "read_at_utc": "2026-12-12T20:57:13Z",
-   "source_ticket_text": "Area entry:\nFOREIGNERS:\nAdult: EGP 450/ Student: EGP 225\n\nEGYPTIANS:\nAdult: EGP 40 / Student: EGP 20\nInclusive tickets allowing entry into Kom Ombo Temple and Crocodile Museum"
+   "source_ticket_text": "ticketPriceItem\">\n Area entry:\nFOREIGNERS:\nAdult: EGP 450/ Student: EGP 225\n\nEGYPTIANS:\nAdult: EGP 40 / Student: EGP 20\nInclusive tickets allowing entry into Kom Ombo Temple and Crocodile Museum"
   },
   {
    "slug": "museums_helwan-corner-museum",
@@ -1229,10 +1489,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/helwan-corner-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/helwan-corner-museum",
    "read_at_utc": "2026-12-12T20:57:19Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 100 \\ Student: EGP 50\n\nEGYPTIAN:\nAdult: EGP 20\\ Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 100 \\ Student: EGP 50\n\nEGYPTIAN:\nAdult: EGP 20\\ Student: EGP 10"
   },
   {
    "slug": "museums_imhotep-museum",
@@ -1250,10 +1511,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/imhotep-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/imhotep-museum",
    "read_at_utc": "2026-12-12T20:57:22Z",
-   "source_ticket_text": "Area entry:\nFOREIGNERS:\nAdult: EGP 600 / Student: EGP 300\n\nEGYPTIANS:\nAdult: EGP 30 / Student: EGP 10\nInclusive tickets allowing entry into Saqqara area and Imhotep Museum"
+   "source_ticket_text": "ticketPriceItem\">\n Area entry:\nFOREIGNERS:\nAdult: EGP 600 / Student: EGP 300\n\nEGYPTIANS:\nAdult: EGP 30 / Student: EGP 10\nInclusive tickets allowing entry into Saqqara area and Imhotep Museum"
   },
   {
    "slug": "museums_kafr-el-sheikh-museum",
@@ -1273,10 +1535,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/kafr-el-sheikh-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/kafr-el-sheikh-museum",
    "read_at_utc": "2026-12-12T20:57:23Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 220\\ Student: EGP 110\n\nEGYPTIANS:\nAdult: EGP 20\\ Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 220\\ Student: EGP 110\n\nEGYPTIANS:\nAdult: EGP 20\\ Student: EGP 10"
   },
   {
    "slug": "museums_marsa-matrouh-museum",
@@ -1294,10 +1557,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/marsa-matrouh-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/marsa-matrouh-museum",
    "read_at_utc": "2026-12-12T20:57:26Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 180\\ Student: EGP 90\n\nEGYPTIANS:\nAdult: EGP 20\\ Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 180\\ Student: EGP 90\n\nEGYPTIANS:\nAdult: EGP 20\\ Student: EGP 10"
   },
   {
    "slug": "museums_national-military-museum",
@@ -1317,10 +1581,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/national-military-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/national-military-museum",
    "read_at_utc": "2026-12-12T20:57:31Z",
-   "source_ticket_text": "Area entry:\nFOREIGNERS:\nAdult: EGP 200 / Student: EGP 100\nEGYPTIANS:\nAdult: EGP 60 / Student: EGP 30\nInclusive tickets allowing entry into Cairo citadel and National Police Museum. \nNight visiting ticket:\nFOREIGNERS:\nAdult: EGP 160 / Student: EGP 80\nEGYPTIANS:\nAdult: EGP 30 / Student: EGP 10\nCart:\nFOREIGNERS:\nAdult: EGP 10 / Student: EGP 5\nEGYPTIANS:\nAdult: EGP 5 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n Area entry:\nFOREIGNERS:\nAdult: EGP 200 / Student: EGP 100\nEGYPTIANS:\nAdult: EGP 60 / Student: EGP 30\nInclusive tickets allowing entry into Cairo citadel and National Police Museum. \nNight visiting ticket:\nFOREIGNERS:\nAdult: EGP 160 / Student: EGP 80\nEGYPTIANS:\nAdult: EGP 30 / Student: EGP 10\nCart:\nFOREIGNERS:\nAdult: EGP 10 / Student: EGP 5\nEGYPTIANS:\nAdult: EGP 5 / Student: EGP 5"
   },
   {
    "slug": "museums_national-police-museum",
@@ -1340,10 +1605,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/national-police-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/national-police-museum",
    "read_at_utc": "2026-12-12T20:57:34Z",
-   "source_ticket_text": "Area entry:\nFOREIGNERS:\nAdult: EGP 200 / Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 60 / Student: EGP 30\nInclusive tickets allowing entry into Cairo citadel and National Police Museum. \n\nCart:\nFOREIGNERS:\nAdult: EGP 10 / Student: EGP 5\n\nEGYPTIANS:\nAdult: EGP 5 / Student: EGP 5\n\n- Cars ticket:\nTaxi: EGP10 / Mini-bus: EGP20 / Bus: EGP 40"
+   "source_ticket_text": "ticketPriceItem\">\n Area entry:\nFOREIGNERS:\nAdult: EGP 200 / Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 60 / Student: EGP 30\nInclusive tickets allowing entry into Cairo citadel and National Police Museum. \n\nCart:\nFOREIGNERS:\nAdult: EGP 10 / Student: EGP 5\n\nEGYPTIANS:\nAdult: EGP 5 / Student: EGP 5\n\n- Cars ticket:\nTaxi: EGP10 / Mini-bus: EGP20 / Bus: EGP 40"
   },
   {
    "slug": "museums_royal-jewelry-museum",
@@ -1361,10 +1627,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/royal-jewelry-museum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/royal-jewelry-museum",
    "read_at_utc": "2026-12-12T20:57:37Z",
-   "source_ticket_text": "FOREIGNER: \nAdult: EGP 220\\ Student: EGP 110\n\nEGYPTIAN: \nAdult: EGP 30\\ Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER: \nAdult: EGP 220\\ Student: EGP 110\n\nEGYPTIAN: \nAdult: EGP 30\\ Student: EGP 10"
   },
   {
    "slug": "museums_the-national-museum-of-suez",
@@ -1384,10 +1651,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/museums/the-national-museum-of-suez",
    "source_ar_url": "https://egymonuments.gov.eg/ar/museums/the-national-museum-of-suez",
    "read_at_utc": "2026-12-12T20:57:42Z",
-   "source_ticket_text": "FOREIGNERS:\nadults : EGP 180 \\ students: EGP 90\n\nEGYPTIANS:\nadults: EGP 20 \\ students: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nadults : EGP 180 \\ students: EGP 90\n\nEGYPTIANS:\nadults: EGP 20 \\ students: EGP 10"
+  },
+  {
+   "slug": "monuments_ahmad-ibn-tulun-mosque",
+   "name_en": "Ahmad Ibn Tulun Mosque",
+   "name_ar": "جامع أحمد بن طولون",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/ahmad-ibn-tulun-mosque",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/ahmad-ibn-tulun-mosque",
+   "read_at_utc": "2026-12-12T20:58:00Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_al-aqmar-mosque",
@@ -1405,10 +1695,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": true,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/al-aqmar-mosque",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/al-aqmar-mosque",
    "read_at_utc": "2026-12-12T20:58:01Z",
-   "source_ticket_text": "Entry is free of charge"
+   "source_ticket_text": "ticketPriceItem\">\n Entry is free of charge"
   },
   {
    "slug": "monuments_ali-labib-house",
@@ -1428,10 +1719,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/ali-labib-house",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/ali-labib-house",
    "read_at_utc": "2026-12-12T20:58:07Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 100 / Student: EGP 50\n\nEGYPTIANS:\nAdult: EGP 10 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 100 / Student: EGP 50\n\nEGYPTIANS:\nAdult: EGP 10 / Student: EGP 5"
   },
   {
    "slug": "monuments_amada-temple",
@@ -1449,10 +1741,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/amada-temple",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/amada-temple",
    "read_at_utc": "2026-12-12T20:58:09Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 100\nStudent: EGP 50\n\nEGYPTIAN:\nAdult: EGP 10\nStudent: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 100\nStudent: EGP 50\n\nEGYPTIAN:\nAdult: EGP 10\nStudent: EGP 5"
+  },
+  {
+   "slug": "monuments_aswan-cemetery",
+   "name_en": "Aswan Cemetery",
+   "name_ar": "جبانة أسوان",
+   "kind": "monuments",
+   "governorate": "Aswan",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/aswan-cemetery",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/aswan-cemetery",
+   "read_at_utc": "2026-12-12T20:58:11Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_bab-al-nasr",
@@ -1472,10 +1787,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": true,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/bab-al-nasr",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/bab-al-nasr",
    "read_at_utc": "2026-12-12T20:58:14Z",
-   "source_ticket_text": "It's free of charge"
+   "source_ticket_text": "ticketPriceItem\">\n It's free of charge"
   },
   {
    "slug": "monuments_bab-al-futuh",
@@ -1495,10 +1811,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": true,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/bab-al-futuh",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/bab-al-futuh",
    "read_at_utc": "2026-12-12T20:58:13Z",
-   "source_ticket_text": "It's free of charge"
+   "source_ticket_text": "ticketPriceItem\">\n It's free of charge"
   },
   {
    "slug": "monuments_bagawat-cemetery",
@@ -1516,10 +1833,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/bagawat-cemetery",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/bagawat-cemetery",
    "read_at_utc": "2026-12-12T20:58:17Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 120/ StudentS: EGP 60\n\nEGYPTIANS:\nAdult: EGP 10/ Students: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 120/ StudentS: EGP 60\n\nEGYPTIANS:\nAdult: EGP 10/ Students: EGP 5"
   },
   {
    "slug": "monuments_bayt-al-suhaymi-house-of-suhaymi",
@@ -1539,10 +1857,123 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/bayt-al-suhaymi-house-of-suhaymi",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/bayt-al-suhaymi-house-of-suhaymi",
    "read_at_utc": "2026-12-12T20:58:19Z",
-   "source_ticket_text": "FOREIGNERS:\nAdults: EGP220 / Student: EGP110\n\nEGYPTIANS:\nAdults: EGP 10 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdults: EGP220 / Student: EGP110\n\nEGYPTIANS:\nAdults: EGP 10 / Student: EGP 5"
+  },
+  {
+   "slug": "monuments_ben-ezra-synagogue",
+   "name_en": "Ben ‘Ezra Synagogue",
+   "name_ar": "معبد بن عزرا",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [
+    "osm-way1240459640"
+   ],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/ben-ezra-synagogue",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/ben-ezra-synagogue",
+   "read_at_utc": "2026-12-12T20:58:21Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_church-of-saint-sergius-and-bacchus",
+   "name_en": "Church of Saint Sergius and Bacchus",
+   "name_ar": "كنيسة أبي سرجة",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/church-of-saint-sergius-and-bacchus",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/church-of-saint-sergius-and-bacchus",
+   "read_at_utc": "2026-12-12T20:58:22Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_citadel-prison",
+   "name_en": "Citadel Prison",
+   "name_ar": "سجن القلعة",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/citadel-prison",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/citadel-prison",
+   "read_at_utc": "2026-12-12T20:58:24Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_dier-el-ballas",
+   "name_en": "Dier El Ballas",
+   "name_ar": "دير البلاص",
+   "kind": "monuments",
+   "governorate": "Qena",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/dier-el-ballas",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/dier-el-ballas",
+   "read_at_utc": "2026-12-12T20:58:25Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_eastern-and-western-cemeteries",
+   "name_en": "Eastern and Western Cemeteries",
+   "name_ar": "الجبانتان الشرقية والغربية",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/eastern-and-western-cemeteries",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/eastern-and-western-cemeteries",
+   "read_at_utc": "2026-12-12T20:58:26Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_hammam-of-sultan-inal",
@@ -1560,10 +1991,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/hammam-of-sultan-inal",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/hammam-of-sultan-inal",
    "read_at_utc": "2026-12-12T20:58:27Z",
-   "source_ticket_text": "FOREIGNERS:\nArea entry:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10\n\nInclusive tickets allowing entry into the site,Qalawun Group, Suleyman Agha Al-Selehdar Mosque and Sabil , Al-Kamil School, Al-Nasir Muhammad Ibn Qalawun Mosque and School, Sultan Barqouk Mosque, Musa Bin Maimun Temple, Hammam Inal, Amir Bishtak Palace .\n\nThis ticket does not cover Wekalet Bazaraa and Bayt Al-Suhaymi, Their prices are listed on their individual pages."
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nArea entry:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10\n\nInclusive tickets allowing entry into the site,Qalawun Group, Suleyman Agha Al-Selehdar Mosque and Sabil , Al-Kamil School, Al-Nasir Muhammad Ibn Qalawun Mosque and School, Sultan Barqouk Mosque, Musa Bin Maimun Temple, Hammam Inal, Amir Bishtak Palace .\n\nThis ticket does not cover Wekalet Bazaraa and Bayt Al-Suhaymi, Their prices are listed on their individual pages."
   },
   {
    "slug": "monuments_hatshepsut-temple",
@@ -1583,10 +2015,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/hatshepsut-temple",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/hatshepsut-temple",
    "read_at_utc": "2026-12-12T20:58:29Z",
-   "source_ticket_text": "FOREIGNERS:\nAdults: EGP 440 / Student: EGP 220\n\nEGYPTIANS:\nAdults: EGP 40/ Student: EGP 20"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdults: EGP 440 / Student: EGP 220\n\nEGYPTIANS:\nAdults: EGP 40/ Student: EGP 20"
   },
   {
    "slug": "monuments_house-of-gamal-al-din-al-dhahabi",
@@ -1604,10 +2037,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/house-of-gamal-al-din-al-dhahabi",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/house-of-gamal-al-din-al-dhahabi",
    "read_at_utc": "2026-12-12T20:58:32Z",
-   "source_ticket_text": "FOREIGNERS:\nAdults: EGP 30 / Student: EGP 15\n\nEGYPTIANS:\nAdults: EGP 10 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdults: EGP 30 / Student: EGP 15\n\nEGYPTIANS:\nAdults: EGP 10 / Student: EGP 5"
   },
   {
    "slug": "monuments_house-of-sitt-wasila",
@@ -1625,10 +2059,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/house-of-sitt-wasila",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/house-of-sitt-wasila",
    "read_at_utc": "2026-12-12T20:58:34Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 100 / Student: EGP 50\n\nEGYPTIANS:\nAdult: EGP 10 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 100 / Student: EGP 50\n\nEGYPTIANS:\nAdult: EGP 10 / Student: EGP 5"
   },
   {
    "slug": "monuments_imam-al-shafi-i-mosque",
@@ -1646,10 +2081,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": true,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/imam-al-shafi-i-mosque",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/imam-al-shafi-i-mosque",
    "read_at_utc": "2026-12-12T20:58:35Z",
-   "source_ticket_text": "It's free of charge"
+   "source_ticket_text": "ticketPriceItem\">\n It's free of charge"
   },
   {
    "slug": "monuments_isis-temple",
@@ -1667,10 +2103,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/isis-temple",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/isis-temple",
    "read_at_utc": "2026-12-12T20:58:37Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 150 / Student: EGP 75\n\nEGYPTIANS:\nAdult: EGP 10 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 150 / Student: EGP 75\n\nEGYPTIANS:\nAdult: EGP 10 / Student: EGP 5"
+  },
+  {
+   "slug": "monuments_josephs-well",
+   "name_en": "Joseph's Well",
+   "name_ar": "بئر يوسف",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/josephs-well",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/josephs-well",
+   "read_at_utc": "2026-12-12T20:58:38Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_kalabsha-temple",
@@ -1690,10 +2149,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/kalabsha-temple",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/kalabsha-temple",
    "read_at_utc": "2026-12-12T20:58:40Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 200\nStudent: EGP 100\n\nEGYPTIAN:\nAdult: EGP 10\nStudent: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 200\nStudent: EGP 100\n\nEGYPTIAN:\nAdult: EGP 10\nStudent: EGP 5"
   },
   {
    "slug": "monuments_madrasa-and-khanaqah-of-sultan-al-zahir-barquq",
@@ -1711,10 +2171,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/madrasa-and-khanaqah-of-sultan-al-zahir-barquq",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/madrasa-and-khanaqah-of-sultan-al-zahir-barquq",
    "read_at_utc": "2026-12-12T20:58:46Z",
-   "source_ticket_text": "FOREIGNERS:\nArea entry:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10\n\nInclusive tickets allowing entry into the site,Qalawun Group, Suleyman Agha Al-Selehdar Mosque and Sabil , Al-Kamil School, Al-Nasir Muhammad Ibn Qalawun Mosque and School, Sultan Barqouk Mosque, Musa Bin Maimun Temple, Hammam Inal, Amir Bishtak Palace .\n\nThis ticket does not cover Wekalet Bazaraa and Bayt Al-Suhaymi, Their prices are listed on their individual pages."
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nArea entry:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10\n\nInclusive tickets allowing entry into the site,Qalawun Group, Suleyman Agha Al-Selehdar Mosque and Sabil , Al-Kamil School, Al-Nasir Muhammad Ibn Qalawun Mosque and School, Sultan Barqouk Mosque, Musa Bin Maimun Temple, Hammam Inal, Amir Bishtak Palace .\n\nThis ticket does not cover Wekalet Bazaraa and Bayt Al-Suhaymi, Their prices are listed on their individual pages."
   },
   {
    "slug": "monuments_madrasa-and-mausoleum-of-al-salih-nagm-al-din-ayyub",
@@ -1732,10 +2193,55 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/madrasa-and-mausoleum-of-al-salih-nagm-al-din-ayyub",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/madrasa-and-mausoleum-of-al-salih-nagm-al-din-ayyub",
    "read_at_utc": "2026-12-12T20:58:48Z",
-   "source_ticket_text": "FOREIGNERS:\nArea entry:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10\n\nInclusive tickets allowing entry into the site,Qalawun Group, Suleyman Agha Al-Selehdar Mosque and Sabil , Al-Kamil School, Al-Nasir Muhammad Ibn Qalawun Mosque and School, Sultan Barqouk Mosque, Musa Bin Maimun Temple, Hammam Inal, Amir Bishtak Palace .\n\nThis ticket does not cover Wekalet Bazaraa and Bayt Al-Suhaymi, Their prices are listed on their individual pages."
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nArea entry:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10\n\nInclusive tickets allowing entry into the site,Qalawun Group, Suleyman Agha Al-Selehdar Mosque and Sabil , Al-Kamil School, Al-Nasir Muhammad Ibn Qalawun Mosque and School, Sultan Barqouk Mosque, Musa Bin Maimun Temple, Hammam Inal, Amir Bishtak Palace .\n\nThis ticket does not cover Wekalet Bazaraa and Bayt Al-Suhaymi, Their prices are listed on their individual pages."
+  },
+  {
+   "slug": "monuments_madrasa-of-sultan-al-ashraf-barsbay",
+   "name_en": "Madrasa of Sultan al-Ashraf Barsbay",
+   "name_ar": "مدرسة السلطان الأشرف برسباي",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/madrasa-of-sultan-al-ashraf-barsbay",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/madrasa-of-sultan-al-ashraf-barsbay",
+   "read_at_utc": "2026-12-12T20:58:50Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_madrasa-of-sultan-al-ghuri",
+   "name_en": "Madrasa of Sultan al-Ghuri",
+   "name_ar": "مدرسة السلطان الغوري",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/madrasa-of-sultan-al-ghuri",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/madrasa-of-sultan-al-ghuri",
+   "read_at_utc": "2026-12-12T20:58:51Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_madrasa-mausaleum-and-bimaristan-of-al-mansur-qalawun",
@@ -1753,10 +2259,77 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/madrasa-mausaleum-and-bimaristan-of-al-mansur-qalawun",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/madrasa-mausaleum-and-bimaristan-of-al-mansur-qalawun",
    "read_at_utc": "2026-12-12T20:58:49Z",
-   "source_ticket_text": "FOREIGNERS:\nArea entry:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10\n\nInclusive tickets allowing entry into the site,Qalawun Group, Suleyman Agha Al-Selehdar Mosque and Sabil , Al-Kamil School, Al-Nasir Muhammad Ibn Qalawun Mosque and School, Sultan Barqouk Mosque, Musa Bin Maimun Temple, Hammam Inal, Amir Bishtak Palace .\n\nThis ticket does not cover Wekalet Bazaraa and Bayt Al-Suhaymi, Their prices are listed on their individual pages."
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nArea entry:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10\n\nInclusive tickets allowing entry into the site,Qalawun Group, Suleyman Agha Al-Selehdar Mosque and Sabil , Al-Kamil School, Al-Nasir Muhammad Ibn Qalawun Mosque and School, Sultan Barqouk Mosque, Musa Bin Maimun Temple, Hammam Inal, Amir Bishtak Palace .\n\nThis ticket does not cover Wekalet Bazaraa and Bayt Al-Suhaymi, Their prices are listed on their individual pages."
+  },
+  {
+   "slug": "monuments_maimonides-synagogue",
+   "name_en": "Maimonides Synagogue",
+   "name_ar": "معبد موسى بن ميمون",
+   "kind": "monuments",
+   "governorate": "Cairo",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/maimonides-synagogue",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/maimonides-synagogue",
+   "read_at_utc": "2026-12-12T20:58:53Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_maqad-of-mamay-al-sayfi",
+   "name_en": "Maq'ad of Mamay al-Sayfi",
+   "name_ar": "مقعد ماماي السيفي",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/maqad-of-mamay-al-sayfi",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/maqad-of-mamay-al-sayfi",
+   "read_at_utc": "2026-12-12T20:58:54Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_monastery-of-the-syrians",
+   "name_en": "Monastery of the Syrians",
+   "name_ar": "دير السريان",
+   "kind": "monuments",
+   "governorate": "Behera",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/monastery-of-the-syrians",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/monastery-of-the-syrians",
+   "read_at_utc": "2026-12-12T20:58:57Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_mosque-and-madrasa-of-sultan-hasan",
@@ -1774,10 +2347,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-and-madrasa-of-sultan-hasan",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/mosque-and-madrasa-of-sultan-hasan",
    "read_at_utc": "2026-12-12T20:59:00Z",
-   "source_ticket_text": "Area entry:\nFOREIGNERS:\nAdult: EGP 220 / Student: EGP 110\nInclusive tickets allowing entry into Al-Rifa'i Mosque.\n\nEGYPTIANS:\nAdult: EGP 0 / Student: EGP 0"
+   "source_ticket_text": "ticketPriceItem\">\n Area entry:\nFOREIGNERS:\nAdult: EGP 220 / Student: EGP 110\nInclusive tickets allowing entry into Al-Rifa'i Mosque.\n\nEGYPTIANS:\nAdult: EGP 0 / Student: EGP 0"
   },
   {
    "slug": "monuments_mosque-and-madrasa-of-al-nasir-muhammad-ibn-qalawun-1",
@@ -1795,10 +2369,99 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-and-madrasa-of-al-nasir-muhammad-ibn-qalawun-1",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/mosque-and-madrasa-of-al-nasir-muhammad-ibn-qalawun-1",
    "read_at_utc": "2026-12-12T20:58:58Z",
-   "source_ticket_text": "FOREIGNERS:\nArea entry:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10\n\nInclusive tickets allowing entry into the site,Qalawun Group, Suleyman Agha Al-Selehdar Mosque and Sabil , Al-Kamil School, Al-Nasir Muhammad Ibn Qalawun Mosque and School, Sultan Barqouk Mosque, Musa Bin Maimun Temple, Hammam Inal, Amir Bishtak Palace .\n\nThis ticket does not cover Wekalet Bazaraa and Bayt Al-Suhaymi, Their prices are listed on their individual pages."
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nArea entry:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10\n\nInclusive tickets allowing entry into the site,Qalawun Group, Suleyman Agha Al-Selehdar Mosque and Sabil , Al-Kamil School, Al-Nasir Muhammad Ibn Qalawun Mosque and School, Sultan Barqouk Mosque, Musa Bin Maimun Temple, Hammam Inal, Amir Bishtak Palace .\n\nThis ticket does not cover Wekalet Bazaraa and Bayt Al-Suhaymi, Their prices are listed on their individual pages."
+  },
+  {
+   "slug": "monuments_mosque-and-sabil-of-al-shaykh-ali-al-mutahhar",
+   "name_en": "Mosque and Sabil-Kuttab of Shaykh Ali al-Mutahhar",
+   "name_ar": "مسجد وسبيل وكُتَّاب الشيخ علي المُطَهَر",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-and-sabil-of-al-shaykh-ali-al-mutahhar",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/mosque-and-sabil-of-al-shaykh-ali-al-mutahhar",
+   "read_at_utc": "2026-12-12T20:59:01Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_mosque-of-sulayman-pasha-al-khadim-saraya-al-jabal-mosque",
+   "name_en": "Mosque of Sulayman Pasha al-Khadim “Saraya al-Jabal mosque”",
+   "name_ar": "جامع سليمان باشا الخادم \"سارية الجبل\"",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-of-sulayman-pasha-al-khadim-saraya-al-jabal-mosque",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/mosque-of-sulayman-pasha-al-khadim-saraya-al-jabal-mosque",
+   "read_at_utc": "2026-12-12T20:59:08Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_al-muayyad-sheikh-mosque",
+   "name_en": "Mosque of Sultan al-Mu’ayyad Shaykh",
+   "name_ar": "جامع السلطان المؤيد شيخ",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/al-muayyad-sheikh-mosque",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/al-muayyad-sheikh-mosque",
+   "read_at_utc": "2026-12-12T20:58:04Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_mosque-of-al-fakahani",
+   "name_en": "Mosque of al-Fakahani",
+   "name_ar": "جامع الفكهاني",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-of-al-fakahani",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/mosque-of-al-fakahani",
+   "read_at_utc": "2026-12-12T20:59:04Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_mosque-of-al-hakim-bi-amr-allah",
@@ -1816,10 +2479,55 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": true,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-of-al-hakim-bi-amr-allah",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/mosque-of-al-hakim-bi-amr-allah",
    "read_at_utc": "2026-12-12T20:59:06Z",
-   "source_ticket_text": "Entry is free of charge"
+   "source_ticket_text": "ticketPriceItem\">\n Entry is free of charge"
+  },
+  {
+   "slug": "monuments_mosque-of-al-zahir-baybars",
+   "name_en": "Mosque of al-Zahir Baybars",
+   "name_ar": "جامع السلطان الظاهر بيبرس",
+   "kind": "monuments",
+   "governorate": "Cairo",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-of-al-zahir-baybars",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/mosque-of-al-zahir-baybars",
+   "read_at_utc": "2026-12-12T20:59:07Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_mosque-khanqa-and-madrasa-of-sultan-farag-ibn-barquq-in-the-mamluk-cemetery",
+   "name_en": "Mosque, Khanqa, and Madrasa of Sultan Farag ibn Barquq in the Mamluk Cemetery",
+   "name_ar": "مسجد وخانقاه ومدرسة فرج بن برقوق بجبانة المماليك",
+   "kind": "monuments",
+   "governorate": "Cairo",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-khanqa-and-madrasa-of-sultan-farag-ibn-barquq-in-the-mamluk-cemetery",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/mosque-khanqa-and-madrasa-of-sultan-farag-ibn-barquq-in-the-mamluk-cemetery",
+   "read_at_utc": "2026-12-12T20:59:03Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_muhammad-ali-mosque",
@@ -1837,10 +2545,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": "page says the mosque is included in the Citadel ticket",
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/muhammad-ali-mosque",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/muhammad-ali-mosque",
    "read_at_utc": "2026-12-12T20:59:10Z",
-   "source_ticket_text": "Included in the citadel ticket"
+   "source_ticket_text": "ticketPriceItem\">\n Included in the citadel ticket"
+  },
+  {
+   "slug": "monuments_muhammad-ali-palace-in-shubra",
+   "name_en": "Muhammad Ali Palace in shubra",
+   "name_ar": "قصر محمد على بشبرا",
+   "kind": "monuments",
+   "governorate": "Cairo",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/muhammad-ali-palace-in-shubra",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/muhammad-ali-palace-in-shubra",
+   "read_at_utc": "2026-12-12T20:59:11Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_new-kingdom-cemetery",
@@ -1858,10 +2589,123 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/new-kingdom-cemetery",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/new-kingdom-cemetery",
    "read_at_utc": "2026-12-12T20:59:12Z",
-   "source_ticket_text": "FOREIGNERS:\nTomb of Horemheb + Nobles Tombs + New Kingdom Tombs:\nAdult: EGP 220 / Student: EGP 110\n\nEGYPTIANS:\nTomb of Horemheb + Nobles Tombs + New Kingdom Tombs:\nAdult: EGP 20 / Student: EGP10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nTomb of Horemheb + Nobles Tombs + New Kingdom Tombs:\nAdult: EGP 220 / Student: EGP 110\n\nEGYPTIANS:\nTomb of Horemheb + Nobles Tombs + New Kingdom Tombs:\nAdult: EGP 20 / Student: EGP10"
+  },
+  {
+   "slug": "monuments_new-kingdom-cemetery-in-gebel-al-silsila",
+   "name_en": "New Kingdom Cemetery in Gebel Al-Silsila",
+   "name_ar": "مقابر الدولة الحديثة بجبل السلسلة",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/new-kingdom-cemetery-in-gebel-al-silsila",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/new-kingdom-cemetery-in-gebel-al-silsila",
+   "read_at_utc": "2026-12-12T20:59:14Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_nile-stelae",
+   "name_en": "Nile Stelae",
+   "name_ar": "لوحات النيل",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/nile-stelae",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/nile-stelae",
+   "read_at_utc": "2026-12-12T20:59:15Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_open-air-museum",
+   "name_en": "Open Air Museum",
+   "name_ar": "المتحف المفتوح",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [
+    "osm-way115784229"
+   ],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/open-air-museum",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/open-air-museum",
+   "read_at_utc": "2026-12-12T20:59:16Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_palace-of-king-amenemhat-iii",
+   "name_en": "Palace of King Amenemhat III",
+   "name_ar": "قصر الملك امنمحات الثالث",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/palace-of-king-amenemhat-iii",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/palace-of-king-amenemhat-iii",
+   "read_at_utc": "2026-12-12T20:59:18Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_prince-taz-palace",
+   "name_en": "Prince Taz Palace",
+   "name_ar": "قصر الأمير طاز",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/prince-taz-palace",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/prince-taz-palace",
+   "read_at_utc": "2026-12-12T20:59:20Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_pyramid-complex-of-khafre-khefren",
@@ -1881,10 +2725,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-khafre-khefren",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/pyramid-complex-of-khafre-khefren",
    "read_at_utc": "2026-12-12T20:59:21Z",
-   "source_ticket_text": "tickets:\nFOREIGNERS:\nAdult: EGP 280 / Student: EGP 140\nEGYPTIANS:\nAdult: EGP 30 / Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n tickets:\nFOREIGNERS:\nAdult: EGP 280 / Student: EGP 140\nEGYPTIANS:\nAdult: EGP 30 / Student: EGP 10"
   },
   {
    "slug": "monuments_pyramid-complex-of-menkaure",
@@ -1902,10 +2747,57 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-menkaure",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/pyramid-complex-of-menkaure",
    "read_at_utc": "2026-12-12T20:59:23Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 280/ Students: EGP 140\nAREA ENTRY TICKET REQUIRED\n\nEGYPTIANS:\nAdult: EGP 30 / Students: EGP 10\nAREA ENTRY TICKET REQUIRED"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 280/ Students: EGP 140\nAREA ENTRY TICKET REQUIRED\n\nEGYPTIANS:\nAdult: EGP 30 / Students: EGP 10\nAREA ENTRY TICKET REQUIRED"
+  },
+  {
+   "slug": "monuments_pyramid-complex-of-teti",
+   "name_en": "Pyramid Complex of Teti",
+   "name_ar": "المجموعة الهرمية لتتي",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-teti",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/pyramid-complex-of-teti",
+   "read_at_utc": "2026-12-12T20:59:25Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_pyramid-of-unas",
+   "name_en": "Pyramid of Unas",
+   "name_ar": "هرم أوناس",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [
+    "osm-way98441709"
+   ],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/pyramid-of-unas",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/pyramid-of-unas",
+   "read_at_utc": "2026-12-12T20:59:26Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_rawda-island-nilometer",
@@ -1923,10 +2815,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/rawda-island-nilometer",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/rawda-island-nilometer",
    "read_at_utc": "2026-12-12T20:59:29Z",
-   "source_ticket_text": "FOREIGNERS:\nAdults: EGP 120 / Student: EGP 60\n\nEGYPTIANS:\nAdults: EGP 20 / Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdults: EGP 120 / Student: EGP 60\n\nEGYPTIANS:\nAdults: EGP 20 / Student: EGP 10"
+  },
+  {
+   "slug": "monuments_royal-stelae",
+   "name_en": "Royal Stelae",
+   "name_ar": "اللوحات الملكية",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/royal-stelae",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/royal-stelae",
+   "read_at_utc": "2026-12-12T20:59:32Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_sabil-umm-abbas",
@@ -1944,10 +2859,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": true,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/sabil-umm-abbas",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/sabil-umm-abbas",
    "read_at_utc": "2026-12-12T20:59:43Z",
-   "source_ticket_text": "Entry is free of charge"
+   "source_ticket_text": "ticketPriceItem\">\n Entry is free of charge"
+  },
+  {
+   "slug": "monuments_sabil-of-al-amir-shaykhu",
+   "name_en": "Sabil of al-Amir Shaykhu",
+   "name_ar": "سبيل الأمير شيخو",
+   "kind": "monuments",
+   "governorate": "Cairo",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/sabil-of-al-amir-shaykhu",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/sabil-of-al-amir-shaykhu",
+   "read_at_utc": "2026-12-12T20:59:39Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_sabil-kuttab-of-abd-al-rahman-katkhuda",
@@ -1965,10 +2903,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/sabil-kuttab-of-abd-al-rahman-katkhuda",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/sabil-kuttab-of-abd-al-rahman-katkhuda",
    "read_at_utc": "2026-12-12T20:59:34Z",
-   "source_ticket_text": "FOREIGNERS:\nArea entry:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10\n\nInclusive tickets allowing entry into the site,Qalawun Group, Suleyman Agha Al-Selehdar Mosque and Sabil , Al-Kamil School, Al-Nasir Muhammad Ibn Qalawun Mosque and School, Sultan Barqouk Mosque, Musa Bin Maimun Temple, Hammam Inal, Amir Bishtak Palace .\n\nThis ticket does not cover Wekalet Bazaraa and Bayt Al-Suhaymi, Their prices are listed on their individual pages."
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nArea entry:\nAdult: EGP 220 / Student: EGP 110\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10\n\nInclusive tickets allowing entry into the site,Qalawun Group, Suleyman Agha Al-Selehdar Mosque and Sabil , Al-Kamil School, Al-Nasir Muhammad Ibn Qalawun Mosque and School, Sultan Barqouk Mosque, Musa Bin Maimun Temple, Hammam Inal, Amir Bishtak Palace .\n\nThis ticket does not cover Wekalet Bazaraa and Bayt Al-Suhaymi, Their prices are listed on their individual pages."
+  },
+  {
+   "slug": "monuments_sabil-of-muhammad-ali",
+   "name_en": "Sabil-Kuttab of Muhammad Ali",
+   "name_ar": "سبيل وكُتَّاب محمد علي",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/sabil-of-muhammad-ali",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/sabil-of-muhammad-ali",
+   "read_at_utc": "2026-12-12T20:59:41Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_sabil-kuttab-of-nafisa-al-bayda",
@@ -1986,10 +2947,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/sabil-kuttab-of-nafisa-al-bayda",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/sabil-kuttab-of-nafisa-al-bayda",
    "read_at_utc": "2026-12-12T20:59:38Z",
-   "source_ticket_text": "FOREIGNER: \nAdult: EGP 60 / Student: EGP 30\n\nEGYPTIANS: \nAdult: EGP 10 /Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER: \nAdult: EGP 60 / Student: EGP 30\n\nEGYPTIANS: \nAdult: EGP 10 /Student: EGP 5"
+  },
+  {
+   "slug": "monuments_samiha-kamil-palace",
+   "name_en": "Samiha Kamil Palace",
+   "name_ar": "قصر الأميرة سميحة كامل",
+   "kind": "monuments",
+   "governorate": "Cairo",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/samiha-kamil-palace",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/samiha-kamil-palace",
+   "read_at_utc": "2026-12-12T20:59:44Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_serapeum",
@@ -2009,10 +2993,77 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/serapeum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/serapeum",
    "read_at_utc": "2026-12-12T20:59:46Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 340/ Student: EGP 170\n\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 340/ Student: EGP 170\n\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 5"
+  },
+  {
+   "slug": "monuments_speos-of-horemheb",
+   "name_en": "Speos of Horemheb",
+   "name_ar": "معبد حورمحب",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/speos-of-horemheb",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/speos-of-horemheb",
+   "read_at_utc": "2026-12-12T20:59:47Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_statue-of-queen-meritamun",
+   "name_en": "Statue of Queen Meritamun",
+   "name_ar": "تمثال الملكة \" مريت آمون \"",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/statue-of-queen-meritamun",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/statue-of-queen-meritamun",
+   "read_at_utc": "2026-12-12T20:59:49Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_sulayman-agha-al-silahdar-mosque-1",
+   "name_en": "Sulayman Agha al-Silahdar Mosque",
+   "name_ar": "جامع سليمان أغا السلحدار",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/sulayman-agha-al-silahdar-mosque-1",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/sulayman-agha-al-silahdar-mosque-1",
+   "read_at_utc": "2026-12-12T20:59:50Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_sultan-al-ghuri-complex",
@@ -2032,10 +3083,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/sultan-al-ghuri-complex",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/sultan-al-ghuri-complex",
    "read_at_utc": "2026-12-12T20:59:51Z",
-   "source_ticket_text": "FOREIGNERS:\nAdults: EGP 150 / Student: EGP 75\n\nEGYPTIANS:\nAdults: EGP 10 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdults: EGP 150 / Student: EGP 75\n\nEGYPTIANS:\nAdults: EGP 10 / Student: EGP 5"
   },
   {
    "slug": "monuments_sultan-al-nasir-muhammad-mosque",
@@ -2053,10 +3105,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": "page says the mosque is included in the Citadel ticket",
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/sultan-al-nasir-muhammad-mosque",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/sultan-al-nasir-muhammad-mosque",
    "read_at_utc": "2026-12-12T20:59:53Z",
-   "source_ticket_text": "Included in the citadel ticket"
+   "source_ticket_text": "ticketPriceItem\">\n Included in the citadel ticket"
+  },
+  {
+   "slug": "monuments_temple-of-amenhotep-ii",
+   "name_en": "Temple of Amenhotep II",
+   "name_ar": "معبد الملك أمنحتب الثاني",
+   "kind": "monuments",
+   "governorate": "Luxor",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/temple-of-amenhotep-ii",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/temple-of-amenhotep-ii",
+   "read_at_utc": "2026-12-12T20:59:56Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_temple-of-amenhotep-iii-at-wadi-hilal",
@@ -2074,10 +3149,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/temple-of-amenhotep-iii-at-wadi-hilal",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/temple-of-amenhotep-iii-at-wadi-hilal",
    "read_at_utc": "2026-12-12T20:59:58Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
   },
   {
    "slug": "monuments_temple-of-shesmetet",
@@ -2095,10 +3171,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/temple-of-shesmetet",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/temple-of-shesmetet",
    "read_at_utc": "2026-12-12T21:00:02Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
   },
   {
    "slug": "monuments_temple-of-thoth-at-wadi-hilal",
@@ -2116,10 +3193,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/temple-of-thoth-at-wadi-hilal",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/temple-of-thoth-at-wadi-hilal",
    "read_at_utc": "2026-12-12T21:00:03Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
   },
   {
    "slug": "monuments_temple-of-al-derr",
@@ -2137,10 +3215,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/temple-of-al-derr",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/temple-of-al-derr",
    "read_at_utc": "2026-12-12T20:59:54Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 70\nStudent: EGP 35\n\nEGYPTIAN \\ ARABS:\nAdult: EGP 10\nStudent: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 70\nStudent: EGP 35\n\nEGYPTIAN \\ ARABS:\nAdult: EGP 10\nStudent: EGP 5"
   },
   {
    "slug": "monuments_the-architectural-complex-of-prince-youssef-kamal",
@@ -2158,10 +3237,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-architectural-complex-of-prince-youssef-kamal",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-architectural-complex-of-prince-youssef-kamal",
    "read_at_utc": "2026-12-12T21:00:04Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 100/ StudentS: EGP 50\n\nEGYPTIANS:\nAdult: EGP 10/ Students: EGP5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 100/ StudentS: EGP 50\n\nEGYPTIANS:\nAdult: EGP 10/ Students: EGP5"
+  },
+  {
+   "slug": "monuments_the-bent-pyramid",
+   "name_en": "The Bent Pyramid",
+   "name_ar": "الهرم المنحني",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-bent-pyramid",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-bent-pyramid",
+   "read_at_utc": "2026-12-12T21:00:06Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_the-cemetery-of-shatby",
@@ -2179,10 +3281,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-cemetery-of-shatby",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-cemetery-of-shatby",
    "read_at_utc": "2026-12-12T21:00:07Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 100 / Student: EGP 50\n\nEGYPTIANS:\nAdult: EGP 20/ Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 100 / Student: EGP 50\n\nEGYPTIANS:\nAdult: EGP 20/ Student: EGP 10"
   },
   {
    "slug": "monuments_the-church-of-the-burning-bush",
@@ -2200,10 +3303,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-church-of-the-burning-bush",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-church-of-the-burning-bush",
    "read_at_utc": "2026-12-12T21:00:09Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 140 / Student: EGP 70\n\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 140 / Student: EGP 70\n\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 10"
+  },
+  {
+   "slug": "monuments_the-fatimid-mosque",
+   "name_en": "The Fatimid Mosque",
+   "name_ar": "المسجد الفاطمي",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-fatimid-mosque",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-fatimid-mosque",
+   "read_at_utc": "2026-12-12T21:00:12Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_the-great-pyramid",
@@ -2221,10 +3347,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-great-pyramid",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-great-pyramid",
    "read_at_utc": "2026-12-12T21:00:14Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 1000/ Student: EGP 500\nAREA ENTRY TICKET REQUIRED\n\nEGYPTIANS:\nAdult: EGP 100 / Student: EGP 50\nAREA ENTRY TICKET REQUIRED"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 1000/ Student: EGP 500\nAREA ENTRY TICKET REQUIRED\n\nEGYPTIANS:\nAdult: EGP 100 / Student: EGP 50\nAREA ENTRY TICKET REQUIRED"
   },
   {
    "slug": "monuments_the-great-sphinx",
@@ -2242,10 +3369,55 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": "page says private visits only, plus site opening fees",
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-great-sphinx",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-great-sphinx",
    "read_at_utc": "2026-12-12T21:00:16Z",
-   "source_ticket_text": "Private visits only plus site opening fees"
+   "source_ticket_text": "ticketPriceItem\">\n Private visits only plus site opening fees"
+  },
+  {
+   "slug": "monuments_the-hanging-church",
+   "name_en": "The Hanging Church",
+   "name_ar": "الكنيسة المعلقة بمصر القديمة",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-hanging-church",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-hanging-church",
+   "read_at_utc": "2026-12-12T21:00:17Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_the-library-of-saint-catherine-s-monastery",
+   "name_en": "The Library of Saint Catherine’s Monastery",
+   "name_ar": "مكتبة دير سانت كاترين",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-library-of-saint-catherine-s-monastery",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-library-of-saint-catherine-s-monastery",
+   "read_at_utc": "2026-12-12T21:00:18Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_monastery-of-st-simeon",
@@ -2265,10 +3437,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/monastery-of-st-simeon",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/monastery-of-st-simeon",
    "read_at_utc": "2026-12-12T20:58:55Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 100 / Student: EGP 50\nEGYPTIANS:\nAdult: EGP 10 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 100 / Student: EGP 50\nEGYPTIANS:\nAdult: EGP 10 / Student: EGP 5"
+  },
+  {
+   "slug": "monuments_the-mosque-of-amr-ibn-al-as",
+   "name_en": "The Mosque of ‘Amr ibn al-‘As",
+   "name_ar": "جامع عمرو بن العاص",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-mosque-of-amr-ibn-al-as",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-mosque-of-amr-ibn-al-as",
+   "read_at_utc": "2026-12-12T21:00:20Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_the-pyramid-of-meidum",
@@ -2288,10 +3483,77 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-pyramid-of-meidum",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-pyramid-of-meidum",
    "read_at_utc": "2026-12-12T21:00:21Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 150\nStudent: EGP 75\n\nEGYPTIANS:\nAdult: EGP 10\nStudent: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 150\nStudent: EGP 75\n\nEGYPTIANS:\nAdult: EGP 10\nStudent: EGP 5"
+  },
+  {
+   "slug": "monuments_the-red-monastery",
+   "name_en": "The Red Monastery",
+   "name_ar": "الدير الأحمر",
+   "kind": "monuments",
+   "governorate": "Sohag",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-red-monastery",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-red-monastery",
+   "read_at_utc": "2026-12-12T21:00:24Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_the-red-pyramid",
+   "name_en": "The Red Pyramid",
+   "name_ar": "الهرم الأحمر",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-red-pyramid",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-red-pyramid",
+   "read_at_utc": "2026-12-12T21:00:25Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_the-roman-well",
+   "name_en": "The Roman well",
+   "name_ar": "البئر الروماني",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-roman-well",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-roman-well",
+   "read_at_utc": "2026-12-12T21:00:26Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_the-southern-tomb",
@@ -2309,10 +3571,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-southern-tomb",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-southern-tomb",
    "read_at_utc": "2026-12-12T21:00:28Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 160 / Student: EGP 80\n\nEGYPTIANS:\nAdult: EGP 40 / Student: EGP 20"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 160 / Student: EGP 80\n\nEGYPTIANS:\nAdult: EGP 40 / Student: EGP 20"
   },
   {
    "slug": "monuments_the-step-pyramid-complex-of-djoser",
@@ -2330,10 +3593,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-step-pyramid-complex-of-djoser",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-step-pyramid-complex-of-djoser",
    "read_at_utc": "2026-12-12T21:00:29Z",
-   "source_ticket_text": "FOREIGNERS:\n- Pyramid of Djoser:\nAdult: EGP 150 / Student: EGP 75\n\nEGYPTIANS:\n- Pyramid of Djoser:\nAdult: EGP 40 / Student: EGP 20"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\n- Pyramid of Djoser:\nAdult: EGP 150 / Student: EGP 75\n\nEGYPTIANS:\n- Pyramid of Djoser:\nAdult: EGP 40 / Student: EGP 20"
   },
   {
    "slug": "monuments_the-takeyya-mawlawiyya",
@@ -2351,10 +3615,209 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-takeyya-mawlawiyya",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-takeyya-mawlawiyya",
    "read_at_utc": "2026-12-12T21:00:31Z",
-   "source_ticket_text": "FOREIGNERS:\nAdults: EGP 100 / Student: EGP 50\n\nEGYPTIANS:\nAdults: EGP 10 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdults: EGP 100 / Student: EGP 50\n\nEGYPTIANS:\nAdults: EGP 10 / Student: EGP 5"
+  },
+  {
+   "slug": "monuments_the-temple-of-bastet",
+   "name_en": "The Temple of Bastet",
+   "name_ar": "معبد باستت",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-temple-of-bastet",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-temple-of-bastet",
+   "read_at_utc": "2026-12-12T21:00:32Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_the-tomb-of-baqet-iii",
+   "name_en": "The Tomb of Baqet III",
+   "name_ar": "مقبرة باقت الثالث",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-baqet-iii",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-tomb-of-baqet-iii",
+   "read_at_utc": "2026-12-12T21:00:37Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_the-tomb-of-hem-min",
+   "name_en": "The Tomb of Hem Min",
+   "name_ar": "مقبرة حم مين",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-hem-min",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-tomb-of-hem-min",
+   "read_at_utc": "2026-12-12T21:00:38Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_the-tomb-of-hesi-min",
+   "name_en": "The Tomb of Hesi Min",
+   "name_ar": "مقبرة حِسي مين",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-hesi-min",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-tomb-of-hesi-min",
+   "read_at_utc": "2026-12-12T21:00:40Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_the-tomb-of-ka-hep-theti-iker",
+   "name_en": "The Tomb of Ka Hep / Theti Iker",
+   "name_ar": "مقبرة كا حِب / ثتي اقر",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-ka-hep-theti-iker",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-tomb-of-ka-hep-theti-iker",
+   "read_at_utc": "2026-12-12T21:00:41Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_the-tomb-of-khety",
+   "name_en": "The Tomb of Khety",
+   "name_ar": "مقبرة خيتي",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-khety",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-tomb-of-khety",
+   "read_at_utc": "2026-12-12T21:00:42Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_the-tomb-of-khnumhotep-ii",
+   "name_en": "The Tomb of Khnumhotep II",
+   "name_ar": "مقبرة خنوم حتب الثاني",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-khnumhotep-ii",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-tomb-of-khnumhotep-ii",
+   "read_at_utc": "2026-12-12T21:00:44Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_the-tomb-of-nehwet-desher-meri",
+   "name_en": "The Tomb of Nehwet Desher /Meri",
+   "name_ar": "مقبرة نهويت دشر /مري",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-nehwet-desher-meri",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-tomb-of-nehwet-desher-meri",
+   "read_at_utc": "2026-12-12T21:00:45Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_the-tomb-of-shepsipumin-kheni",
+   "name_en": "The Tomb of Shepsipumin / Kheni",
+   "name_ar": "مقبرة شبسي بو مين / خِني",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-shepsipumin-kheni",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-tomb-of-shepsipumin-kheni",
+   "read_at_utc": "2026-12-12T21:00:46Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_the-unfinished-obelisk",
@@ -2372,10 +3835,101 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-unfinished-obelisk",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-unfinished-obelisk",
    "read_at_utc": "2026-12-12T21:00:49Z",
-   "source_ticket_text": "FOREIGNER:\nAdult: EGP 220\nStudent: EGP 110\n\nEGYPTIAN:\nAdult: EGP 20\nStudent: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 220\nStudent: EGP 110\n\nEGYPTIAN:\nAdult: EGP 20\nStudent: EGP 10"
+  },
+  {
+   "slug": "monuments_the-walls-of-cairo",
+   "name_en": "The Walls of Cairo",
+   "name_ar": "أســــــــوار القــاهـــــــرة",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-walls-of-cairo",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-walls-of-cairo",
+   "read_at_utc": "2026-12-12T21:00:51Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_the-complex-of-sultan-qayitbay-in-the-mamluk-cemetery",
+   "name_en": "The complex of Sultan Qayitbay in the Mamluk Cemetery.",
+   "name_ar": "مجموعة السلطان قايتباي بصحراء المماليك",
+   "kind": "monuments",
+   "governorate": "Cairo",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-complex-of-sultan-qayitbay-in-the-mamluk-cemetery",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-complex-of-sultan-qayitbay-in-the-mamluk-cemetery",
+   "read_at_utc": "2026-12-12T21:00:11Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_the-tomb-of-amenemhat",
+   "name_en": "The tomb of Amenemhat",
+   "name_ar": "مقبرة أمنمحات",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [
+    "wd-Q3512450"
+   ],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-amenemhat",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-tomb-of-amenemhat",
+   "read_at_utc": "2026-12-12T21:00:36Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_the-towers-citadel-of-salah-al-din-ayyubi",
+   "name_en": "The towers Citadel of Salah al-Din Ayyubi",
+   "name_ar": "أبراج قلعة صلاح الدين الأيوبي",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-towers-citadel-of-salah-al-din-ayyubi",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/the-towers-citadel-of-salah-al-din-ayyubi",
+   "read_at_utc": "2026-12-12T21:00:48Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_tomb-of-ahmose-son-of-ibana",
@@ -2393,10 +3947,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-ahmose-son-of-ibana",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/tomb-of-ahmose-son-of-ibana",
    "read_at_utc": "2026-12-12T21:00:53Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
+  },
+  {
+   "slug": "monuments_amenhotep-rabuia-and-his-son-samut-tomb",
+   "name_en": "Tomb of Amenhotep Rabuia (TT 416) (Father) Tomb of Samut (TT 417) (Son) Eighteenth Dynasty",
+   "name_ar": "مقبرة أمنحتب رابويا (الأب) رقم (416 TT) مقبرة ساموت (الإبن) رقم (417 TT) الأسرة الثامنة عشرة",
+   "kind": "monuments",
+   "governorate": "Luxor",
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/amenhotep-rabuia-and-his-son-samut-tomb",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/amenhotep-rabuia-and-his-son-samut-tomb",
+   "read_at_utc": "2026-12-12T20:58:10Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_tomb-of-horemheb",
@@ -2416,10 +3993,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-horemheb",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/tomb-of-horemheb",
    "read_at_utc": "2026-12-12T21:00:54Z",
-   "source_ticket_text": "FOREIGNERS:\nTomb of Horemheb + Nobles Tombs + New Kingdom Tombs:\nAdult: EGP 220 / Student: EGP 110\n\nEGYPTIANS:\nTomb of Horemheb + Nobles Tombs + New Kingdom Tombs:\nAdult: EGP 20 / Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nTomb of Horemheb + Nobles Tombs + New Kingdom Tombs:\nAdult: EGP 220 / Student: EGP 110\n\nEGYPTIANS:\nTomb of Horemheb + Nobles Tombs + New Kingdom Tombs:\nAdult: EGP 20 / Student: EGP 10"
+  },
+  {
+   "slug": "monuments_tomb-of-khufukhaf-i",
+   "name_en": "Tomb of Khufukhaf I",
+   "name_ar": "مقبرة خوفو خع إف الأول",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-khufukhaf-i",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/tomb-of-khufukhaf-i",
+   "read_at_utc": "2026-12-12T21:00:56Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_tomb-of-mereruka",
@@ -2439,10 +4039,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-mereruka",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/tomb-of-mereruka",
    "read_at_utc": "2026-12-12T21:00:58Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 5"
   },
   {
    "slug": "monuments_tomb-of-paheri",
@@ -2460,10 +4061,33 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-paheri",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/tomb-of-paheri",
    "read_at_utc": "2026-12-12T21:00:59Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
+  },
+  {
+   "slug": "monuments_tomb-of-penniut",
+   "name_en": "Tomb of Penniut",
+   "name_ar": "مقبرة بِنيوت",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-penniut",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/tomb-of-penniut",
+   "read_at_utc": "2026-12-12T21:01:01Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_tomb-of-queen-meresankh-iii",
@@ -2481,10 +4105,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-queen-meresankh-iii",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/tomb-of-queen-meresankh-iii",
    "read_at_utc": "2026-12-12T21:01:03Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\nAREA ENTRY TICKET REQUIRED\n\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 5\nAREA ENTRY TICKET REQUIRED"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\nAREA ENTRY TICKET REQUIRED\n\nEGYPTIANS:\nAdult: EGP 20 / Student: EGP 5\nAREA ENTRY TICKET REQUIRED"
   },
   {
    "slug": "monuments_tomb-of-ramesses-vi-kv9",
@@ -2502,10 +4127,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-ramesses-vi-kv9",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/tomb-of-ramesses-vi-kv9",
    "read_at_utc": "2026-12-12T21:01:05Z",
-   "source_ticket_text": "FOREIGNERS:\nAdults: EGP 220/ Student: EGP 110\n\nEGYPTIANS:\nAdults: EGP 30 / Student: EGP 10"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdults: EGP 220/ Student: EGP 110\n\nEGYPTIANS:\nAdults: EGP 30 / Student: EGP 10"
   },
   {
    "slug": "monuments_tomb-of-reneni",
@@ -2523,10 +4149,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-reneni",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/tomb-of-reneni",
    "read_at_utc": "2026-12-12T21:01:06Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
   },
   {
    "slug": "monuments_tomb-of-setau",
@@ -2544,10 +4171,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-setau",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/tomb-of-setau",
    "read_at_utc": "2026-12-12T21:01:08Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 200/ Student: EGP 100\n\nEGYPTIANS:\nAdult: EGP 10/ Student: EGP 5"
   },
   {
    "slug": "monuments_tomb-of-sety-i-kv17",
@@ -2565,10 +4193,11 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-sety-i-kv17",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/tomb-of-sety-i-kv17",
    "read_at_utc": "2026-12-12T21:01:09Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 2000/ Student: EGP 2000\n\nEGYPTIANS:\nAdult: EGP 500 / Student: EGP 250"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 2000/ Student: EGP 2000\n\nEGYPTIANS:\nAdult: EGP 500 / Student: EGP 250"
   },
   {
    "slug": "monuments_tomb-of-tutankhamun",
@@ -2588,10 +4217,55 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": null,
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-tutankhamun",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/tomb-of-tutankhamun",
    "read_at_utc": "2026-12-12T21:01:12Z",
-   "source_ticket_text": "FOREIGNERS:\nAdult: EGP 700/ Student: EGP 350\n\nEGYPTIANS:\nAdult: EGP 40 / Student: EGP 20"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS:\nAdult: EGP 700/ Student: EGP 350\n\nEGYPTIANS:\nAdult: EGP 40 / Student: EGP 20"
+  },
+  {
+   "slug": "monuments_tomb-of-the-two-brothers-niankh-khnum-and-khnumhotep",
+   "name_en": "Tomb of the Two Brothers Niankh‑Khnum and Khnumhotep",
+   "name_ar": "مقبرة الأخوين ني عنخ خنوم وخنوم حتب",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-the-two-brothers-niankh-khnum-and-khnumhotep",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/tomb-of-the-two-brothers-niankh-khnum-and-khnumhotep",
+   "read_at_utc": "2026-12-12T21:01:11Z",
+   "source_ticket_text": ""
+  },
+  {
+   "slug": "monuments_wikala-of-nafisa-al-bayda",
+   "name_en": "Wikala of Nafisa al-Bayda",
+   "name_ar": "وكالة نفيسة البيضا",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/wikala-of-nafisa-al-bayda",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/wikala-of-nafisa-al-bayda",
+   "read_at_utc": "2026-12-12T21:01:13Z",
+   "source_ticket_text": ""
   },
   {
    "slug": "monuments_workers-town-and-cemetery",
@@ -2609,10 +4283,35 @@
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
    "price_note": "price published as an area-entry ticket",
+   "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/workers-town-and-cemetery",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/workers-town-and-cemetery",
    "read_at_utc": "2026-12-12T21:01:15Z",
-   "source_ticket_text": "FOREIGNERS: EGP 700\nAREA ENTRY TICKET REQUIRED\n\nEGYPTIANS: EGP 350\nAREA ENTRY TICKET REQUIRED"
+   "source_ticket_text": "ticketPriceItem\">\n FOREIGNERS: EGP 700\nAREA ENTRY TICKET REQUIRED\n\nEGYPTIANS: EGP 350\nAREA ENTRY TICKET REQUIRED"
+  },
+  {
+   "slug": "monuments_khonsu-temple",
+   "name_en": "khonsu temple",
+   "name_ar": "معبد خونسو",
+   "kind": "monuments",
+   "governorate": null,
+   "planner_key": null,
+   "place_ids": [
+    "osm-way115784209"
+   ],
+   "egyptian_adult": null,
+   "egyptian_student": null,
+   "foreigner_adult": null,
+   "foreigner_student": null,
+   "egyptian_currency": "EGP",
+   "foreigner_currency": "EGP",
+   "free_entry_stated": false,
+   "price_note": "the official page for this place carries no ticket block at all",
+   "null_reason": null,
+   "source_url": "https://egymonuments.gov.eg/en/monuments/khonsu-temple",
+   "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/khonsu-temple",
+   "read_at_utc": "2026-12-12T20:58:41Z",
+   "source_ticket_text": ""
   }
  ]
 }

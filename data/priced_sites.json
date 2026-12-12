@@ -452,7 +452,7 @@
    "plan_eligible": true,
    "price_currency": "EGP",
    "price_egp": 1830,
-   "price_note_ar": "GEM publishes admission prices only inside its dynamic ticketing page (date- and experience-dependent); the official FAQ states prices vary by experience, nationality and age and points to the ticketing page. No static figure is published, so all prices are null.",
+   "price_note_ar": "GEM publishes admission prices only inside its date- and experience-dependent ticketing page; the official FAQ states prices vary by experience, nationality and age and points to the ticketing page, so no static figure is published.",
    "price_record": "gem_price_fx",
    "source": "https://tickets.gem.eg/",
    "source_kind": "price_record",
@@ -1335,5 +1335,5 @@
   }
  ],
  "snapshot_at": "2026-12-12",
- "official_note": "Ticket prices for these sites were read from egymonuments.gov.eg on that date; the Egyptian and foreigner figures are kept separately."
+ "official_note": "Ticket prices for these sites were read from egymonuments.gov.eg on that date; Egyptian and foreigner figures are kept separately."
 }

@@ -1,8 +1,19 @@
 {
  "meta": {
-  "note": "Rows from the official list that did not match exactly one place. Not used for any price until a person confirms them."
+  "note": "Official rows that did not match exactly one place. Not used for any price until a person confirms them."
  },
  "rows": [
+  {
+   "name_en": "Grand Egyptian Museum (GEM)",
+   "name_ar": "المتحف المصري الكبير",
+   "planner_key": "gem",
+   "candidates": [
+    "osm-relation16783121",
+    "wd-Q2583681"
+   ],
+   "reason": "ambiguous_name",
+   "source_url": "https://tickets.gem.eg/"
+  },
   {
    "name_en": "Cairo Citadel",
    "name_ar": "قلعة صلاح الدين الأيوبي",
@@ -60,17 +71,6 @@
    ],
    "reason": "ambiguous_name",
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/valley-of-the-kings"
-  },
-  {
-   "name_en": "Grand Egyptian Museum (GEM)",
-   "name_ar": "المتحف المصري الكبير",
-   "planner_key": "gem",
-   "candidates": [
-    "osm-relation16783121",
-    "wd-Q2583681"
-   ],
-   "reason": "ambiguous_name",
-   "source_url": "https://tickets.gem.eg/"
   },
   {
    "name_en": "Manial Palace Museum",
@@ -214,6 +214,34 @@
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-temple-of-medinet-habu"
   },
   {
+   "name_en": "Abu Mina",
+   "name_ar": "ابو مينا",
+   "planner_key": null,
+   "candidates": [
+    "osm-w103072436",
+    "osm-way103072436",
+    "wd-Q9278"
+   ],
+   "reason": "ambiguous_name",
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/abu-mina-1"
+  },
+  {
+   "name_en": "Al-Bahnasa Tombs",
+   "name_ar": "مقابر البهنسا",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-bahnasa-tombs"
+  },
+  {
+   "name_en": "Al-Fustat (Old Cairo)",
+   "name_ar": "الفسطاط( مصر القديمة )",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-fustat-old-cairo"
+  },
+  {
    "name_en": "Al-Mu'izz Street",
    "name_ar": "شارع المعز",
    "planner_key": null,
@@ -230,12 +258,36 @@
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-saliba-street"
   },
   {
+   "name_en": "Al-Suyufiyya Street",
+   "name_ar": "شارع السيوفية",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-suyufiyya-street"
+  },
+  {
    "name_en": "Amada Temples",
    "name_ar": "معابد عمدا",
    "planner_key": null,
    "candidates": [],
    "reason": "no_exact_match",
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/amada-temples"
+  },
+  {
+   "name_en": "Aswan",
+   "name_ar": "أسوان",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/aswan"
+  },
+  {
+   "name_en": "Ayn Shams City",
+   "name_ar": "مدينة عين شمس",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/ayn-shams-city"
   },
   {
    "name_en": "Deir al-Bahari",
@@ -306,6 +358,14 @@
    "candidates": [],
    "reason": "no_exact_match",
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/salah-al-din-square"
+  },
+  {
+   "name_en": "Shali village in Siwa Oasis",
+   "name_ar": "قرية شالي بواحة سيوة",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/shali-village-in-siwa-oasis"
   },
   {
    "name_en": "Tell Basta",
@@ -381,6 +441,14 @@
    "source_url": "https://egymonuments.gov.eg/en/museums/royal-jewelry-museum"
   },
   {
+   "name_en": "Ahmad Ibn Tulun Mosque",
+   "name_ar": "جامع أحمد بن طولون",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/ahmad-ibn-tulun-mosque"
+  },
+  {
    "name_en": "Al-Aqmar Mosque",
    "name_ar": "جامع الأقمر",
    "planner_key": null,
@@ -397,12 +465,52 @@
    "source_url": "https://egymonuments.gov.eg/en/monuments/amada-temple"
   },
   {
+   "name_en": "Aswan Cemetery",
+   "name_ar": "جبانة أسوان",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/aswan-cemetery"
+  },
+  {
    "name_en": "Bagawat Cemetery",
    "name_ar": "جبانة البجوات",
    "planner_key": null,
    "candidates": [],
    "reason": "no_exact_match",
    "source_url": "https://egymonuments.gov.eg/en/monuments/bagawat-cemetery"
+  },
+  {
+   "name_en": "Church of Saint Sergius and Bacchus",
+   "name_ar": "كنيسة أبي سرجة",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/church-of-saint-sergius-and-bacchus"
+  },
+  {
+   "name_en": "Citadel Prison",
+   "name_ar": "سجن القلعة",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/citadel-prison"
+  },
+  {
+   "name_en": "Dier El Ballas",
+   "name_ar": "دير البلاص",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/dier-el-ballas"
+  },
+  {
+   "name_en": "Eastern and Western Cemeteries",
+   "name_ar": "الجبانتان الشرقية والغربية",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/eastern-and-western-cemeteries"
   },
   {
    "name_en": "Hammam of Sultan Inal",
@@ -445,6 +553,14 @@
    "source_url": "https://egymonuments.gov.eg/en/monuments/isis-temple"
   },
   {
+   "name_en": "Joseph's Well",
+   "name_ar": "بئر يوسف",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/josephs-well"
+  },
+  {
    "name_en": "Madrasa and Khanaqah of Sultan al-Zahir Barquq",
    "name_ar": "مدرسة وخانقاة السلطان الظاهر برقوق",
    "planner_key": null,
@@ -461,12 +577,52 @@
    "source_url": "https://egymonuments.gov.eg/en/monuments/madrasa-and-mausoleum-of-al-salih-nagm-al-din-ayyub"
   },
   {
+   "name_en": "Madrasa of Sultan al-Ashraf Barsbay",
+   "name_ar": "مدرسة السلطان الأشرف برسباي",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/madrasa-of-sultan-al-ashraf-barsbay"
+  },
+  {
+   "name_en": "Madrasa of Sultan al-Ghuri",
+   "name_ar": "مدرسة السلطان الغوري",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/madrasa-of-sultan-al-ghuri"
+  },
+  {
    "name_en": "Madrasa, Mausaleum, and Bimaristan of al-Mansur Qalawun",
    "name_ar": "مدرسة وضريح وبيمارستان المنصور قلاوون",
    "planner_key": null,
    "candidates": [],
    "reason": "no_exact_match",
    "source_url": "https://egymonuments.gov.eg/en/monuments/madrasa-mausaleum-and-bimaristan-of-al-mansur-qalawun"
+  },
+  {
+   "name_en": "Maimonides Synagogue",
+   "name_ar": "معبد موسى بن ميمون",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/maimonides-synagogue"
+  },
+  {
+   "name_en": "Maq'ad of Mamay al-Sayfi",
+   "name_ar": "مقعد ماماي السيفي",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/maqad-of-mamay-al-sayfi"
+  },
+  {
+   "name_en": "Monastery of the Syrians",
+   "name_ar": "دير السريان",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/monastery-of-the-syrians"
   },
   {
    "name_en": "Mosque and Madrasa of Sultan Hasan",
@@ -485,12 +641,60 @@
    "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-and-madrasa-of-al-nasir-muhammad-ibn-qalawun-1"
   },
   {
+   "name_en": "Mosque and Sabil-Kuttab of Shaykh Ali al-Mutahhar",
+   "name_ar": "مسجد وسبيل وكُتَّاب الشيخ علي المُطَهَر",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-and-sabil-of-al-shaykh-ali-al-mutahhar"
+  },
+  {
+   "name_en": "Mosque of Sulayman Pasha al-Khadim “Saraya al-Jabal mosque”",
+   "name_ar": "جامع سليمان باشا الخادم \"سارية الجبل\"",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-of-sulayman-pasha-al-khadim-saraya-al-jabal-mosque"
+  },
+  {
+   "name_en": "Mosque of Sultan al-Mu’ayyad Shaykh",
+   "name_ar": "جامع السلطان المؤيد شيخ",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/al-muayyad-sheikh-mosque"
+  },
+  {
+   "name_en": "Mosque of al-Fakahani",
+   "name_ar": "جامع الفكهاني",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-of-al-fakahani"
+  },
+  {
    "name_en": "Mosque of al-Hakim bi-Amr Allah",
    "name_ar": "جامع الحاكم بأمر الله",
    "planner_key": null,
    "candidates": [],
    "reason": "no_exact_match",
    "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-of-al-hakim-bi-amr-allah"
+  },
+  {
+   "name_en": "Mosque of al-Zahir Baybars",
+   "name_ar": "جامع السلطان الظاهر بيبرس",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-of-al-zahir-baybars"
+  },
+  {
+   "name_en": "Mosque, Khanqa, and Madrasa of Sultan Farag ibn Barquq in the Mamluk Cemetery",
+   "name_ar": "مسجد وخانقاه ومدرسة فرج بن برقوق بجبانة المماليك",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/mosque-khanqa-and-madrasa-of-sultan-farag-ibn-barquq-in-the-mamluk-cemetery"
   },
   {
    "name_en": "Muhammad Ali Mosque",
@@ -501,12 +705,52 @@
    "source_url": "https://egymonuments.gov.eg/en/monuments/muhammad-ali-mosque"
   },
   {
+   "name_en": "Muhammad Ali Palace in shubra",
+   "name_ar": "قصر محمد على بشبرا",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/muhammad-ali-palace-in-shubra"
+  },
+  {
    "name_en": "New Kingdom Cemetery",
    "name_ar": "جبانة الدولة الحديثة بسقارة",
    "planner_key": null,
    "candidates": [],
    "reason": "no_exact_match",
    "source_url": "https://egymonuments.gov.eg/en/monuments/new-kingdom-cemetery"
+  },
+  {
+   "name_en": "New Kingdom Cemetery in Gebel Al-Silsila",
+   "name_ar": "مقابر الدولة الحديثة بجبل السلسلة",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/new-kingdom-cemetery-in-gebel-al-silsila"
+  },
+  {
+   "name_en": "Nile Stelae",
+   "name_ar": "لوحات النيل",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/nile-stelae"
+  },
+  {
+   "name_en": "Palace of King Amenemhat III",
+   "name_ar": "قصر الملك امنمحات الثالث",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/palace-of-king-amenemhat-iii"
+  },
+  {
+   "name_en": "Prince Taz Palace",
+   "name_ar": "قصر الأمير طاز",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/prince-taz-palace"
   },
   {
    "name_en": "Pyramid Complex of Menkaure",
@@ -517,12 +761,28 @@
    "source_url": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-menkaure"
   },
   {
+   "name_en": "Pyramid Complex of Teti",
+   "name_ar": "المجموعة الهرمية لتتي",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-teti"
+  },
+  {
    "name_en": "Rawda Island Nilometer",
    "name_ar": "مقياس النيل بجزيرة الروضة",
    "planner_key": null,
    "candidates": [],
    "reason": "no_exact_match",
    "source_url": "https://egymonuments.gov.eg/en/monuments/rawda-island-nilometer"
+  },
+  {
+   "name_en": "Royal Stelae",
+   "name_ar": "اللوحات الملكية",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/royal-stelae"
   },
   {
    "name_en": "Sabil Umm Abbas",
@@ -533,12 +793,28 @@
    "source_url": "https://egymonuments.gov.eg/en/monuments/sabil-umm-abbas"
   },
   {
+   "name_en": "Sabil of al-Amir Shaykhu",
+   "name_ar": "سبيل الأمير شيخو",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/sabil-of-al-amir-shaykhu"
+  },
+  {
    "name_en": "Sabil-Kuttab of Abd al-Rahman Katkhuda",
    "name_ar": "سبيل وكتاب عبد الرحمن كتخدا",
    "planner_key": null,
    "candidates": [],
    "reason": "no_exact_match",
    "source_url": "https://egymonuments.gov.eg/en/monuments/sabil-kuttab-of-abd-al-rahman-katkhuda"
+  },
+  {
+   "name_en": "Sabil-Kuttab of Muhammad Ali",
+   "name_ar": "سبيل وكُتَّاب محمد علي",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/sabil-of-muhammad-ali"
   },
   {
    "name_en": "Sabil-kuttab of Nafisa al-Bayda",
@@ -549,12 +825,55 @@
    "source_url": "https://egymonuments.gov.eg/en/monuments/sabil-kuttab-of-nafisa-al-bayda"
   },
   {
+   "name_en": "Samiha Kamil Palace",
+   "name_ar": "قصر الأميرة سميحة كامل",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/samiha-kamil-palace"
+  },
+  {
+   "name_en": "Speos of Horemheb",
+   "name_ar": "معبد حورمحب",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/speos-of-horemheb"
+  },
+  {
+   "name_en": "Statue of Queen Meritamun",
+   "name_ar": "تمثال الملكة \" مريت آمون \"",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/statue-of-queen-meritamun"
+  },
+  {
+   "name_en": "Sulayman Agha al-Silahdar Mosque",
+   "name_ar": "جامع سليمان أغا السلحدار",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/sulayman-agha-al-silahdar-mosque-1"
+  },
+  {
    "name_en": "Sultan al-Nasir Muhammad Mosque",
    "name_ar": "مسجد الناصر محمد بن قلاوون",
    "planner_key": null,
    "candidates": [],
    "reason": "no_exact_match",
    "source_url": "https://egymonuments.gov.eg/en/monuments/sultan-al-nasir-muhammad-mosque"
+  },
+  {
+   "name_en": "Temple of Amenhotep II",
+   "name_ar": "معبد الملك أمنحتب الثاني",
+   "planner_key": null,
+   "candidates": [
+    "osm-way115780901",
+    "osm-way115784211"
+   ],
+   "reason": "ambiguous_name",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/temple-of-amenhotep-ii"
   },
   {
    "name_en": "Temple of Amenhotep III at Wadi Hilal",
@@ -597,6 +916,14 @@
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-architectural-complex-of-prince-youssef-kamal"
   },
   {
+   "name_en": "The Bent Pyramid",
+   "name_ar": "الهرم المنحني",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-bent-pyramid"
+  },
+  {
    "name_en": "The Cemetery of Shatby",
    "name_ar": "جبانة الشاطبي",
    "planner_key": null,
@@ -611,6 +938,14 @@
    "candidates": [],
    "reason": "no_exact_match",
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-church-of-the-burning-bush"
+  },
+  {
+   "name_en": "The Fatimid Mosque",
+   "name_ar": "المسجد الفاطمي",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-fatimid-mosque"
   },
   {
    "name_en": "The Great Pyramid",
@@ -630,6 +965,57 @@
    ],
    "reason": "ambiguous_name",
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-great-sphinx"
+  },
+  {
+   "name_en": "The Hanging Church",
+   "name_ar": "الكنيسة المعلقة بمصر القديمة",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-hanging-church"
+  },
+  {
+   "name_en": "The Library of Saint Catherine’s Monastery",
+   "name_ar": "مكتبة دير سانت كاترين",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-library-of-saint-catherine-s-monastery"
+  },
+  {
+   "name_en": "The Mosque of ‘Amr ibn al-‘As",
+   "name_ar": "جامع عمرو بن العاص",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-mosque-of-amr-ibn-al-as"
+  },
+  {
+   "name_en": "The Red Monastery",
+   "name_ar": "الدير الأحمر",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-red-monastery"
+  },
+  {
+   "name_en": "The Red Pyramid",
+   "name_ar": "الهرم الأحمر",
+   "planner_key": null,
+   "candidates": [
+    "osm-way39918835",
+    "wd-Q135332"
+   ],
+   "reason": "ambiguous_name",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-red-pyramid"
+  },
+  {
+   "name_en": "The Roman well",
+   "name_ar": "البئر الروماني",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-roman-well"
   },
   {
    "name_en": "The Southern Tomb",
@@ -656,12 +1042,108 @@
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-takeyya-mawlawiyya"
   },
   {
+   "name_en": "The Temple of Bastet",
+   "name_ar": "معبد باستت",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-temple-of-bastet"
+  },
+  {
+   "name_en": "The Tomb of Baqet III",
+   "name_ar": "مقبرة باقت الثالث",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-baqet-iii"
+  },
+  {
+   "name_en": "The Tomb of Hem Min",
+   "name_ar": "مقبرة حم مين",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-hem-min"
+  },
+  {
+   "name_en": "The Tomb of Hesi Min",
+   "name_ar": "مقبرة حِسي مين",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-hesi-min"
+  },
+  {
+   "name_en": "The Tomb of Ka Hep / Theti Iker",
+   "name_ar": "مقبرة كا حِب / ثتي اقر",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-ka-hep-theti-iker"
+  },
+  {
+   "name_en": "The Tomb of Khety",
+   "name_ar": "مقبرة خيتي",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-khety"
+  },
+  {
+   "name_en": "The Tomb of Khnumhotep II",
+   "name_ar": "مقبرة خنوم حتب الثاني",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-khnumhotep-ii"
+  },
+  {
+   "name_en": "The Tomb of Nehwet Desher /Meri",
+   "name_ar": "مقبرة نهويت دشر /مري",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-nehwet-desher-meri"
+  },
+  {
+   "name_en": "The Tomb of Shepsipumin / Kheni",
+   "name_ar": "مقبرة شبسي بو مين / خِني",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-shepsipumin-kheni"
+  },
+  {
    "name_en": "The Unfinished Obelisk",
    "name_ar": "المسلة الناقصة",
    "planner_key": null,
    "candidates": [],
    "reason": "no_exact_match",
    "source_url": "https://egymonuments.gov.eg/en/monuments/the-unfinished-obelisk"
+  },
+  {
+   "name_en": "The Walls of Cairo",
+   "name_ar": "أســــــــوار القــاهـــــــرة",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-walls-of-cairo"
+  },
+  {
+   "name_en": "The complex of Sultan Qayitbay in the Mamluk Cemetery.",
+   "name_ar": "مجموعة السلطان قايتباي بصحراء المماليك",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-complex-of-sultan-qayitbay-in-the-mamluk-cemetery"
+  },
+  {
+   "name_en": "The towers Citadel of Salah al-Din Ayyubi",
+   "name_ar": "أبراج قلعة صلاح الدين الأيوبي",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/the-towers-citadel-of-salah-al-din-ayyubi"
   },
   {
    "name_en": "Tomb of Ahmose Son of Ibana",
@@ -672,12 +1154,36 @@
    "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-ahmose-son-of-ibana"
   },
   {
+   "name_en": "Tomb of Amenhotep Rabuia (TT 416) (Father) Tomb of Samut (TT 417) (Son) Eighteenth Dynasty",
+   "name_ar": "مقبرة أمنحتب رابويا (الأب) رقم (416 TT) مقبرة ساموت (الإبن) رقم (417 TT) الأسرة الثامنة عشرة",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/amenhotep-rabuia-and-his-son-samut-tomb"
+  },
+  {
+   "name_en": "Tomb of Khufukhaf I",
+   "name_ar": "مقبرة خوفو خع إف الأول",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-khufukhaf-i"
+  },
+  {
    "name_en": "Tomb of Paheri",
    "name_ar": "مقبرة باحري",
    "planner_key": null,
    "candidates": [],
    "reason": "no_exact_match",
    "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-paheri"
+  },
+  {
+   "name_en": "Tomb of Penniut",
+   "name_ar": "مقبرة بِنيوت",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-penniut"
   },
   {
    "name_en": "Tomb of Queen Meresankh III",
@@ -718,6 +1224,22 @@
    "candidates": [],
    "reason": "no_exact_match",
    "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-sety-i-kv17"
+  },
+  {
+   "name_en": "Tomb of the Two Brothers Niankh‑Khnum and Khnumhotep",
+   "name_ar": "مقبرة الأخوين ني عنخ خنوم وخنوم حتب",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-the-two-brothers-niankh-khnum-and-khnumhotep"
+  },
+  {
+   "name_en": "Wikala of Nafisa al-Bayda",
+   "name_ar": "وكالة نفيسة البيضا",
+   "planner_key": null,
+   "candidates": [],
+   "reason": "no_exact_match",
+   "source_url": "https://egymonuments.gov.eg/en/monuments/wikala-of-nafisa-al-bayda"
   },
   {
    "name_en": "Workers’ Town and Cemetery",
