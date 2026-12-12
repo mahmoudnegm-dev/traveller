@@ -22468,6 +22468,18 @@ def room_permissions(room_id):
                 "code": "auth_required"
             }), 401
 
+        # The public room every account is in has no row of its own, so it
+        # answers with the defaults instead of reading as a missing chat.
+        if room_id == GLOBAL_ROOM:
+
+            return jsonify({
+                "status": "success",
+                "room_id": room_id,
+                "permissions": group_permissions({}),
+                "values": list(GROUP_PERMISSION_VALUES),
+                "you": group_abilities({}, username)
+            }), 200
+
         row = room_row_or_none(room_id)
 
         if not row:
@@ -29424,6 +29436,15 @@ def room_announcement_route(room_id):
                 "message": "Sign in to see the group.",
                 "code": "auth_required"
             }), 401
+
+        if room_id == GLOBAL_ROOM:
+
+            return jsonify({
+                "status": "success",
+                "room_id": room_id,
+                "announcement": None,
+                "can_announce": is_admin()
+            }), 200
 
         row = room_row_or_none(room_id)
 
