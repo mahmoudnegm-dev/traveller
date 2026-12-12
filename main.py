@@ -19718,6 +19718,71 @@ def admin_accounts():
     }), 200
 
 
+@app.route('/api/admin/messages/<msg_id>/purge', methods=['POST'])
+
+
+def admin_purge_message(msg_id):
+    """Remove one chat message for good, with the reason on the record.
+
+    Section 16 hides a message and keeps the row so the room shows a gap. A
+    test account's message has no place in a real conversation, and a
+    tombstone keeps it in the history it was never part of, so this removes
+    the row itself. It answers for one message by id and nothing else.
+    """
+    admin, error = admin_or_forbidden()
+
+    if error:
+        return error
+
+    data = request.get_json(silent=True) or {}
+    reason = (data.get('reason') or '').strip()
+
+    if not reason:
+        return jsonify({
+            "status": "error",
+            "message": "Say why this message is being removed.",
+            "field": "reason"
+        }), 400
+
+    try:
+        oid = ObjectId(msg_id)
+    except Exception:
+        return jsonify({
+            "status": "error",
+            "message": "No such message."
+        }), 404
+
+    message = mongo.db.community_messages.find_one({"_id": oid})
+
+    if not message:
+        return jsonify({
+            "status": "error",
+            "message": "No such message."
+        }), 404
+
+    # Replies point at this row, so they go with it rather than hang on a
+    # parent that no longer exists.
+    replies = mongo.db.community_messages.delete_many({"reply_to": str(oid)}).deleted_count
+
+    mongo.db.community_messages.delete_one({"_id": oid})
+
+    audit(admin, "message.purge", {"_id": oid, "username": message.get('username')}, {
+        "reason": reason,
+        "room": message.get('room'),
+        "author": message.get('username'),
+        "excerpt": (message.get('message') or '')[:120],
+        "replies_removed": replies
+    })
+
+    return jsonify({
+        "status": "success",
+        "message_id": str(oid),
+        "author": message.get('username'),
+        "room": message.get('room'),
+        "replies_removed": replies
+    }), 200
+
+
 @app.route('/api/admin/posts/<post_id>/delete', methods=['POST'])
 def admin_delete_post(post_id):
     """
