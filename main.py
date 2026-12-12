@@ -30423,32 +30423,47 @@ def gate_saved_plans(user):
 
 
 def plan_days_of(fields):
-    """The number of days a save is asking for, or None when it says none."""
+    """
+    The number of days a save is asking for, or None when it says none.
+
+    The planner's request payload carries interests, travellers and places but
+    no day count, so reading only request.days let a free account save a
+    seven-day trip while the tier advertises five. The plan itself carries its
+    days, and that is the figure the tier is checked against.
+    """
     saved = fields.get('request')
 
-    if not isinstance(saved, dict):
+    if isinstance(saved, dict):
 
-        return None
+        days = saved.get('days')
 
-    days = saved.get('days')
+        if not isinstance(days, bool):
 
-    if isinstance(days, bool):
+            try:
 
-        return None
+                days = int(days)
 
-    try:
+            except (TypeError, ValueError):
 
-        days = int(days)
+                days = None
 
-    except (TypeError, ValueError):
+            if days is not None and days >= 1:
 
-        return None
+                return days
 
-    if days < 1:
+    plan = fields.get('plan')
 
-        return None
+    if isinstance(plan, dict):
 
-    return days
+        for key in ('days', 'itinerary'):
+
+            seq = plan.get(key)
+
+            if isinstance(seq, list) and seq:
+
+                return len(seq)
+
+    return None
 
 
 def gate_plan_days(user, fields):
