@@ -29968,6 +29968,88 @@ def place_by_id(place_id):
     return (index.get('_by_id') or {}).get(wanted)
 
 
+@app.route('/api/places/search', methods=['GET'])
+def places_search_public():
+    """Name search across the whole index, for the review picker.
+
+    The governorate listing answers one governorate at a time, which is right
+    for browsing and wrong for "which place is this review about". This looks
+    at every record by its English or Arabic name and answers the short list
+    the picker shows.
+    """
+    try:
+
+        query = (request.args.get('q') or request.args.get('query') or '').strip()
+
+        if len(query) < 2:
+
+            return jsonify({"status": "success", "count": 0, "places": []}), 200
+
+        try:
+
+            limit = int(request.args.get('limit') or 8)
+
+        except (TypeError, ValueError):
+
+            limit = 8
+
+        limit = max(1, min(limit, 20))
+
+        index = places_index()
+        wanted = fold_for_search(query)
+        named = []
+        near = []
+
+        for place in index.get('places', []):
+
+            name = fold_for_search(place.get('name'))
+            name_ar = fold_for_search(place.get('name_ar'))
+
+            if wanted in name or (name_ar and wanted in name_ar):
+
+                named.append(place)
+                continue
+
+            if len(wanted) >= 3:
+
+                city = fold_for_search(place.get('nearest_city'))
+                city_ar = fold_for_search(place.get('nearest_city_ar'))
+
+                if wanted in city or (city_ar and wanted in city_ar):
+
+                    near.append(place)
+
+        named.sort(key=lambda p: (0 if fold_for_search(p.get('name')).startswith(wanted) else 1, fold_for_search(p.get('name_ar')) or fold_for_search(p.get('name'))))
+        near.sort(key=lambda p: fold_for_search(p.get('name_ar')) or fold_for_search(p.get('name')))
+
+        rows = (named + near)[:limit]
+
+        return jsonify({
+            "status": "success",
+            "count": len(rows),
+            "places": [{
+                "id": place.get('id'),
+                "name": place.get('name'),
+                "name_ar": place.get('name_ar') or '',
+                "governorate": place.get('governorate'),
+                "nearest_city": place.get('nearest_city') or '',
+                "nearest_city_ar": place.get('nearest_city_ar') or ''
+            } for place in rows]
+        }), 200
+
+    except PlacesIndexMissing:
+
+        return jsonify({
+            "status": "error",
+            "message": "The places dataset is not loaded.",
+            "code": "places_unavailable"
+        }), 503
+
+    except Exception as e:
+
+        return server_error(e)
+
+
 @app.route('/api/places/governorates', methods=['GET'])
 def places_governorates():
     """Every governorate with how many places it holds, plus the outside group."""
