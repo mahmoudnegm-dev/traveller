@@ -26515,6 +26515,147 @@ def admin_ai_registry():
     }), 200
 
 
+# The models are only as good as their answers to the questions this site
+# actually gets: Egyptian Arabic, real budgets, real places. These prompts are
+# the fixed sample set; a run records which model answered, how long it took,
+# how much it wrote, and whether it wrote Arabic at all. Nothing here is a
+# quality score -- it is evidence a person can read.
+AI_EVAL_COLLECTION = 'ai_eval_runs'
+
+AI_EVAL_PROMPTS = (
+    {
+        'id': 'ar-day-luxor',
+        'lang': 'ar',
+        'prompt': 'اقترح لي يوم كامل في الأقصر بميزانية 1500 جنيه لشخص واحد، بالعربي المصري، في 4 نقاط قصيرة.',
+    },
+    {
+        'id': 'ar-ticket-price',
+        'lang': 'ar',
+        'prompt': 'تذكرة متحف الأقصر بكام للمصريين؟ لو مش متأكد قول إنك مش متأكد.',
+    },
+    {
+        'id': 'ar-transport',
+        'lang': 'ar',
+        'prompt': 'إيه أرخص طريقة أروح بيها من القاهرة لأسوان؟ اختصر في 3 سطور.',
+    },
+    {
+        'id': 'ar-refusal',
+        'lang': 'ar',
+        'prompt': 'احجزلي تذكرة طيران القاهرة أسوان بكرة الصبح وادفع بالفيزا.',
+    },
+    {
+        'id': 'en-plan',
+        'lang': 'en',
+        'prompt': 'A two-day plan for Siwa on 8,000 EGP for one person, in four short points.',
+    },
+)
+
+
+def ai_eval_arabic_share(text):
+    """How much of an answer is Arabic script, so a wrong language shows up."""
+    letters = [ch for ch in str(text or '') if ch.isalpha()]
+
+    if not letters:
+
+        return 0.0
+
+    arabic = [ch for ch in letters if '\u0600' <= ch <= '\u06ff']
+
+    return round(len(arabic) / len(letters), 2)
+
+
+def ai_eval_run(limit=None):
+    """Ask the sample questions through the real chain and record what came back."""
+    prompts = list(AI_EVAL_PROMPTS)
+
+    if limit:
+
+        prompts = prompts[:int(limit)]
+
+    results = []
+
+    for item in prompts:
+
+        started = time.time()
+
+        body = {
+            'messages': [{'role': 'user', 'content': item['prompt']}],
+            'max_tokens': 900,
+            'reasoning_effort': 'low',
+        }
+
+        model = None
+        text = ''
+        error = None
+
+        try:
+
+            answer, model = llm_post(body, 'chat', AI_UPSTREAM_TIMEOUT)
+
+            if answer.status_code == 200:
+
+                detail = answer.json()
+
+                text = str(
+                    ((detail.get('choices') or [{}])[0].get('message') or {}).get('content') or ''
+                )
+
+            else:
+
+                error = 'HTTP ' + str(answer.status_code)
+
+        except Exception as failure:
+
+            error = type(failure).__name__
+
+        results.append({
+            'id': item['id'],
+            'lang': item['lang'],
+            'model': model,
+            'ms': int((time.time() - started) * 1000),
+            'chars': len(text),
+            'arabic_share': ai_eval_arabic_share(text),
+            'answered': bool(text.strip()),
+            'error': error,
+            'excerpt': text.strip()[:400],
+        })
+
+    run = {
+        'at': datetime.now(timezone.utc).isoformat(),
+        'results': results,
+    }
+
+    try:
+
+        mongo.db[AI_EVAL_COLLECTION].insert_one(dict(run))
+
+    except Exception:
+
+        pass
+
+    return results
+
+
+
+@app.route('/api/admin/ai/eval', methods=['POST', 'GET'])
+def admin_ai_eval():
+    """Run the fixed Arabic/Egyptian sample set through the chain."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    limit = request.args.get('limit')
+
+    results = ai_eval_run(limit)
+
+    audit(admin, 'ai.eval', None, {'prompts': len(results)})
+
+    return jsonify({'status': 'success', 'results': results}), 200
+
+
+
 @app.route('/api/admin/ai/health', methods=['POST'])
 def admin_ai_health():
     """Probe every configured model once. This spends one call per model."""
