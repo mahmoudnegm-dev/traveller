@@ -9195,6 +9195,28 @@ def forum_edit_post(post_id):
 
             changes['title'] = title
 
+        # A review's rating is part of what its author said, so they may change
+        # it. The place it is attached to does not move.
+        if 'rating' in data and (post.get('kind') or '') == 'review':
+
+            try:
+
+                rating = int(data.get('rating'))
+
+            except (TypeError, ValueError):
+
+                rating = 0
+
+            if rating < 1 or rating > 5:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Give the place a rating from 1 to 5.",
+                    "field": "rating"
+                }), 400
+
+            changes['rating'] = rating
+
         if not changes:
 
             return jsonify({
@@ -9214,6 +9236,61 @@ def forum_edit_post(post_id):
         return jsonify({
             "status": "success",
             "data": build_post_response(updated, user.get('username'))
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route('/api/community/posts/<post_id>/helpful', methods=['POST', 'OPTIONS'])
+def forum_helpful(post_id):
+    """Mark a review helpful, or take the mark back. One account, one vote."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    try:
+
+        post, error = forum_post_or_error(post_id)
+
+        if error:
+
+            return error
+
+        user = getattr(g, 'current_user', None)
+
+        if not user:
+
+            return jsonify({"status": "error", "message": "Sign in first."}), 401
+
+        if (post.get('kind') or '') != 'review':
+
+            return jsonify({
+                "status": "error",
+                "message": "Only a review can be marked helpful.",
+                "code": "not_a_review"
+            }), 400
+
+        me = user.get('username')
+
+        votes = [v for v in (post.get('helpful') or []) if v != me]
+
+        mine = len(votes) == len(post.get('helpful') or [])
+
+        if mine:
+
+            votes.append(me)
+
+        mongo.db.community_posts.update_one(
+            {"_id": post['_id']},
+            {"$set": {"helpful": votes}}
+        )
+
+        return jsonify({
+            "status": "success",
+            "helpful": mine,
+            "count": len(votes)
         }), 200
 
     except Exception as e:
@@ -32573,6 +32650,72 @@ def place_community(place_id):
 
 
 
+def review_card(row, me, place_id):
+    """One review as the place page shows it: the words, the stars, the marks."""
+    card = build_post_response(row)
+
+    me = str(me or '')
+
+    votes = row.get('helpful') or []
+
+    card['helpful_count'] = len(votes)
+    card['helpful_mine'] = bool(me) and me in votes
+    card['mine'] = bool(me) and row.get('username') == me
+    card['visited_per_plan'] = reviewer_visited_per_plan(row.get('username'), place_id)
+
+    return card
+
+
+def reviewer_visited_per_plan(username, place_id):
+    """True when this account saved a plan that held this place and the trip is over.
+
+    That is the only visit this platform can actually evidence: the plan is theirs,
+    the dates are theirs, and the dates have passed. It is not proof of entry, so
+    the page calls it what it is.
+    """
+    if not username or not place_id:
+
+        return False
+
+    try:
+
+        for plan in mongo.db.community_plans.find({"owner": username}).limit(20):
+
+            if plan_trip_summary(plan).get('status') != 'past':
+
+                continue
+
+            body = plan.get('plan')
+
+            if isinstance(body, str):
+
+                try:
+
+                    body = json.loads(body)
+
+                except Exception:
+
+                    body = {}
+
+            if not isinstance(body, dict):
+
+                continue
+
+            for day in (body.get('plan') or []):
+
+                for stop in (day.get('stops') or []):
+
+                    if str(stop.get('id') or '') == str(place_id):
+
+                        return True
+
+    except Exception:
+
+        return False
+
+    return False
+
+
 @app.route('/api/places/<place_id>/reviews', methods=['GET'])
 def place_reviews(place_id):
     """A place's reviews and its average, readable without an account.
@@ -32602,6 +32745,10 @@ def place_reviews(place_id):
             limit = 20
 
         limit = max(1, min(limit, 50))
+
+        # Reading reviews needs no account; a signed-in reader still sees which
+        # review is theirs and whether they already marked one helpful.
+        me = actor_username()
 
         query = {
             "kind": "review",
@@ -32645,7 +32792,7 @@ def place_reviews(place_id):
             "count": count,
             "average": average,
             "distribution": distribution,
-            "reviews": [build_post_response(row) for row in rows]
+            "reviews": [review_card(row, me, place.get('id')) for row in rows]
         }), 200
 
     except Exception as e:
