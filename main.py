@@ -10354,7 +10354,9 @@ def plan_trip_summary(plan):
 
             start_date = None
 
-    today = datetime.utcnow().date()
+    # The countdown is read by a person in Egypt, so the day it counts from is
+    # the Egyptian day, not the UTC one (they differ for two hours a night).
+    today = (datetime.utcnow() + timedelta(hours=2)).date()
 
     status = 'undated'
     days_until = None
