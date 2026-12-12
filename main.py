@@ -32368,6 +32368,32 @@ def create_inquiry():
     return jsonify({'status': 'success', 'data': {'inquiry_id': str(result.inserted_id)}}), 201
 
 
+@app.route('/api/admin/inquiries/<inquiry_id>', methods=['DELETE'])
+def admin_inquiry_delete(inquiry_id):
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    object_id = safe_object_id(inquiry_id)
+
+    if not object_id:
+
+        return jsonify({'status': 'error', 'message': 'invalid inquiry id'}), 400
+
+    removed = mongo.db[INQUIRIES_COLLECTION].delete_one({'_id': object_id})
+
+    if not removed.deleted_count:
+
+        return jsonify({'status': 'error', 'message': 'inquiry not found'}), 404
+
+    audit(admin, 'inquiry.delete', inquiry_id, None)
+
+    return jsonify({'status': 'success', 'data': {'inquiry_id': inquiry_id, 'deleted': True}}), 200
+
+
+
 @app.route('/api/admin/inquiries', methods=['GET'])
 def admin_inquiries():
     admin, error = admin_or_forbidden()
