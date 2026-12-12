@@ -32183,13 +32183,15 @@ def partners_public():
 def admin_partners():
     admin, error = admin_or_forbidden()
 
-    if error:
 
-        return error
-
+    # A browser preflight carries no token, so it is answered before the gate.
     if request.method == 'OPTIONS':
 
         return make_response('', 204)
+
+    if error:
+
+        return error
 
     if request.method == 'GET':
 
@@ -32249,13 +32251,15 @@ def admin_partners():
 def admin_partner_one(partner_id):
     admin, error = admin_or_forbidden()
 
-    if error:
 
-        return error
-
+    # A browser preflight carries no token, so it is answered before the gate.
     if request.method == 'OPTIONS':
 
         return make_response('', 204)
+
+    if error:
+
+        return error
 
     object_id = safe_object_id(partner_id)
 
