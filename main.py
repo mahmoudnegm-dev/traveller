@@ -32384,6 +32384,64 @@ def place_distance_km(a, b):
     return round(2 * radius * math.asin(min(1.0, math.sqrt(h))), 2)
 
 
+@app.route('/api/places/<place_id>/qr.svg', methods=['GET'])
+def place_qr(place_id):
+    """A QR code that opens this place's page.
+
+    Printed on a sign at the site or handed out at a desk, it opens the page the
+    visitor is standing in front of. The code is drawn here, not fetched from a
+    QR service: the URL of a place page is not something to hand to a third party.
+    """
+    try:
+
+        place = place_by_id(place_id)
+
+        if not place:
+
+            return jsonify({
+                "status": "error",
+                "message": "No place with that id.",
+                "code": "unknown_place"
+            }), 404
+
+        base = (os.environ.get('PUBLIC_SITE_URL') or request.args.get('base') or '').strip().rstrip('/')
+
+        if not base:
+
+            base = request.host_url.rstrip('/')
+
+        target = base + '/destination.html?id=' + urllib.parse.quote(str(place.get('id') or place_id))
+
+        try:
+
+            import segno
+
+        except Exception:
+
+            return jsonify({
+                "status": "error",
+                "message": "QR codes are not available on this deployment.",
+                "code": "qr_unavailable"
+            }), 503
+
+        code = segno.make(target, error='m')
+
+        stream = io.BytesIO()
+        code.save(stream, kind='svg', scale=6, border=2, dark='#0b0f19', light='#ffffff')
+        svg = stream.getvalue().decode('utf-8')
+
+        response = make_response(svg, 200)
+        response.headers['Content-Type'] = 'image/svg+xml; charset=utf-8'
+        response.headers['Cache-Control'] = 'public, max-age=86400'
+
+        return response
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+
 @app.route('/api/places/<place_id>/guide', methods=['POST', 'OPTIONS'])
 def place_guide(place_id):
     """An AI historical guide for one place, built on that place's own record.
@@ -32425,12 +32483,16 @@ def place_guide(place_id):
         system = (
             "You are a historical guide for Egyptian heritage sites. Write in the "
             "language the reader asked for, in short paragraphs, without headings "
-            "or lists of numbers. Cover what the place is, why it matters, and "
-            "roughly when it was built. Never state ticket prices, opening hours, "
-            "phone numbers or booking links: the site carries those from official "
-            "pages and a guess here would be wrong. If you are not sure of a date "
-            "or a name, say that you are not sure instead of filling it in. Do not "
-            "invent inscriptions, measurements or legends."
+            "or lists. Say what kind of place it is, why places like it mattered, "
+            "and what a visitor should look at. "
+            "Hard rule: state no year, no century, no dynasty or reign, no pharaoh "
+            "or person name, no measurement, no count and no price unless that exact "
+            "fact appears in the record you were given. When the record does not "
+            "carry it, describe it in general terms instead of supplying a figure: "
+            "built over centuries by successive kings, not a century. Never state "
+            "ticket prices, opening hours, phone numbers or booking links. Do not "
+            "invent inscriptions or legends. A short honest guide is worth more "
+            "than a detailed one that might be wrong."
         )
 
         ask = (

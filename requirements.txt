@@ -9,3 +9,4 @@ dnspython
 werkzeug
 requests
 pywebpush
+segno>=1.6
