@@ -30884,6 +30884,62 @@ def place_by_id(place_id):
     return (index.get('_by_id') or {}).get(wanted)
 
 
+# Where the tourism rows came from, counted. A dataset is only as trustworthy
+# as the provenance it can show, so this route answers the question a reader
+# of a place page asks next: who says so, and has anyone checked it.
+@app.route('/api/places/sources', methods=['GET'])
+def places_sources_public():
+    try:
+
+        index = places_index()
+
+    except PlacesIndexMissing:
+
+        return jsonify({'status': 'error', 'message': 'places index missing'}), 503
+
+    by_id = index.get('_by_id') or {}
+
+    sources = {}
+    verification = {}
+    priced = 0
+
+    for row in by_id.values():
+
+        name = str(row.get('source') or 'unknown')
+
+        bucket = sources.setdefault(name, {'source': name, 'places': 0, 'licenses': {}})
+
+        bucket['places'] += 1
+
+        licence = str(row.get('license') or 'unknown')
+
+        bucket['licenses'][licence] = bucket['licenses'].get(licence, 0) + 1
+
+        state = str(row.get('verification') or 'unverified').lower()
+
+        verification[state] = verification.get(state, 0) + 1
+
+        if row.get('price'):
+
+            priced += 1
+
+    ordered = sorted(sources.values(), key=lambda item: item['places'], reverse=True)
+
+    return jsonify({
+        'status': 'success',
+        'places': len(by_id),
+        'with_price': priced,
+        'verification': verification,
+        'sources': ordered,
+        'note': (
+            'Counts are the index as built; a place is unverified unless its row',
+            'says otherwise, and a price is shown only where a source and the day',
+            'it was read are both stored.',
+        ),
+    }), 200
+
+
+
 @app.route('/api/places/search', methods=['GET'])
 def places_search_public():
     """Name search across the whole index, for the review picker.
