@@ -31156,11 +31156,27 @@ def priced_sites():
 
 
 def planner_price_for(place):
-    """The planner's priced row for this place, by name and then by distance."""
-    name = str(place.get('name') or '').strip().lower()
-    name_ar = str(place.get('name_ar') or '').strip()
-    nearest = None
-    nearest_km = None
+    """The planner's priced row for this place, by an exact name only.
+
+    A near name is not the same place: a ticket price attached to the wrong
+    temple is worse than no price, so a row is used only when the name matches
+    exactly after folding case, diacritics and the hamza forms, in either
+    language.
+    """
+    def fold(value):
+        text = str(value or '').strip().lower()
+
+        for pair in (('أ', 'ا'), ('إ', 'ا'), ('آ', 'ا'), ('ى', 'ي'), ('ة', 'ه')):
+
+            text = text.replace(pair[0], pair[1])
+
+        return ' '.join(text.split())
+
+    names = {fold(place.get('name')), fold(place.get('name_ar'))} - {''}
+
+    if not names:
+
+        return None
 
     for row in priced_sites():
 
@@ -31168,26 +31184,12 @@ def planner_price_for(place):
 
             continue
 
-        row_en = str(row.get('name_en') or '').strip().lower()
-        row_ar = str(row.get('name_ar') or '').strip()
-
-        if name and row_en and (name == row_en or name in row_en or row_en in name):
+        if {fold(row.get('name_en')), fold(row.get('name_ar'))} & names:
 
             return row
 
-        if name_ar and row_ar and name_ar == row_ar:
+    return None
 
-            return row
-
-        gap = place_distance_km(place, row)
-
-        if gap is not None and gap <= PLANNER_PRICE_MATCH_KM:
-
-            if nearest_km is None or gap < nearest_km:
-
-                nearest, nearest_km = row, gap
-
-    return nearest
 
 
 def place_price_block(place):
