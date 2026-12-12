@@ -30919,6 +30919,55 @@ class PlacesIndexMissing(Exception):
     pass
 
 
+PLACE_ALIASES_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), 'data', 'place_aliases.json'
+)
+
+PLACE_ALIASES_CACHE = {}
+
+
+def place_aliases():
+    """{dropped id: kept id} for index rows that describe the same place."""
+    if 'map' in PLACE_ALIASES_CACHE:
+
+        return PLACE_ALIASES_CACHE['map']
+
+    try:
+
+        with open(PLACE_ALIASES_FILE, encoding='utf-8') as handle:
+
+            aliases = json.load(handle).get('aliases') or {}
+
+    except Exception:
+
+        aliases = {}
+
+    PLACE_ALIASES_CACHE['map'] = aliases
+
+    return aliases
+
+
+def canonical_place_id(place_id):
+    """The id a merged row is read through."""
+    return place_aliases().get(str(place_id or '').strip(), str(place_id or '').strip())
+
+
+def place_id_family(place_id):
+    """A place id plus every merged id that now resolves to it."""
+    canonical = canonical_place_id(place_id)
+
+    family = [canonical]
+
+    for dropped, kept in place_aliases().items():
+
+        if kept == canonical and dropped not in family:
+
+            family.append(dropped)
+
+    return family
+
+
+
 OFFICIAL_PLACES_FILE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), 'data', 'official_places_added.json'
 )
@@ -31301,7 +31350,7 @@ def place_by_id(place_id):
 
         return None
 
-    return (index.get('_by_id') or {}).get(wanted)
+    return (index.get('_by_id') or {}).get(canonical_place_id(wanted))
 
 
 # Where the tourism rows came from, counted. A dataset is only as trustworthy
@@ -31947,7 +31996,7 @@ def place_reviews(place_id):
 
         query = {
             "kind": "review",
-            "place_id": place.get('id'),
+            "place_id": {"$in": place_id_family(place.get('id'))},
             "hidden": {"$ne": True}
         }
 
