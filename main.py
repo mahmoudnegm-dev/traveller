@@ -32247,7 +32247,7 @@ def admin_partners():
     return jsonify({'status': 'success', 'data': dict(partner_public(row), status=status)}), 201
 
 
-@app.route('/api/admin/partners/<partner_id>', methods=['PATCH', 'DELETE', 'OPTIONS'])
+@app.route('/api/admin/partners/<partner_id>', methods=['POST', 'PATCH', 'DELETE', 'OPTIONS'])
 def admin_partner_one(partner_id):
     admin, error = admin_or_forbidden()
 
