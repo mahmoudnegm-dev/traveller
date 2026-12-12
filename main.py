@@ -443,6 +443,14 @@ def llm_registry():
 # Which model goes first depends on what is being asked: the bubble wants the
 # cheap workhorse, a whole itinerary wants the quality tier while its 20 a day
 # last, and bulk classification wants the model with 14,400 a day.
+AI_TASK_CAPABILITY = {
+    'vision': 'vision',
+    'classify': 'chat',
+    'moderate': 'chat',
+    'plan': 'chat',
+    'chat': 'chat'
+}
+
 LLM_TASK_ORDER = {
     'chat': [
         'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite',
@@ -455,6 +463,16 @@ LLM_TASK_ORDER = {
         'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite',
         'nvidia/nemotron-3-ultra-550b-a55b:free', '@cf/openai/gpt-oss-120b',
         'command-a', 'openai/gpt-oss-120b', 'gemma-4-31b-it'
+    ],
+    # An image question may only go to a model that reads images.
+    'vision': [
+        'gemini-3.8-flash', 'gemini-3.6-flash',
+        'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'
+    ],
+    # Short safety and quality checks: the cheap, high-volume models.
+    'moderate': [
+        'gemma-4-31b-it', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite',
+        'openai/gpt-oss-120b', 'command-a'
     ],
     'classify': [
         'gemma-4-31b-it', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite',
@@ -472,6 +490,20 @@ def llm_chain(task='chat'):
     order = LLM_TASK_ORDER.get(task) or LLM_TASK_ORDER['chat']
 
     chain = [by_model[model] for model in order if model in by_model]
+
+    # A task that needs a capability only ever sees models that have it.
+    needed = AI_TASK_CAPABILITY.get(task)
+
+    if needed:
+
+        capable = [
+            entry for entry in chain
+            if needed in ((AI_MODEL_META.get(entry['model']) or {}).get('caps') or [])
+        ]
+
+        if capable:
+
+            chain = capable
 
     # Anything a future key adds that the order does not name yet still gets
     # used, after the models this project ranked.
@@ -924,6 +956,31 @@ def llm_call(entry, body, timeout, route='chat'):
     raise ValueError('unknown provider ' + str(provider))
 
 
+def llm_has_image(messages):
+    """True when any turn carries an image part, so only vision models may answer."""
+    for message in messages or []:
+
+        content = (message or {}).get('content')
+
+        if not isinstance(content, list):
+
+            continue
+
+        for part in content:
+
+            if not isinstance(part, dict):
+
+                continue
+
+            kind = str(part.get('type') or '').lower()
+
+            if 'image' in kind or 'inline_data' in part:
+
+                return True
+
+    return False
+
+
 def llm_shrink(body):
     """Drop the least useful context when a model says the prompt is too long.
 
@@ -982,6 +1039,10 @@ def llm_post(body, route, timeout):
     messages = body.get('messages') or []
 
     task = 'plan' if route == 'places' else 'chat'
+
+    if llm_has_image(messages):
+
+        task = 'vision'
     candidates = llm_chain(task)
 
     if budget == 'long':
@@ -25796,6 +25857,409 @@ def admin_group_moderator(room_id):
         "status": "success",
         "room_id": room_id,
         "moderators": [name for name in (updated.get('moderators') or []) if name]
+    }), 200
+
+
+# ============================================================
+# 4d. MODEL REGISTRY, HEALTH CHECKS AND CATALOG REFRESH
+# ============================================================
+# The router above decides which model carries a request. This section answers
+# the questions an operator asks about it: which providers are actually
+# configured, what each model can do, what it is doing right now, and whether
+# the provider still lists it at all.
+
+AI_CATALOG_COLLECTION = 'ai_model_catalog'
+
+AI_HEALTH_COLLECTION = 'ai_model_health'
+
+# What each registered model can do, and how much room it has. The values come
+# from the providers' own documentation, read on AI_META_READ_ON. They are
+# configuration, not a live claim: the catalog refresh is what confirms a model
+# is still offered, and the health probe is what confirms it answers.
+AI_META_READ_ON = '2026-12-12'
+
+AI_MODEL_META = {
+    'gemini-3.5-flash-lite': {'caps': ['chat', 'json', 'vision'], 'ar': 4, 'en': 4, 'ctx': 1000000, 'max_out': 8192},
+    'gemini-3.1-flash-lite': {'caps': ['chat', 'json', 'vision'], 'ar': 4, 'en': 4, 'ctx': 1000000, 'max_out': 8192},
+    'gemini-3.6-flash': {'caps': ['chat', 'json', 'vision'], 'ar': 5, 'en': 5, 'ctx': 1000000, 'max_out': 8192},
+    'gemini-3.8-flash': {'caps': ['chat', 'json', 'vision'], 'ar': 5, 'en': 5, 'ctx': 1000000, 'max_out': 8192},
+    'gemma-4-31b-it': {'caps': ['chat'], 'ar': 3, 'en': 4, 'ctx': 32000, 'max_out': 8192},
+    'openai/gpt-oss-120b': {'caps': ['chat', 'json', 'tools'], 'ar': 3, 'en': 4, 'ctx': 131072, 'max_out': 32768},
+    'nvidia/nemotron-3-ultra-550b-a55b:free': {'caps': ['chat', 'json'], 'ar': 3, 'en': 4, 'ctx': 131072, 'max_out': 8192},
+    '@cf/openai/gpt-oss-120b': {'caps': ['chat', 'json'], 'ar': 3, 'en': 4, 'ctx': 131072, 'max_out': 8192},
+    'command-a': {'caps': ['chat', 'json', 'tools'], 'ar': 4, 'en': 4, 'ctx': 256000, 'max_out': 8192},
+}
+
+# What a provider needs before any of its models can be called. Every name has
+# to be present for the provider to count as configured.
+AI_PROVIDER_ENV = {
+    'gemini': ('GEMINI_API_KEY',),
+    'groq': ('GROQ_ANY',),
+    'openrouter': ('OPENROUTER_API_KEY',),
+    'cloudflare': ('CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN'),
+    'cohere': ('COHERE_API_KEY',),
+    'zai': ('ZAI_API_KEY',),
+}
+
+# Where a provider publishes its model list. A provider without an entry here
+# is not guessed at: it is reported as having no catalog route.
+AI_CATALOG_SOURCES = {
+    'gemini': 'https://generativelanguage.googleapis.com/v1beta/models',
+    'groq': 'https://api.groq.com/openai/v1/models',
+    'openrouter': 'https://openrouter.ai/api/v1/models',
+    'cohere': 'https://api.cohere.ai/v1/models',
+}
+
+
+def ai_provider_configured(provider):
+    """True when every key this provider needs is present on the deployment."""
+    if provider == 'groq':
+
+        return any(
+            os.environ.get(name, '').strip()
+            for name in ('GROQ_API_KEY', 'GROQ_API_KEY_CHAT',
+                         'GROQ_API_KEY_PLACES', 'GROQ_API_KEYS')
+        )
+
+    names = AI_PROVIDER_ENV.get(provider) or ()
+
+    return bool(names) and all(os.environ.get(n, '').strip() for n in names)
+
+
+def ai_provider_key_names(provider):
+    """The environment names a provider reads, so the panel can say what is missing."""
+    if provider == 'groq':
+
+        return ['GROQ_API_KEY', 'GROQ_API_KEY_CHAT', 'GROQ_API_KEY_PLACES', 'GROQ_API_KEYS']
+
+    return list(AI_PROVIDER_ENV.get(provider) or ())
+
+
+def ai_catalog_row(provider, model):
+    return mongo.db[AI_CATALOG_COLLECTION].find_one({
+        'provider': provider, 'model': model
+    }) or {}
+
+
+def ai_registry_report():
+    """Every provider this deployment knows, and every model it can reach."""
+    registry = llm_registry()
+
+    by_provider = {}
+
+    for entry in registry:
+
+        by_provider.setdefault(entry['provider'], []).append(entry)
+
+    providers = []
+
+    for provider in AI_PROVIDER_ENV:
+
+        configured = ai_provider_configured(provider)
+        entries = by_provider.get(provider, [])
+        models = []
+
+        for entry in entries:
+
+            state = llm_state(entry['model'])
+            health = mongo.db[AI_HEALTH_COLLECTION].find_one({'model': entry['model']}) or {}
+            meta = AI_MODEL_META.get(entry['model']) or {}
+            catalog = ai_catalog_row(provider, entry['model'])
+            ready, why = llm_available(entry, 'short')
+
+            models.append({
+                'model': entry['model'],
+                'provider': provider,
+                'caps': meta.get('caps') or [],
+                'arabic': meta.get('ar'),
+                'english': meta.get('en'),
+                'context': meta.get('ctx'),
+                'max_output': meta.get('max_out'),
+                'rpm': entry.get('rpm'),
+                'rpd': entry.get('rpd'),
+                'long_ok': bool(entry.get('long_ok')),
+                'available_now': ready,
+                'blocked_by': why or None,
+                'day_count': int(state.get('day_count') or 0) if state.get('day') == llm_buckets()[0] else 0,
+                'minute_count': int(state.get('minute_count') or 0) if state.get('minute') == llm_buckets()[1] else 0,
+                'breaker_until': iso_utc(state.get('breaker_until')) if state.get('breaker_until') else None,
+                'cooldown_until': iso_utc(state.get('cooldown_until')) if state.get('cooldown_until') else None,
+                'disabled_until': iso_utc(state.get('disabled_until')) if state.get('disabled_until') else None,
+                'last_ok_at': iso_utc(state.get('last_ok_at')) if state.get('last_ok_at') else None,
+                'last_error': state.get('last_error'),
+                'health_ok': health.get('ok'),
+                'health_ms': health.get('ms'),
+                'health_at': iso_utc(health.get('checked_at')) if health.get('checked_at') else None,
+                'in_catalog': catalog.get('listed'),
+                'catalog_at': iso_utc(catalog.get('fetched_at')) if catalog.get('fetched_at') else None
+            })
+
+        providers.append({
+            'provider': provider,
+            'configured': configured,
+            'status': 'configured' if configured else 'NOT CONFIGURED',
+            'env': ai_provider_key_names(provider),
+            'has_catalog_route': provider in AI_CATALOG_SOURCES,
+            'models': models
+        })
+
+    return providers
+
+
+def ai_health_probe(timeout=20):
+    """Ask every configured model for one word, and record what came back.
+
+    This spends one request of each model's daily quota, so it runs when an
+    operator asks for it and never on a schedule.
+    """
+    results = []
+
+    for entry in llm_registry():
+
+        body = {
+            "messages": [{"role": "user", "content": "Reply with the single word: ok"}],
+            "max_tokens": 8,
+            "temperature": 0
+        }
+
+        started = time.time()
+        ok = False
+        error = ''
+
+        try:
+
+            response, text, served = llm_call(entry, body, timeout, 'chat')
+            ok = bool(response is not None and response.status_code == 200 and text)
+
+            if not ok:
+
+                code = getattr(response, 'status_code', '')
+                detail = (getattr(response, 'text', '') or '')[:160]
+                error = (str(code) + ' ' + detail).strip()
+
+        except Exception as exc:
+
+            error = type(exc).__name__ + ': ' + str(exc)[:160]
+
+        ms = int((time.time() - started) * 1000)
+
+        mongo.db[AI_HEALTH_COLLECTION].update_one(
+            {'model': entry['model']},
+            {'$set': {
+                'provider': entry['provider'],
+                'ok': ok,
+                'ms': ms,
+                'error': error,
+                'checked_at': utc_now()
+            }},
+            upsert=True
+        )
+
+        results.append({
+            'model': entry['model'],
+            'provider': entry['provider'],
+            'ok': ok,
+            'ms': ms,
+            'error': error or None
+        })
+
+    return results
+
+
+def ai_catalog_fetch(provider, timeout=20):
+    """(list of model ids, error) from the provider's own model list."""
+    url = AI_CATALOG_SOURCES.get(provider)
+
+    if not url:
+
+        return None, 'no catalog route'
+
+    headers = {}
+    params = {}
+
+    if provider == 'gemini':
+
+        params['key'] = os.environ.get('GEMINI_API_KEY', '').strip()
+
+    elif provider == 'groq':
+
+        headers['Authorization'] = 'Bearer ' + (
+            os.environ.get('GROQ_API_KEY_CHAT')
+            or os.environ.get('GROQ_API_KEY')
+            or os.environ.get('GROQ_API_KEY_PLACES')
+            or ''
+        ).strip()
+
+    elif provider == 'openrouter':
+
+        headers['Authorization'] = 'Bearer ' + os.environ.get('OPENROUTER_API_KEY', '').strip()
+
+    elif provider == 'cohere':
+
+        headers['Authorization'] = 'Bearer ' + os.environ.get('COHERE_API_KEY', '').strip()
+
+    try:
+
+        response = requests.get(url, headers=headers, params=params, timeout=timeout)
+
+    except Exception as exc:
+
+        return None, type(exc).__name__ + ': ' + str(exc)[:120]
+
+    if response.status_code != 200:
+
+        return None, str(response.status_code) + ' ' + (response.text or '')[:120]
+
+    try:
+
+        payload = response.json()
+
+    except Exception:
+
+        return None, 'answer was not JSON'
+
+    ids = []
+
+    if provider == 'gemini':
+
+        for row in payload.get('models') or []:
+
+            name = str(row.get('name') or '').split('/')[-1]
+
+            if name:
+
+                ids.append(name)
+
+    elif provider == 'cohere':
+
+        for row in payload.get('models') or []:
+
+            name = row.get('name') or row.get('id')
+
+            if name:
+
+                ids.append(str(name))
+
+    else:
+
+        for row in payload.get('data') or []:
+
+            if row.get('id'):
+
+                ids.append(str(row['id']))
+
+    return ids, ''
+
+
+def ai_catalog_refresh():
+    """Refresh every configured provider's model list into one collection."""
+    report = []
+
+    for provider in AI_CATALOG_SOURCES:
+
+        if not ai_provider_configured(provider):
+
+            report.append({'provider': provider, 'status': 'NOT CONFIGURED', 'models': 0})
+            continue
+
+        ids, error = ai_catalog_fetch(provider)
+
+        if ids is None:
+
+            report.append({'provider': provider, 'status': 'failed', 'error': error, 'models': 0})
+            continue
+
+        now = utc_now()
+
+        for model in ids:
+
+            mongo.db[AI_CATALOG_COLLECTION].update_one(
+                {'provider': provider, 'model': model},
+                {'$set': {'listed': True, 'fetched_at': now}},
+                upsert=True
+            )
+
+        # A model the provider no longer lists is marked, never deleted.
+        mongo.db[AI_CATALOG_COLLECTION].update_many(
+            {'provider': provider, 'model': {'$nin': ids}},
+            {'$set': {'listed': False, 'fetched_at': now}}
+        )
+
+        report.append({'provider': provider, 'status': 'ok', 'models': len(ids)})
+
+    return report
+
+
+def ai_registry_catalog_summary():
+    rows = list(mongo.db[AI_CATALOG_COLLECTION].find({}))
+
+    if not rows:
+
+        return {'refreshed_at': None, 'listed': 0, 'delisted': 0}
+
+    newest = max((row.get('fetched_at') for row in rows if row.get('fetched_at')), default=None)
+
+    return {
+        'refreshed_at': iso_utc(newest) if newest else None,
+        'listed': sum(1 for row in rows if row.get('listed')),
+        'delisted': sum(1 for row in rows if not row.get('listed'))
+    }
+
+
+@app.route('/api/admin/ai/registry', methods=['GET'])
+def admin_ai_registry():
+    """Read-only: which providers are configured and what each model is doing."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    return jsonify({
+        'status': 'success',
+        'meta_read_on': AI_META_READ_ON,
+        'providers': ai_registry_report(),
+        'catalog': ai_registry_catalog_summary()
+    }), 200
+
+
+@app.route('/api/admin/ai/health', methods=['POST'])
+def admin_ai_health():
+    """Probe every configured model once. This spends one call per model."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    results = ai_health_probe()
+
+    audit(admin, 'ai.health', None, {'models': len(results)})
+
+    return jsonify({
+        'status': 'success',
+        'checked': len(results),
+        'results': results
+    }), 200
+
+
+@app.route('/api/admin/ai/catalog', methods=['POST'])
+def admin_ai_catalog():
+    """Refresh the provider model lists and report what each one returned."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    report = ai_catalog_refresh()
+
+    audit(admin, 'ai.catalog', None, {'providers': report})
+
+    return jsonify({
+        'status': 'success',
+        'providers': report,
+        'catalog': ai_registry_catalog_summary()
     }), 200
 
 
