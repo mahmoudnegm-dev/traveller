@@ -32637,29 +32637,6 @@ def priced_plan():
 
     return jsonify(plan), 200
 
-@app.route('/api/plan', methods=['POST', 'OPTIONS'])
-def priced_plan():
-    """The day plan, built from the prices the platform holds."""
-    if request.method == 'OPTIONS':
-
-        return make_response('', 204)
-
-    data = request.get_json(silent=True) or {}
-
-    plan, error = build_priced_plan(
-        data.get('city') or data.get('city_key') or data.get('city_name'),
-        data.get('days'),
-        data.get('travellers') or data.get('guests'),
-        data.get('budget_egp')
-    )
-
-    if error:
-
-        return jsonify({'ok': False, 'error': error}), 400
-
-    return jsonify(plan), 200
-
-
 @app.route('/api/plan/cities', methods=['GET'])
 def priced_plan_cities():
     priced_sites()
