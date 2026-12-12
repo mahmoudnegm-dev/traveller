@@ -32490,13 +32490,13 @@ def plan_order(rows, picked_names):
 
 def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None):
     """A day-by-day plan from the priced sites of one city."""
+    priced_sites()
     city_key = plan_city_key(city_value)
 
     if not city_key:
 
         return None, 'unknown_city'
 
-    priced_sites()
 
     rows = [r for r in (PRICED_SITES_CACHE.get('rows') or [])
             if r.get('city_key') == city_key
