@@ -12211,6 +12211,96 @@ def saved_plans():
         return server_error(e)
 
 
+# Sharing a plan is a link a person chooses to hand out, not a setting that
+# turns itself on. The token is random, it can be revoked, and the public read
+# returns the itinerary only -- never the owner, never the account.
+PLAN_SHARE_BYTES = 18
+
+
+def plan_share_url(token):
+    base = os.environ.get('PUBLIC_SITE_URL', '').strip().rstrip('/')
+
+    return (base + '/shared-plan.html?t=' + token) if base else ('/shared-plan.html?t=' + token)
+
+
+@app.route('/api/plans/<plan_id>/share', methods=['POST', 'DELETE', 'OPTIONS'])
+def plan_share(plan_id):
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    try:
+
+        plan, error = owned_plan_or_error(plan_id)
+
+        if error:
+
+            return error
+
+        if request.method == 'DELETE':
+
+            mongo.db.community_plans.update_one(
+                {'_id': plan['_id']},
+                {'$unset': {'share_token': '', 'shared_at': ''}}
+            )
+
+            return jsonify({'status': 'success', 'data': {'shared': False}}), 200
+
+        token = plan.get('share_token')
+
+        if not token:
+
+            token = secrets.token_urlsafe(PLAN_SHARE_BYTES)
+
+            mongo.db.community_plans.update_one(
+                {'_id': plan['_id']},
+                {'$set': {'share_token': token, 'shared_at': utc_now()}}
+            )
+
+        return jsonify({
+            'status': 'success',
+            'data': {'shared': True, 'token': token, 'url': plan_share_url(token)},
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route('/api/shared/plan/<token>', methods=['GET', 'OPTIONS'])
+def shared_plan_public(token):
+    """The itinerary behind a share link. No account, no owner, no editing."""
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    wanted = str(token or '').strip()
+
+    if not wanted or len(wanted) > 64:
+
+        return jsonify({'status': 'error', 'message': 'invalid_token'}), 400
+
+    row = mongo.db.community_plans.find_one({'share_token': wanted})
+
+    if not row:
+
+        return jsonify({'status': 'error', 'message': 'not_shared'}), 404
+
+    return jsonify({
+        'status': 'success',
+        'data': {
+            'title': row.get('title') or '',
+            'plan': row.get('plan'),
+            'request': row.get('request'),
+            'created_at': forum_time(row.get('created_at')),
+            'shared_at': forum_time(row.get('shared_at')),
+        },
+    }), 200
+
+
+
 @app.route(
     '/api/plans/<plan_id>',
     methods=['GET', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
