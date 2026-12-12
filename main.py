@@ -26006,15 +26006,17 @@ def ai_registry_report():
     return providers
 
 
-def ai_health_probe(timeout=20):
-    """Ask every configured model for one word, and record what came back.
+def ai_health_probe(timeout=15):
+    """Ask every configured model for one word, all at once.
 
     This spends one request of each model's daily quota, so it runs when an
-    operator asks for it and never on a schedule.
+    operator asks for it and never on a schedule. The models are asked
+    together: one slow provider should not hold the answer open.
     """
-    results = []
+    entries = llm_registry()
+    answers = {}
 
-    for entry in llm_registry():
+    def probe(entry):
 
         body = {
             "messages": [{"role": "user", "content": "Reply with the single word: ok"}],
@@ -26043,25 +26045,50 @@ def ai_health_probe(timeout=20):
 
         ms = int((time.time() - started) * 1000)
 
-        mongo.db[AI_HEALTH_COLLECTION].update_one(
-            {'model': entry['model']},
-            {'$set': {
-                'provider': entry['provider'],
-                'ok': ok,
-                'ms': ms,
-                'error': error,
-                'checked_at': utc_now()
-            }},
-            upsert=True
-        )
-
-        results.append({
+        answers[entry['model']] = {
             'model': entry['model'],
             'provider': entry['provider'],
             'ok': ok,
             'ms': ms,
             'error': error or None
-        })
+        }
+
+    threads = [threading.Thread(target=probe, args=(entry,)) for entry in entries]
+
+    for thread in threads:
+
+        thread.start()
+
+    for thread in threads:
+
+        thread.join(timeout + 5)
+
+    results = []
+
+    for entry in entries:
+
+        row = answers.get(entry['model'])
+
+        if not row:
+
+            row = {
+                'model': entry['model'], 'provider': entry['provider'],
+                'ok': False, 'ms': None, 'error': 'no answer in time'
+            }
+
+        mongo.db[AI_HEALTH_COLLECTION].update_one(
+            {'model': row['model']},
+            {'$set': {
+                'provider': row['provider'],
+                'ok': row['ok'],
+                'ms': row['ms'],
+                'error': row['error'] or '',
+                'checked_at': utc_now()
+            }},
+            upsert=True
+        )
+
+        results.append(row)
 
     return results
 
@@ -26151,41 +26178,66 @@ def ai_catalog_fetch(provider, timeout=20):
     return ids, ''
 
 
-def ai_catalog_refresh():
-    """Refresh every configured provider's model list into one collection."""
+def ai_catalog_store(provider, ids, error):
+    """One provider's list into the collection, and the row the panel shows."""
+    if not ai_provider_configured(provider):
+
+        return {'provider': provider, 'status': 'NOT CONFIGURED', 'models': 0}
+
+    if ids is None:
+
+        return {'provider': provider, 'status': 'failed', 'error': error, 'models': 0}
+
+    now = utc_now()
+
+    for model in ids:
+
+        mongo.db[AI_CATALOG_COLLECTION].update_one(
+            {'provider': provider, 'model': model},
+            {'$set': {'listed': True, 'fetched_at': now}},
+            upsert=True
+        )
+
+    # A model the provider no longer lists is marked, never deleted.
+    mongo.db[AI_CATALOG_COLLECTION].update_many(
+        {'provider': provider, 'model': {'$nin': ids}},
+        {'$set': {'listed': False, 'fetched_at': now}}
+    )
+
+    return {'provider': provider, 'status': 'ok', 'models': len(ids)}
+
+
+def ai_catalog_refresh(timeout=8):
+    """Refresh every provider's model list, all of them at once.
+
+    Four providers in a row with a slow one in front would hold the request
+    open for a minute; asking them together keeps the answer inside the time
+    a browser will wait.
+    """
+    providers = [p for p in AI_CATALOG_SOURCES if ai_provider_configured(p)]
+    answers = {}
+
+    def fetch(provider):
+
+        answers[provider] = ai_catalog_fetch(provider, timeout=timeout)
+
+    threads = [threading.Thread(target=fetch, args=(provider,)) for provider in providers]
+
+    for thread in threads:
+
+        thread.start()
+
+    for thread in threads:
+
+        thread.join(timeout + 5)
+
     report = []
 
     for provider in AI_CATALOG_SOURCES:
 
-        if not ai_provider_configured(provider):
+        ids, error = answers.get(provider, (None, 'no answer'))
 
-            report.append({'provider': provider, 'status': 'NOT CONFIGURED', 'models': 0})
-            continue
-
-        ids, error = ai_catalog_fetch(provider)
-
-        if ids is None:
-
-            report.append({'provider': provider, 'status': 'failed', 'error': error, 'models': 0})
-            continue
-
-        now = utc_now()
-
-        for model in ids:
-
-            mongo.db[AI_CATALOG_COLLECTION].update_one(
-                {'provider': provider, 'model': model},
-                {'$set': {'listed': True, 'fetched_at': now}},
-                upsert=True
-            )
-
-        # A model the provider no longer lists is marked, never deleted.
-        mongo.db[AI_CATALOG_COLLECTION].update_many(
-            {'provider': provider, 'model': {'$nin': ids}},
-            {'$set': {'listed': False, 'fetched_at': now}}
-        )
-
-        report.append({'provider': provider, 'status': 'ok', 'models': len(ids)})
+        report.append(ai_catalog_store(provider, ids, error))
 
     return report
 
