@@ -69,6 +69,13 @@
    "name_ar": "سوهاج",
    "name_en": "Sohag",
    "priced": 2
+  },
+  {
+   "key": "city_qena",
+   "name_en": "Qena",
+   "name_ar": "قنا",
+   "count": 1,
+   "priced": 1
   }
  ],
  "endpoint": "https://st-traveller-api.smart-traveller-ai.workers.dev/places?city=",
@@ -1000,9 +1007,9 @@
    "snapshot_at": "2026-12-12"
   },
   {
-   "city_key": "city_luxor",
-   "city_name_ar": "الأقصر",
-   "city_name_en": "Luxor",
+   "city_key": "city_qena",
+   "city_name_ar": "قنا",
+   "city_name_en": "Qena",
    "coords_note_ar": null,
    "coords_verified": true,
    "key": "dendera",
@@ -1021,7 +1028,9 @@
    "price_egyptian_student": 10,
    "price_foreigner_student": 150,
    "free_entry_stated": false,
-   "snapshot_at": "2026-12-12"
+   "snapshot_at": "2026-12-12",
+   "governorate": "EG-KN",
+   "city_correction": "Moved from Luxor to Qena: the ministry page for Dendera is under Qena and the places index puts its nearest town at Qena."
   },
   {
    "city_key": "city_luxor",

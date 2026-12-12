@@ -30919,6 +30919,35 @@ class PlacesIndexMissing(Exception):
     pass
 
 
+OFFICIAL_PLACES_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), 'data', 'official_places_added.json'
+)
+
+OFFICIAL_PLACES_CACHE = {}
+
+
+def official_extra_places():
+    """Official places the dataset was missing, read once."""
+    if 'rows' in OFFICIAL_PLACES_CACHE:
+
+        return OFFICIAL_PLACES_CACHE['rows']
+
+    try:
+
+        with open(OFFICIAL_PLACES_FILE, encoding='utf-8') as handle:
+
+            rows = json.load(handle).get('places') or []
+
+    except Exception:
+
+        rows = []
+
+    OFFICIAL_PLACES_CACHE['rows'] = rows
+
+    return rows
+
+
+
 def places_index():
     """The index, read once and kept. Raises if the file is not there."""
 
@@ -30943,6 +30972,11 @@ def places_index():
         except (OSError, ValueError) as exc:
 
             raise PlacesIndexMissing(str(exc))
+
+        # Places the official ministry list has and this dataset did not are
+        # merged in here, so they are real rows on the site: searchable, with a
+        # page, a source and a price that carries the day it was read.
+        data['places'] = list(data.get('places', [])) + official_extra_places()
 
         data['_by_governorate'] = {}
 
