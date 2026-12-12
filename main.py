@@ -26026,12 +26026,16 @@ def ai_health_probe(timeout=15):
 
         started = time.time()
         ok = False
+        text_chars = 0
         error = ''
 
         try:
 
             response, text, served = llm_call(entry, body, timeout, 'chat')
-            ok = bool(response is not None and response.status_code == 200 and text)
+            ok = bool(response is not None and response.status_code == 200)
+            # The reply length is recorded beside the signal, not used as the signal:
+            # a reasoning model can spend an eight-token budget thinking.
+            text_chars = len(text or '')
 
             if not ok:
 
@@ -26049,6 +26053,7 @@ def ai_health_probe(timeout=15):
             'model': entry['model'],
             'provider': entry['provider'],
             'ok': ok,
+            'text_chars': text_chars,
             'ms': ms,
             'error': error or None
         }
