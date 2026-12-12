@@ -31252,6 +31252,79 @@ def places_error(message, status=400, field=None):
     return jsonify(body), status
 
 
+PLACE_PHOTOS_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), 'data', 'place_photos.json'
+)
+
+PLACE_DESCRIPTIONS_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), 'data', 'place_descriptions.json'
+)
+
+PLACE_EXTRAS_CACHE = {}
+
+
+def place_extras():
+    """The reviewed photo and the longer description, per place id."""
+    if 'photos' in PLACE_EXTRAS_CACHE:
+
+        return PLACE_EXTRAS_CACHE
+
+    photos = {}
+    descriptions = {}
+
+    try:
+
+        with open(PLACE_PHOTOS_FILE, encoding='utf-8') as handle:
+
+            for row in (json.load(handle).get('places') or []):
+
+                photos[str(row.get('place_id') or '')] = row
+
+    except Exception:
+
+        photos = {}
+
+    try:
+
+        with open(PLACE_DESCRIPTIONS_FILE, encoding='utf-8') as handle:
+
+            for row in (json.load(handle).get('places') or []):
+
+                if row.get('description_ar_2lines'):
+
+                    descriptions[str(row.get('place_id') or '')] = row['description_ar_2lines']
+
+    except Exception:
+
+        descriptions = {}
+
+    PLACE_EXTRAS_CACHE['photos'] = photos
+    PLACE_EXTRAS_CACHE['descriptions'] = descriptions
+
+    return PLACE_EXTRAS_CACHE
+
+
+def place_photo_block(place_id):
+    """What a page shows under the image: the author, the licence, its link."""
+    row = (place_extras().get('photos') or {}).get(str(place_id or ''))
+
+    if not row:
+
+        return None
+
+    return {
+        'page': row.get('page'),
+        'card': row.get('card'),
+        'author': row.get('author'),
+        'license': row.get('license'),
+        'license_url': row.get('license_url'),
+        'attribution': row.get('attribution'),
+        'commons_page': row.get('commons_page'),
+        'date_original': row.get('date_original'),
+    }
+
+
+
 def places_public(place):
     """The place as the answer shows it. Nothing is added that is not held."""
 
@@ -31279,6 +31352,8 @@ def places_public(place):
         "license": place.get('license'),
         "verification": place.get('verification'),
         "description": place.get('description') or '',
+        "description_ar": (place_extras().get('descriptions') or {}).get(str(place.get('id') or '')),
+        "photo": place_photo_block(place.get('id')),
         "price": place.get('price')
     }
 

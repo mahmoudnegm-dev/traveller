@@ -1,0 +1,1741 @@
+{
+ "generated_at_utc": "2026-12-12T22:36:29Z",
+ "places": [
+  {
+   "place_id": "wd-Q2583681",
+   "name_ar": "المتحف المصري الكبير",
+   "name_en": "Grand Egyptian Museum",
+   "governorate": "EG-GZ",
+   "type": "museum",
+   "description_ar_2lines": "المتحف المصري الكبير: متحف في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتحف المصري الكبير.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": null
+  },
+  {
+   "place_id": "wd-Q134140",
+   "name_ar": "أبو سمبل",
+   "name_en": "Abu Simbel",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "أبو سمبل: موقع أثري في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/abu-simbel"
+  },
+  {
+   "place_id": "wd-Q817286",
+   "name_ar": "مقابر بني حسن",
+   "name_en": "Beni Hasan",
+   "governorate": "EG-MN",
+   "type": "heritage",
+   "description_ar_2lines": "مقابر بني حسن: موقع أثري في محافظة المنيا. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/beni-hasan"
+  },
+  {
+   "place_id": "osm-way24908286",
+   "name_ar": "قلعة صلاح الدين",
+   "name_en": "Salah El Din Citadel",
+   "governorate": "EG-C",
+   "type": "attraction",
+   "description_ar_2lines": "قلعة صلاح الدين: مَعلَم سياحي في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/cairo-citadel"
+  },
+  {
+   "place_id": "wd-Q685414",
+   "name_ar": "دهشور",
+   "name_en": "Dahshur",
+   "governorate": "EG-GZ",
+   "type": "heritage",
+   "description_ar_2lines": "دهشور: موقع أثري في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/dahshur"
+  },
+  {
+   "place_id": "wd-Q1261930",
+   "name_ar": "جبل السلسلة",
+   "name_en": "Gebel el-Silsila",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "جبل السلسلة: موقع أثري في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/gebel-el-silsila"
+  },
+  {
+   "place_id": "wd-Q3613336",
+   "name_ar": "هضبة الجيزة",
+   "name_en": "Giza Plateau",
+   "governorate": "EG-GZ",
+   "type": "heritage",
+   "description_ar_2lines": "هضبة الجيزة: موقع أثري في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/giza-plateau"
+  },
+  {
+   "place_id": "wd-Q189392",
+   "name_ar": "الكرنك",
+   "name_en": "Karnak",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_ar_2lines": "الكرنك: موقع أثري في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/karnak"
+  },
+  {
+   "place_id": "osm-node4903927824",
+   "name_ar": "فيلة",
+   "name_en": "Philae",
+   "governorate": "EG-ASN",
+   "type": "attraction",
+   "description_ar_2lines": "فيلة: مَعلَم سياحي في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/philae"
+  },
+  {
+   "place_id": "wd-Q192134",
+   "name_ar": "سقارة",
+   "name_en": "Saqqara",
+   "governorate": "EG-GZ",
+   "type": "heritage",
+   "description_ar_2lines": "سقارة: موقع أثري في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/saqqara"
+  },
+  {
+   "place_id": "osm-relation14369417",
+   "name_ar": "معبد وادي السبوع",
+   "name_en": "Wadi es-Sebua Temple",
+   "governorate": "EG-ASN",
+   "type": "attraction",
+   "description_ar_2lines": "معبد وادي السبوع: مَعلَم سياحي في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/temples-of-wadi-al-sebua"
+  },
+  {
+   "place_id": "wd-Q133423",
+   "name_ar": "وادي الملوك",
+   "name_en": "Valley of the Kings",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_ar_2lines": "وادي الملوك: موقع أثري في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/valley-of-the-kings"
+  },
+  {
+   "place_id": "osm-way110658128",
+   "name_ar": "متحف الإسكندرية القومي",
+   "name_en": "Alexandria National Museum",
+   "governorate": "EG-ALX",
+   "type": "museum",
+   "description_ar_2lines": "متحف الإسكندرية القومي: متحف في محافظة الإسكندرية. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/alexandria-national-museum"
+  },
+  {
+   "place_id": "osm-node328965969",
+   "name_ar": "متحف جاير أندرسون",
+   "name_en": "Gayer-Anderson Museum",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "متحف جاير أندرسون: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/gayer-anderson-museum"
+  },
+  {
+   "place_id": "osm-way110658139",
+   "name_ar": "المتحف اليونانى الرومانى",
+   "name_en": "Graeco-Roman Museum",
+   "governorate": "EG-ALX",
+   "type": "museum",
+   "description_ar_2lines": "المتحف اليونانى الرومانى: متحف في محافظة الإسكندرية. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/graeco-roman-museum"
+  },
+  {
+   "place_id": "osm-way99756106",
+   "name_ar": "متحف الغردقة",
+   "name_en": "Hurghada Museum",
+   "governorate": "EG-BA",
+   "type": "museum",
+   "description_ar_2lines": "متحف الغردقة: متحف في محافظة البحر الأحمر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/hurghada-museum"
+  },
+  {
+   "place_id": "wd-Q2586045",
+   "name_ar": "قصر الأمير محمد علي بالمنيل",
+   "name_en": "Manial Palace and Museum",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "قصر الأمير محمد علي بالمنيل: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/manial-palace-museum"
+  },
+  {
+   "place_id": "wd-Q3330049",
+   "name_ar": "متحف التحنيط",
+   "name_en": "Mummification Museum",
+   "governorate": "EG-LX",
+   "type": "museum",
+   "description_ar_2lines": "متحف التحنيط: متحف في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/mummification-museum"
+  },
+  {
+   "place_id": "osm-way46579853",
+   "name_ar": "متحف الفنون الأسلامية",
+   "name_en": "Museum of Islamic Art",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "متحف الفنون الأسلامية: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/museum-of-islamic-art"
+  },
+  {
+   "place_id": "wd-Q29017001",
+   "name_ar": "المتحف القومي للحضارة المصرية",
+   "name_en": "National Museum of Egyptian Civilization",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "المتحف القومي للحضارة المصرية: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/national-museum-of-egyptian-civilization-nmec"
+  },
+  {
+   "place_id": "wd-Q2354677",
+   "name_ar": "متحف النوبة",
+   "name_en": "International Museum of Nubia",
+   "governorate": "EG-ASN",
+   "type": "museum",
+   "description_ar_2lines": "متحف النوبة: متحف في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/nubia-museum"
+  },
+  {
+   "place_id": "wd-Q64744327",
+   "name_ar": "متحف شرم الشيخ",
+   "name_en": "Sharm El Sheikh Museum",
+   "governorate": "EG-JS",
+   "type": "museum",
+   "description_ar_2lines": "متحف شرم الشيخ: متحف في محافظة جنوب سيناء. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/sharm-al-sheikh-museum"
+  },
+  {
+   "place_id": "osm-way215304755",
+   "name_ar": "المتحف القبطى",
+   "name_en": "The Coptic Museum",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "المتحف القبطى: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/the-coptic-museum"
+  },
+  {
+   "place_id": "wd-Q201219",
+   "name_ar": "المتحف المصري",
+   "name_en": "Egyptian Museum",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "المتحف المصري: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/egyptian-museum"
+  },
+  {
+   "place_id": "osm-way1230328824",
+   "name_ar": "متحف المركبات الملكية",
+   "name_en": "The Carriage Museum",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "متحف المركبات الملكية: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/the-royal-carriages-museum"
+  },
+  {
+   "place_id": "wd-Q3570251",
+   "name_ar": "وكالة الغوري",
+   "name_en": "Wikalet Al-Ghuri",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "وكالة الغوري: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/al-ghuri-s-wikala"
+  },
+  {
+   "place_id": "osm-way775853319",
+   "name_ar": "باب زويلة",
+   "name_en": "Bab Zuweila",
+   "governorate": "EG-C",
+   "type": "attraction",
+   "description_ar_2lines": "باب زويلة: مَعلَم سياحي في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/bab-zuwayla"
+  },
+  {
+   "place_id": "osm-way24886453",
+   "name_ar": "قصر بارون أمبان",
+   "name_en": "Baron Empain Palace",
+   "governorate": "EG-C",
+   "type": "attraction",
+   "description_ar_2lines": "قصر بارون أمبان: مَعلَم سياحي في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/baron-empain-palace"
+  },
+  {
+   "place_id": "wd-Q613037",
+   "name_ar": "معبد إدفو",
+   "name_en": "Temple of Edfu",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "معبد إدفو: موقع أثري في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/temple-of-edfu"
+  },
+  {
+   "place_id": "osm-way90446374",
+   "name_ar": "معبد كوم أمبو",
+   "name_en": "Temple of Kom Ombo",
+   "governorate": "EG-ASN",
+   "type": "attraction",
+   "description_ar_2lines": "معبد كوم أمبو: مَعلَم سياحي في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/kom-ombo-temple"
+  },
+  {
+   "place_id": "osm-way1079039494",
+   "name_ar": "معبد الأقصر",
+   "name_en": "Luxor Temple",
+   "governorate": "EG-LX",
+   "type": "attraction",
+   "description_ar_2lines": "معبد الأقصر: مَعلَم سياحي في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/luxor-temple"
+  },
+  {
+   "place_id": "osm-relation8410048",
+   "name_ar": "قلعة قايتباي",
+   "name_en": "Citadel of Qaitbay",
+   "governorate": "EG-ALX",
+   "type": "heritage",
+   "description_ar_2lines": "قلعة قايتباي: موقع أثري في محافظة الإسكندرية. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/qaitbay-fort"
+  },
+  {
+   "place_id": "osm-way1263302545",
+   "name_ar": "معبد رمسيس الثاني",
+   "name_en": "Temple of Ramses II",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_ar_2lines": "معبد رمسيس الثاني: موقع أثري في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-ramesseum-the-temple-of-ramses-ii"
+  },
+  {
+   "place_id": "osm-way89828345",
+   "name_ar": "مدينة هبو",
+   "name_en": "Medinet Habu",
+   "governorate": "EG-LX",
+   "type": "attraction",
+   "description_ar_2lines": "مدينة هبو: مَعلَم سياحي في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-temple-of-medinet-habu"
+  },
+  {
+   "place_id": "wd-Q9278",
+   "name_ar": "أبو مينا",
+   "name_en": "Abu Mena",
+   "governorate": "EG-ALX",
+   "type": "heritage",
+   "description_ar_2lines": "أبو مينا: موقع أثري في محافظة الإسكندرية. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/abu-mina-1"
+  },
+  {
+   "place_id": "official-al-bahnasa-tombs",
+   "name_ar": "مقابر البهنسا",
+   "name_en": "Al-Bahnasa Tombs",
+   "governorate": "",
+   "type": "heritage",
+   "description_ar_2lines": "مقابر البهنسا: موقع أثري في محافظة . مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-bahnasa-tombs"
+  },
+  {
+   "place_id": "official-al-fustat-old-cairo",
+   "name_ar": "الفسطاط( مصر القديمة )",
+   "name_en": "Al-Fustat (Old Cairo)",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "الفسطاط( مصر القديمة ): موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-fustat-old-cairo"
+  },
+  {
+   "place_id": "official-al-muizz-street",
+   "name_ar": "شارع المعز",
+   "name_en": "Al-Mu'izz Street",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "شارع المعز: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-muizz-street"
+  },
+  {
+   "place_id": "official-al-saliba-street",
+   "name_ar": "شارع الصليبة",
+   "name_en": "Al-Saliba Street",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "شارع الصليبة: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-saliba-street"
+  },
+  {
+   "place_id": "official-al-suyufiyya-street",
+   "name_ar": "شارع السيوفية",
+   "name_en": "Al-Suyufiyya Street",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "شارع السيوفية: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-suyufiyya-street"
+  },
+  {
+   "place_id": "wd-Q87",
+   "name_ar": "الإسكندرية",
+   "name_en": "Alexandria",
+   "governorate": "EG-ALX",
+   "type": "heritage",
+   "description_ar_2lines": "الإسكندرية: موقع أثري في محافظة الإسكندرية. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/alexandria"
+  },
+  {
+   "place_id": "official-amada-temples",
+   "name_ar": "معابد عمدا",
+   "name_en": "Amada Temples",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "معابد عمدا: موقع أثري في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/amada-temples"
+  },
+  {
+   "place_id": "official-aswan",
+   "name_ar": "أسوان",
+   "name_en": "Aswan",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "أسوان: موقع أثري في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/aswan"
+  },
+  {
+   "place_id": "official-ayn-shams-city",
+   "name_ar": "مدينة عين شمس",
+   "name_en": "Ayn Shams City",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "مدينة عين شمس: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/ayn-shams-city"
+  },
+  {
+   "place_id": "wd-Q373909",
+   "name_ar": "الدير البحري",
+   "name_en": "Deir el-Bahari",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_ar_2lines": "الدير البحري: موقع أثري في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/deir-al-bahari"
+  },
+  {
+   "place_id": "wd-Q287705",
+   "name_ar": "الكاب",
+   "name_en": "El Kab",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "الكاب: موقع أثري في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-kab"
+  },
+  {
+   "place_id": "official-el-hawawish",
+   "name_ar": "الحواويش",
+   "name_en": "El Hawawish",
+   "governorate": "EG-SHG",
+   "type": "heritage",
+   "description_ar_2lines": "الحواويش: موقع أثري في محافظة سوهاج. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/el-hawawish"
+  },
+  {
+   "place_id": "official-elephantine-1",
+   "name_ar": "جزيرة إلفنتين",
+   "name_en": "Elephantine",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "جزيرة إلفنتين: موقع أثري في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/elephantine-1"
+  },
+  {
+   "place_id": "wd-Q191687",
+   "name_ar": "أون",
+   "name_en": "Heliopolis",
+   "governorate": "EG-KB",
+   "type": "heritage",
+   "description_ar_2lines": "أون: موقع أثري في محافظة القليوبية. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/heliopolis"
+  },
+  {
+   "place_id": "official-marys-tree-archaeological-site",
+   "name_ar": "شجرة مريم",
+   "name_en": "Mary’s Tree",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "شجرة مريم: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/marys-tree-archaeological-site"
+  },
+  {
+   "place_id": "official-qubbat-al-hawa-cemetery-1",
+   "name_ar": "مقابر النبلاء (قبة الهوا )",
+   "name_en": "Qubbat Al-Hawa Cemetery",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "مقابر النبلاء (قبة الهوا ): موقع أثري في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/qubbat-al-hawa-cemetery-1"
+  },
+  {
+   "place_id": "official-saint-catherine-s-monastery",
+   "name_ar": "دير سانت كاترين",
+   "name_en": "Saint Catherine’s Monastery",
+   "governorate": "EG-JS",
+   "type": "heritage",
+   "description_ar_2lines": "دير سانت كاترين: موقع أثري في محافظة جنوب سيناء. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/saint-catherine-s-monastery"
+  },
+  {
+   "place_id": "official-salah-al-din-square",
+   "name_ar": "ميدان صلاح الدين",
+   "name_en": "Salah al-Din Square",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "ميدان صلاح الدين: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/salah-al-din-square"
+  },
+  {
+   "place_id": "official-shali-village-in-siwa-oasis",
+   "name_ar": "قرية شالي بواحة سيوة",
+   "name_en": "Shali village in Siwa Oasis",
+   "governorate": "EG-MT",
+   "type": "heritage",
+   "description_ar_2lines": "قرية شالي بواحة سيوة: موقع أثري في محافظة مطروح. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/shali-village-in-siwa-oasis"
+  },
+  {
+   "place_id": "wd-Q12236559",
+   "name_ar": "كوم الدكة",
+   "name_en": "Kom El-Dikka",
+   "governorate": "EG-ALX",
+   "type": "heritage",
+   "description_ar_2lines": "كوم الدكة: موقع أثري في محافظة الإسكندرية. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/kom-el-dikka"
+  },
+  {
+   "place_id": "official-cairo-international-airport-museum-terminal-2",
+   "name_ar": "متحف مطار القاهرة الدولي - صالة 2",
+   "name_en": "Cairo International Airport Museum - Terminal 2",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "متحف مطار القاهرة الدولي - صالة 2: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/cairo-international-airport-museum-terminal-2"
+  },
+  {
+   "place_id": "official-cairo-international-airport-museum-terminal-3",
+   "name_ar": "مُتْحَف مطار القاهرة الدوليّ - صالة ٣",
+   "name_en": "Cairo International Airport Museum - Terminal 3",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "مُتْحَف مطار القاهرة الدوليّ - صالة ٣: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/cairo-international-airport-museum-terminal-3"
+  },
+  {
+   "place_id": "osm-way275808825",
+   "name_ar": "متحف التمساح",
+   "name_en": "Crocodile Museum",
+   "governorate": "EG-ASN",
+   "type": "museum",
+   "description_ar_2lines": "متحف التمساح: متحف في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/crocodile-museum"
+  },
+  {
+   "place_id": "official-helwan-corner-museum",
+   "name_ar": "متحف ركن حلوان",
+   "name_en": "Helwan Corner Museum",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "متحف ركن حلوان: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/helwan-corner-museum"
+  },
+  {
+   "place_id": "wd-Q2341403",
+   "name_ar": "متحف إمحوتب",
+   "name_en": "Imhotep Museum",
+   "governorate": "EG-GZ",
+   "type": "museum",
+   "description_ar_2lines": "متحف إمحوتب: متحف في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/imhotep-museum"
+  },
+  {
+   "place_id": "wd-Q64744340",
+   "name_ar": "متحف كفر الشيخ",
+   "name_en": "Kafr El-Sheikh Museum",
+   "governorate": "EG-KFS",
+   "type": "museum",
+   "description_ar_2lines": "متحف كفر الشيخ: متحف في محافظة كفر الشيخ. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/kafr-el-sheikh-museum"
+  },
+  {
+   "place_id": "official-marsa-matrouh-museum",
+   "name_ar": "متحف مرسى مطروح",
+   "name_en": "Marsa Matrouh Museum",
+   "governorate": "EG-MT",
+   "type": "museum",
+   "description_ar_2lines": "متحف مرسى مطروح: متحف في محافظة مطروح. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/marsa-matrouh-museum"
+  },
+  {
+   "place_id": "osm-node12802366401",
+   "name_ar": "المتحف الحربي",
+   "name_en": "National Military museum",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "المتحف الحربي: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/national-military-museum"
+  },
+  {
+   "place_id": "wd-Q12238609",
+   "name_ar": "متحف الشرطة",
+   "name_en": "National Police Museum",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "متحف الشرطة: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/national-police-museum"
+  },
+  {
+   "place_id": "wd-Q1323293",
+   "name_ar": "متحف المجوهرات الملكية",
+   "name_en": "Royal Jewelry Museum",
+   "governorate": "EG-ALX",
+   "type": "museum",
+   "description_ar_2lines": "متحف المجوهرات الملكية: متحف في محافظة الإسكندرية. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/royal-jewelry-museum"
+  },
+  {
+   "place_id": "osm-node1947175187",
+   "name_ar": "متحف السويس القومى",
+   "name_en": "Suez National Museum",
+   "governorate": "EG-SUZ",
+   "type": "museum",
+   "description_ar_2lines": "متحف السويس القومى: متحف في محافظة السويس. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المتاحف.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/the-national-museum-of-suez"
+  },
+  {
+   "place_id": "wd-Q28715507",
+   "name_ar": "بيت علي لبيب",
+   "name_en": "Ali Labib House",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "بيت علي لبيب: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/ali-labib-house"
+  },
+  {
+   "place_id": "official-aswan-cemetery",
+   "name_ar": "جبانة أسوان",
+   "name_en": "Aswan Cemetery",
+   "governorate": "EG-ASN",
+   "type": "museum",
+   "description_ar_2lines": "جبانة أسوان: متحف في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/aswan-cemetery"
+  },
+  {
+   "place_id": "osm-node411871216",
+   "name_ar": "باب النصر",
+   "name_en": "Bab Al-Nasr",
+   "governorate": "EG-C",
+   "type": "nature",
+   "description_ar_2lines": "باب النصر: موقع طبيعي في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/bab-al-nasr"
+  },
+  {
+   "place_id": "wd-Q4164858",
+   "name_ar": "باب الفتوح",
+   "name_en": "Bab al-Futuh",
+   "governorate": "EG-C",
+   "type": "attraction",
+   "description_ar_2lines": "باب الفتوح: مَعلَم سياحي في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/bab-al-futuh"
+  },
+  {
+   "place_id": "osm-relation16794597",
+   "name_ar": "بيت السحيمي",
+   "name_en": "Bayt Al-Suhaymi",
+   "governorate": "EG-C",
+   "type": "attraction",
+   "description_ar_2lines": "بيت السحيمي: مَعلَم سياحي في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/bayt-al-suhaymi-house-of-suhaymi"
+  },
+  {
+   "place_id": "osm-way1240459640",
+   "name_ar": "المعبد اليهودى",
+   "name_en": "Ben Ezra Synagogue",
+   "governorate": "EG-C",
+   "type": "religious",
+   "description_ar_2lines": "المعبد اليهودى: موقع ديني في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/ben-ezra-synagogue"
+  },
+  {
+   "place_id": "wd-Q805157",
+   "name_ar": "دير البلص",
+   "name_en": "Deir el-Ballas",
+   "governorate": "EG-KN",
+   "type": "heritage",
+   "description_ar_2lines": "دير البلص: موقع أثري في محافظة قنا. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/dier-el-ballas"
+  },
+  {
+   "place_id": "osm-node2609000208",
+   "name_ar": "معبد حتشبسوت",
+   "name_en": "Mortuary Temple of Hatshepsut",
+   "governorate": "EG-LX",
+   "type": "attraction",
+   "description_ar_2lines": "معبد حتشبسوت: مَعلَم سياحي في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/hatshepsut-temple"
+  },
+  {
+   "place_id": "official-house-of-gamal-al-din-al-dhahabi",
+   "name_ar": "منزل جمال الدين الذهبي",
+   "name_en": "House of Gamal al-Din al-Dhahabi",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "منزل جمال الدين الذهبي: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/house-of-gamal-al-din-al-dhahabi"
+  },
+  {
+   "place_id": "official-house-of-sitt-wasila",
+   "name_ar": "منزل الست وسيلة",
+   "name_en": "House of Sitt Wasila",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "منزل الست وسيلة: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/house-of-sitt-wasila"
+  },
+  {
+   "place_id": "osm-way1176141274",
+   "name_ar": "الامام الشافعي",
+   "name_en": "Mausoleum of Imam al-Shafi'i",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "الامام الشافعي: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/imam-al-shafi-i-mosque"
+  },
+  {
+   "place_id": "official-isis-temple",
+   "name_ar": "معبد إيزيس",
+   "name_en": "Isis Temple",
+   "governorate": "EG-ASN",
+   "type": "museum",
+   "description_ar_2lines": "معبد إيزيس: متحف في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/isis-temple"
+  },
+  {
+   "place_id": "osm-way251212300",
+   "name_ar": "معبد كلابشة",
+   "name_en": "Temple of Kalabsha",
+   "governorate": "EG-ASN",
+   "type": "attraction",
+   "description_ar_2lines": "معبد كلابشة: مَعلَم سياحي في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/kalabsha-temple"
+  },
+  {
+   "place_id": "wd-Q12241714",
+   "name_ar": "مجموعة السلطان الظاهر برقوق",
+   "name_en": "Mosque-Madrassa of Sultan Barquq",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "مجموعة السلطان الظاهر برقوق: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/madrasa-and-khanaqah-of-sultan-al-zahir-barquq"
+  },
+  {
+   "place_id": "wd-Q7404512",
+   "name_ar": "مدرسة وقبة نجم الدين أيوب",
+   "name_en": "Salihiyya Madrasa",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "مدرسة وقبة نجم الدين أيوب: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/madrasa-and-mausoleum-of-al-salih-nagm-al-din-ayyub"
+  },
+  {
+   "place_id": "official-maimonides-synagogue",
+   "name_ar": "معبد موسى بن ميمون",
+   "name_en": "Maimonides Synagogue",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "معبد موسى بن ميمون: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/maimonides-synagogue"
+  },
+  {
+   "place_id": "wd-Q1430119",
+   "name_ar": "مسجد ومدرسة السلطان الناصر حسن",
+   "name_en": "Mosque-Madrassa of Sultan Hassan",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "مسجد ومدرسة السلطان الناصر حسن: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/mosque-and-madrasa-of-sultan-hasan"
+  },
+  {
+   "place_id": "wd-Q838360",
+   "name_ar": "مسجد السلطان المؤيد شيخ",
+   "name_en": "Sultan Al-Muayyad Mosque",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "مسجد السلطان المؤيد شيخ: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/al-muayyad-sheikh-mosque"
+  },
+  {
+   "place_id": "official-mosque-of-al-zahir-baybars",
+   "name_ar": "جامع السلطان الظاهر بيبرس",
+   "name_en": "Mosque of al-Zahir Baybars",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "جامع السلطان الظاهر بيبرس: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/mosque-of-al-zahir-baybars"
+  },
+  {
+   "place_id": "official-mosque-khanqa-and-madrasa-of-sultan-farag-ibn-barquq-in-the-mamluk-cemetery",
+   "name_ar": "مسجد وخانقاه ومدرسة فرج بن برقوق بجبانة المماليك",
+   "name_en": "Mosque, Khanqa, and Madrasa of Sultan Farag ibn Barquq in the Mamluk Cemetery",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "مسجد وخانقاه ومدرسة فرج بن برقوق بجبانة المماليك: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/mosque-khanqa-and-madrasa-of-sultan-farag-ibn-barquq-in-the-mamluk-cemetery"
+  },
+  {
+   "place_id": "official-muhammad-ali-palace-in-shubra",
+   "name_ar": "قصر محمد على بشبرا",
+   "name_en": "Muhammad Ali Palace in shubra",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "قصر محمد على بشبرا: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/muhammad-ali-palace-in-shubra"
+  },
+  {
+   "place_id": "osm-way115784229",
+   "name_ar": "المتحف المفتوح",
+   "name_en": "Open-Air Museum",
+   "governorate": "EG-LX",
+   "type": "museum",
+   "description_ar_2lines": "المتحف المفتوح: متحف في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/open-air-museum"
+  },
+  {
+   "place_id": "osm-way4420396",
+   "name_ar": "هرم خفرع",
+   "name_en": "Pyramid of Khafre",
+   "governorate": "EG-GZ",
+   "type": "attraction",
+   "description_ar_2lines": "هرم خفرع: مَعلَم سياحي في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-khafre-khefren"
+  },
+  {
+   "place_id": "osm-way4420398",
+   "name_ar": "هرم منقرع",
+   "name_en": "Pyramid of Menkaure",
+   "governorate": "EG-GZ",
+   "type": "attraction",
+   "description_ar_2lines": "هرم منقرع: مَعلَم سياحي في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-menkaure"
+  },
+  {
+   "place_id": "osm-way41765792",
+   "name_ar": "هرم تتى",
+   "name_en": "Pyramid of Teti",
+   "governorate": "EG-GZ",
+   "type": "attraction",
+   "description_ar_2lines": "هرم تتى: مَعلَم سياحي في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-teti"
+  },
+  {
+   "place_id": "osm-way98441709",
+   "name_ar": "هرم أوناس",
+   "name_en": "Pyramid of Unas",
+   "governorate": "EG-GZ",
+   "type": "attraction",
+   "description_ar_2lines": "هرم أوناس: مَعلَم سياحي في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/pyramid-of-unas"
+  },
+  {
+   "place_id": "wd-Q23976206",
+   "name_ar": "سبيل وكتاب أم عباس",
+   "name_en": "Sabil-kuttab of Umm 'Abbas",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "سبيل وكتاب أم عباس: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sabil-umm-abbas"
+  },
+  {
+   "place_id": "official-sabil-of-al-amir-shaykhu",
+   "name_ar": "سبيل الأمير شيخو",
+   "name_en": "Sabil of al-Amir Shaykhu",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "سبيل الأمير شيخو: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sabil-of-al-amir-shaykhu"
+  },
+  {
+   "place_id": "osm-node12802396501",
+   "name_ar": "سبيل وكتاب عبد الرحمن كتخدا",
+   "name_en": "Sabil-Kuttab of Abdel Rahman Katkhuda",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "سبيل وكتاب عبد الرحمن كتخدا: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sabil-kuttab-of-abd-al-rahman-katkhuda"
+  },
+  {
+   "place_id": "wd-Q91484042",
+   "name_ar": "سبيل وكتاب محمد علي باشا",
+   "name_en": "Sabil-Kuttab of Muhammad Ali Pasha",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "سبيل وكتاب محمد علي باشا: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sabil-of-muhammad-ali"
+  },
+  {
+   "place_id": "official-samiha-kamil-palace",
+   "name_ar": "قصر الأميرة سميحة كامل",
+   "name_en": "Samiha Kamil Palace",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "قصر الأميرة سميحة كامل: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/samiha-kamil-palace"
+  },
+  {
+   "place_id": "osm-way246010717",
+   "name_ar": "السيرابيوم",
+   "name_en": "Serapeum",
+   "governorate": "EG-GZ",
+   "type": "heritage",
+   "description_ar_2lines": "السيرابيوم: موقع أثري في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/serapeum"
+  },
+  {
+   "place_id": "osm-node5171803975",
+   "name_ar": "معبد حورمحب",
+   "name_en": "Temple of Horemheb",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "معبد حورمحب: موقع أثري في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/speos-of-horemheb"
+  },
+  {
+   "place_id": "wd-Q6743467",
+   "name_ar": "مجموعة السلطان الأشرف الغوري",
+   "name_en": "Sultan Al-Ghuri Complex",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "مجموعة السلطان الأشرف الغوري: موقع أثري في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sultan-al-ghuri-complex"
+  },
+  {
+   "place_id": "osm-way115784211",
+   "name_ar": "معبد امنحتب الثانى",
+   "name_en": "Temple of Amenhotep II",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_ar_2lines": "معبد امنحتب الثانى: موقع أثري في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/temple-of-amenhotep-ii"
+  },
+  {
+   "place_id": "osm-way251383458",
+   "name_ar": "معبد الدر",
+   "name_en": "Temple of Derr",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "معبد الدر: موقع أثري في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/temple-of-al-derr"
+  },
+  {
+   "place_id": "osm-way39918834",
+   "name_ar": "هرم سنفرو",
+   "name_en": "Bent Pyramid",
+   "governorate": "EG-GZ",
+   "type": "attraction",
+   "description_ar_2lines": "هرم سنفرو: مَعلَم سياحي في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-bent-pyramid"
+  },
+  {
+   "place_id": "osm-relation7728526",
+   "name_ar": "أبو الهول",
+   "name_en": "أبو الهول",
+   "governorate": "EG-GZ",
+   "type": "attraction",
+   "description_ar_2lines": "أبو الهول: مَعلَم سياحي في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-great-sphinx"
+  },
+  {
+   "place_id": "osm-way1240729445",
+   "name_ar": "الكنيسة المعلقة",
+   "name_en": "Hanging Church",
+   "governorate": "EG-C",
+   "type": "religious",
+   "description_ar_2lines": "الكنيسة المعلقة: موقع ديني في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-hanging-church"
+  },
+  {
+   "place_id": "wd-Q1626365",
+   "name_ar": "دير الأنبا سمعان بأسوان",
+   "name_en": "Monastery of Saint Simeon",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "دير الأنبا سمعان بأسوان: موقع أثري في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/monastery-of-st-simeon"
+  },
+  {
+   "place_id": "wd-Q13444093",
+   "name_ar": "هرم ميدوم",
+   "name_en": "Meidum Pyramid",
+   "governorate": "EG-BNS",
+   "type": "heritage",
+   "description_ar_2lines": "هرم ميدوم: موقع أثري في محافظة بني سويف. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-pyramid-of-meidum"
+  },
+  {
+   "place_id": "official-the-red-monastery",
+   "name_ar": "الدير الأحمر",
+   "name_en": "The Red Monastery",
+   "governorate": "EG-SHG",
+   "type": "museum",
+   "description_ar_2lines": "الدير الأحمر: متحف في محافظة سوهاج. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-red-monastery"
+  },
+  {
+   "place_id": "wd-Q135332",
+   "name_ar": "الهرم الأحمر",
+   "name_en": "Red Pyramid",
+   "governorate": "EG-GZ",
+   "type": "heritage",
+   "description_ar_2lines": "الهرم الأحمر: موقع أثري في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-red-pyramid"
+  },
+  {
+   "place_id": "osm-way33909574",
+   "name_ar": "هرم زوسر المدرج",
+   "name_en": "Pyramid of Djoser",
+   "governorate": "EG-GZ",
+   "type": "attraction",
+   "description_ar_2lines": "هرم زوسر المدرج: مَعلَم سياحي في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-step-pyramid-complex-of-djoser"
+  },
+  {
+   "place_id": "wd-Q113161584",
+   "name_ar": "مقبرة باقت الثالث",
+   "name_en": "Tomb of Baqet III",
+   "governorate": "EG-MN",
+   "type": "heritage",
+   "description_ar_2lines": "مقبرة باقت الثالث: موقع أثري في محافظة المنيا. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-baqet-iii"
+  },
+  {
+   "place_id": "wd-Q113161501",
+   "name_ar": "مقبرة خنوم حتب الثاني",
+   "name_en": "Tomb of Khnumhotep II",
+   "governorate": "EG-MN",
+   "type": "heritage",
+   "description_ar_2lines": "مقبرة خنوم حتب الثاني: موقع أثري في محافظة المنيا. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-khnumhotep-ii"
+  },
+  {
+   "place_id": "official-the-unfinished-obelisk",
+   "name_ar": "المسلة الناقصة",
+   "name_en": "The Unfinished Obelisk",
+   "governorate": "EG-ASN",
+   "type": "museum",
+   "description_ar_2lines": "المسلة الناقصة: متحف في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-unfinished-obelisk"
+  },
+  {
+   "place_id": "official-the-complex-of-sultan-qayitbay-in-the-mamluk-cemetery",
+   "name_ar": "مجموعة السلطان قايتباي بصحراء المماليك",
+   "name_en": "The complex of Sultan Qayitbay in the Mamluk Cemetery.",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "مجموعة السلطان قايتباي بصحراء المماليك: متحف في محافظة القاهرة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-complex-of-sultan-qayitbay-in-the-mamluk-cemetery"
+  },
+  {
+   "place_id": "wd-Q3512450",
+   "name_ar": "مقبرة أمنمحات",
+   "name_en": "TT48",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_ar_2lines": "مقبرة أمنمحات: موقع أثري في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-amenemhat"
+  },
+  {
+   "place_id": "official-amenhotep-rabuia-and-his-son-samut-tomb",
+   "name_ar": "مقبرة أمنحتب رابويا (الأب) رقم (416 TT) مقبرة ساموت (الإبن) رقم (417 TT) الأسرة الثامنة عشرة",
+   "name_en": "Tomb of Amenhotep Rabuia (TT 416) (Father) Tomb of Samut (TT 417) (Son) Eighteenth Dynasty",
+   "governorate": "EG-LX",
+   "type": "museum",
+   "description_ar_2lines": "مقبرة أمنحتب رابويا (الأب) رقم (416 TT) مقبرة ساموت (الإبن) رقم (417 TT) الأسرة الثامنة عشرة: متحف في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/amenhotep-rabuia-and-his-son-samut-tomb"
+  },
+  {
+   "place_id": "osm-way1246333012",
+   "name_ar": "مقبرة حورمحب",
+   "name_en": "The Tomb Of Horemheb",
+   "governorate": "EG-GZ",
+   "type": "heritage",
+   "description_ar_2lines": "مقبرة حورمحب: موقع أثري في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-horemheb"
+  },
+  {
+   "place_id": "osm-way1247572460",
+   "name_ar": "مصطبة مريروكا",
+   "name_en": "Tomb of Mereruka",
+   "governorate": "EG-GZ",
+   "type": "attraction",
+   "description_ar_2lines": "مصطبة مريروكا: مَعلَم سياحي في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-mereruka"
+  },
+  {
+   "place_id": "wd-Q16511646",
+   "name_ar": "مقبرة بايري",
+   "name_en": "TT139",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_ar_2lines": "مقبرة بايري: موقع أثري في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-paheri"
+  },
+  {
+   "place_id": "wd-Q47287693",
+   "name_ar": "مقبرة بِنيوت",
+   "name_en": "tomb of Pennut",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "مقبرة بِنيوت: موقع أثري في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-penniut"
+  },
+  {
+   "place_id": "osm-node8354274618",
+   "name_ar": "مقبرة مر اس عنخ",
+   "name_en": "Tomb of Meresankh III",
+   "governorate": "EG-GZ",
+   "type": "attraction",
+   "description_ar_2lines": "مقبرة مر اس عنخ: مَعلَم سياحي في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-queen-meresankh-iii"
+  },
+  {
+   "place_id": "osm-node1047912183",
+   "name_ar": "ستي الأول",
+   "name_en": "KV17 Sety I",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_ar_2lines": "ستي الأول: موقع أثري في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-sety-i-kv17"
+  },
+  {
+   "place_id": "osm-node13448197095",
+   "name_ar": "مقبرة توت عنخ أمون",
+   "name_en": "Tutankhamun's Tomb",
+   "governorate": "EG-GZ",
+   "type": "attraction",
+   "description_ar_2lines": "مقبرة توت عنخ أمون: مَعلَم سياحي في محافظة الجيزة. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-tutankhamun"
+  },
+  {
+   "place_id": "osm-way115784209",
+   "name_ar": "معبد خونسو",
+   "name_en": "Temple of Khonsu",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_ar_2lines": "معبد خونسو: موقع أثري في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "facts_used": [
+    "type",
+    "governorate",
+    "official_ministry_row"
+   ],
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/khonsu-temple"
+  }
+ ]
+}
