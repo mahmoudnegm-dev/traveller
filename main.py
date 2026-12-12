@@ -32396,7 +32396,99 @@ def plan_stop(row):
     }
 
 
-def build_priced_plan(city_value, days, travellers, budget_egp):
+
+PLAN_PACE_STOPS = {'relaxed': 4, 'balanced': 6, 'fast': 8}
+
+
+def plan_fold(text):
+    """Names compare after hamza and diacritic folding, never approximately."""
+    value = str(text or '')
+
+    for a, b in (('\u0623', '\u0627'), ('\u0625', '\u0627'), ('\u0622', '\u0627'),
+                 ('\u0649', '\u064a'), ('\u0629', '\u0647')):
+
+        value = value.replace(a, b)
+
+    return ''.join(ch for ch in value.lower() if ch.isalnum() or ch.isspace()).strip()
+
+
+def plan_preferences(value):
+    """What the planner's choices mean here: a pace cap, the places picked, the party."""
+    data = value if isinstance(value, dict) else {}
+
+    pace = str(data.get('pace') or '').strip().lower()
+
+    picked = []
+
+    for item in (data.get('places') or []):
+
+        text = str(item or '').strip()
+
+        if text and text not in picked:
+
+            picked.append(text)
+
+    party = 0
+
+    for field in ('adults', 'children'):
+
+        try:
+
+            party += max(0, int(data.get(field) or 0))
+
+        except (TypeError, ValueError):
+
+            continue
+
+    return {'pace': pace or None,
+            'stops_a_day': PLAN_PACE_STOPS.get(pace),
+            'places': picked,
+            'party': party}
+
+
+def plan_order(rows, picked_names):
+    """The places the visitor picked first, then nearest neighbour so a day does not zigzag."""
+    ordered = []
+    pool = list(rows)
+
+    for name in picked_names:
+
+        wanted = plan_fold(name)
+
+        if not wanted:
+
+            continue
+
+        for row in pool:
+
+            if (wanted in plan_fold(row.get('name')) or wanted in plan_fold(row.get('name_en'))):
+
+                ordered.append(row)
+                pool.remove(row)
+                break
+
+    remaining = pool
+
+    if not ordered and remaining:
+
+        ordered.append(remaining.pop(0))
+
+    while remaining:
+
+        last = ordered[-1]
+
+        nearest = min(
+            remaining,
+            key=lambda r: place_distance_km(last, r) if place_distance_km(last, r) is not None else 999
+        )
+
+        remaining.remove(nearest)
+        ordered.append(nearest)
+
+    return ordered
+
+
+def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None):
     """A day-by-day plan from the priced sites of one city."""
     city_key = plan_city_key(city_value)
 
@@ -32415,26 +32507,30 @@ def build_priced_plan(city_value, days, travellers, budget_egp):
 
         return None, 'no_priced_sites'
 
-    # Nearest neighbour from the first site, so a day does not zigzag across the
-    # city. Distance is straight-line between the two coordinates.
-    remaining = list(rows)
-    ordered = [remaining.pop(0)]
+    prefs = plan_preferences(preferences)
 
-    while remaining:
+    try:
 
-        last = ordered[-1]
+        party = max(1, int(travellers or 0))
 
-        nearest = min(
-            remaining,
-            key=lambda r: place_distance_km(last, r) if place_distance_km(last, r) is not None else 999
-        )
+    except (TypeError, ValueError):
 
-        remaining.remove(nearest)
-        ordered.append(nearest)
+        party = 0
+
+    if not travellers and prefs['party']:
+
+        party = max(1, prefs['party'])
+
+    party = max(1, party)
+
+    ordered = plan_order(rows, prefs['places'])
 
     days = max(1, min(int(days or 1), PLAN_MAX_DAYS))
 
     budget = max(0, int(budget_egp or 0))
+
+    cap = prefs['stops_a_day']
+    capacity = days * cap if cap else len(ordered)
 
     chosen = []
     left_out = []
@@ -32443,17 +32539,30 @@ def build_priced_plan(city_value, days, travellers, budget_egp):
     for row in ordered:
 
         price = row.get('price_egp') or row.get('price_egyptian_adult') or 0
+        cost = price * party
 
-        if budget and spent + price > budget:
+        if len(chosen) >= capacity:
 
-            left_out.append(plan_stop(row))
-
+            item = plan_stop(row)
+            item['reason'] = 'pace_limit'
+            left_out.append(item)
             continue
 
-        spent += price
+        if budget and spent + cost > budget:
+
+            item = plan_stop(row)
+            item['reason'] = 'budget'
+            left_out.append(item)
+            continue
+
+        spent += cost
         chosen.append(plan_stop(row))
 
     per_day = max(1, (len(chosen) + days - 1) // days) if chosen else 1
+
+    if cap:
+
+        per_day = min(cap, per_day)
 
     plan = []
 
@@ -32477,7 +32586,7 @@ def build_priced_plan(city_value, days, travellers, budget_egp):
 
         plan.append({'day': day + 1, 'stops': legs})
 
-    egyptian_total = sum((s.get('price_egyptian_egp') or 0) for s in chosen)
+    egyptian_total = sum((s.get('price_egyptian_egp') or 0) for s in chosen) * party
 
     return {
         'ok': True,
@@ -32486,19 +32595,47 @@ def build_priced_plan(city_value, days, travellers, budget_egp):
         'city_name_en': next((c.get('name_en') for c in plan_cities() if c.get('key') == city_key), city_key),
         'city_name_ar': next((c.get('name_ar') for c in plan_cities() if c.get('key') == city_key), ''),
         'days': days,
-        'travellers': int(travellers or 1),
+        'travellers': party,
         'budget_egp': budget or None,
         'sites_priced': len(rows),
         'sites_in_plan': len(chosen),
         'not_included': left_out,
         'tickets_total_egp': spent,
         'tickets_total_egyptian_egp': egyptian_total,
+        'tickets_total_per_person_egp': (spent // party) if party else spent,
         'remaining_egp': (budget - spent) if budget else None,
         'per_day': per_day,
+        'stops_a_day': cap,
+        'pace': prefs['pace'],
+        'note_en': 'Tickets only. Food, stay and transport are not counted in this figure.',
+        'note_ar': 'التذاكر بس. الأكل والإقامة والتنقل مش محسوبين في الرقم ده.',
         'prices_note': 'Ticket prices are the foreigner adult figure; the Egyptian adult figure is carried beside it. Read on the date on each stop.',
         'plan': plan,
     }, None
 
+
+@app.route('/api/plan', methods=['POST', 'OPTIONS'])
+def priced_plan():
+    """The day plan, built from the prices the platform holds."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    data = request.get_json(silent=True) or {}
+
+    plan, error = build_priced_plan(
+        data.get('city') or data.get('city_key') or data.get('city_name'),
+        data.get('days'),
+        data.get('travellers') or data.get('guests'),
+        data.get('budget_egp'),
+        data.get('preferences')
+    )
+
+    if error:
+
+        return jsonify({'ok': False, 'error': error, 'mode': 'plan_refuse'}), 200
+
+    return jsonify(plan), 200
 
 @app.route('/api/plan', methods=['POST', 'OPTIONS'])
 def priced_plan():
