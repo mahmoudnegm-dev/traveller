@@ -8390,6 +8390,15 @@ def build_post_response(post, viewer=None, saved_ids=None):
 
     out["repost_count"] = int(post.get('repost_count') or 0)
 
+    if post.get('place_id'):
+
+        out["place"] = {
+            "id": post.get('place_id'),
+            "name": post.get('place_name') or '',
+            "name_ar": post.get('place_name_ar') or '',
+            "rating": post.get('rating')
+        }
+
     return out
 
 
@@ -8653,6 +8662,39 @@ def forum_create_post():
 
         now = utc_now()
 
+        review_place = None
+        review_rating = None
+
+        if kind == 'review':
+
+            review_place = place_by_id(data.get('place_id'))
+
+            if not review_place:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Pick a place the site holds before reviewing it.",
+                    "code": "unknown_place",
+                    "field": "place_id"
+                }), 400
+
+            try:
+
+                review_rating = int(data.get('rating'))
+
+            except (TypeError, ValueError):
+
+                review_rating = 0
+
+            if review_rating < 1 or review_rating > 5:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Give the place a rating from 1 to 5.",
+                    "code": "bad_rating",
+                    "field": "rating"
+                }), 400
+
         row = {
             "username": user.get('username'),
             "user_id": str(user['_id']),
@@ -8668,6 +8710,12 @@ def forum_create_post():
             "media": media,
             "hashtags": hashtags_for(body)
         }
+        if review_place:
+
+            row["place_id"] = review_place.get('id')
+            row["place_name"] = review_place.get('name') or ''
+            row["place_name_ar"] = review_place.get('name_ar') or ''
+            row["rating"] = review_rating
 
         if poll:
 
@@ -29778,11 +29826,15 @@ def places_index():
 
         data['_by_governorate'] = {}
 
+        data['_by_id'] = {}
+
         for place in data.get('places', []):
 
             data['_by_governorate'].setdefault(
                 place.get('governorate'), []
             ).append(place)
+
+            data['_by_id'][place.get('id')] = place
 
         data['_governorate_by_key'] = {}
 
@@ -29890,6 +29942,30 @@ def places_dataset_summary(index):
         "governorate_boundaries": (index.get('boundaries') or {}).get('name'),
         "note": index.get('type_note')
     }
+
+
+def place_by_id(place_id):
+    """The place row for an id the review form sent, or None.
+
+    A review has to point at a place that exists. The answer comes from the
+    same index every other places route reads, so the picker cannot invent a
+    place the site does not hold.
+    """
+    wanted = (place_id or '').strip()
+
+    if not wanted:
+
+        return None
+
+    try:
+
+        index = places_index()
+
+    except PlacesIndexMissing:
+
+        return None
+
+    return (index.get('_by_id') or {}).get(wanted)
 
 
 @app.route('/api/places/governorates', methods=['GET'])
@@ -30269,6 +30345,86 @@ def places_list():
     }
 
     return jsonify(body), 200
+
+
+@app.route('/api/places/<place_id>/reviews', methods=['GET'])
+def place_reviews(place_id):
+    """A place's reviews and its average, readable without an account.
+
+    The community feed sits behind sign-in by design. This is the one read a
+    visitor needs on a place page, so it answers for one place id and returns
+    only what a review card shows.
+    """
+    try:
+
+        place = place_by_id(place_id)
+
+        if not place:
+
+            return jsonify({
+                "status": "error",
+                "message": "No place with that id.",
+                "code": "unknown_place"
+            }), 404
+
+        try:
+
+            limit = int(request.args.get('limit') or 20)
+
+        except (TypeError, ValueError):
+
+            limit = 20
+
+        limit = max(1, min(limit, 50))
+
+        query = {
+            "kind": "review",
+            "place_id": place.get('id'),
+            "hidden": {"$ne": True}
+        }
+
+        rows = list(
+            mongo.db.community_posts.find(query).sort('created_at', -1).limit(limit)
+        )
+
+        count = mongo.db.community_posts.count_documents(query)
+
+        average = None
+        distribution = {str(star): 0 for star in range(1, 6)}
+
+        for bucket in mongo.db.community_posts.aggregate([
+            {"$match": query},
+            {"$group": {"_id": "$rating", "n": {"$sum": 1}}}
+        ]):
+
+            star = bucket.get('_id')
+
+            if isinstance(star, int) and 1 <= star <= 5:
+
+                distribution[str(star)] = bucket.get('n') or 0
+
+        if count:
+
+            total = sum(star * n for star, n in ((int(k), v) for k, v in distribution.items()))
+
+            average = round(total / float(count), 1)
+
+        return jsonify({
+            "status": "success",
+            "place": {
+                "id": place.get('id'),
+                "name": place.get('name'),
+                "name_ar": place.get('name_ar') or ''
+            },
+            "count": count,
+            "average": average,
+            "distribution": distribution,
+            "reviews": [build_post_response(row) for row in rows]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
 
 
 @app.route('/api/places/<place_id>', methods=['GET'])
