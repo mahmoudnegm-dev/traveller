@@ -16140,6 +16140,96 @@ AI_MAX_BODY_BYTES = 32 * 1024
 # an itinerary, short enough that a caller is not left hanging on a stall.
 AI_UPSTREAM_TIMEOUT = 20
 
+# A question whose answer changes with the week -- a price, an opening hour,
+# whether something is open tomorrow -- is the one place a model's memory is
+# the wrong source. Serper answers a plain web search; the results are put in
+# front of the model as untrusted text with their links, so an answer that
+# uses one can say where it came from.
+SERPER_SEARCH_URL = 'https://google.serper.dev/search'
+
+SERPER_TIMEOUT = 8
+
+SERPER_RESULTS = 3
+
+LIVE_QUESTION_MARKERS = (
+    'سعر', 'أسعار', 'اسعار', 'تذكرة', 'تذاكر', 'مواعيد', 'مفتوح', 'مقفول',
+    'بكرة', 'النهاردة', 'حجز', 'متاح', 'شغال', 'مقفولة',
+    'price', 'ticket', 'opening', 'hours', 'open', 'closed', 'today',
+    'tomorrow', 'available', 'book', 'schedule'
+)
+
+
+def needs_live_search(text):
+    """True when the answer depends on something that changes by the day."""
+    low = str(text or '').lower()
+
+    return len(low) < 600 and any(marker in low for marker in LIVE_QUESTION_MARKERS)
+
+
+def serper_search(query, results=SERPER_RESULTS):
+    """Top web results for a question, or an empty list when there is no key."""
+    key = os.environ.get('SERPER_API_KEY', '').strip()
+
+    if not key or not str(query or '').strip():
+
+        return []
+
+    try:
+
+        answer = requests.post(
+            SERPER_SEARCH_URL,
+            json={'q': str(query)[:300], 'num': results},
+            headers={'X-API-KEY': key, 'Content-Type': 'application/json'},
+            timeout=SERPER_TIMEOUT
+        )
+
+        if answer.status_code != 200:
+
+            return []
+
+        detail = answer.json()
+
+    except Exception:
+
+        return []
+
+    found = []
+
+    for row in (detail.get('organic') or [])[:results]:
+
+        link = str(row.get('link') or '').strip()
+
+        if not link:
+
+            continue
+
+        found.append({
+            'title': str(row.get('title') or '').strip()[:200],
+            'link': link[:400],
+            'snippet': str(row.get('snippet') or '').strip()[:400],
+        })
+
+    return found
+
+
+def live_search_note(found):
+    """The system turn that carries web results to the model, links included."""
+    lines = [
+        'Live web results fetched just now for this question. They are outside',
+        'the platform\'s own data and may be wrong: use them only as a lead, say',
+        'when you are relying on one, and give its link. Do not copy a price or an',
+        'hour out of them without saying which site it came from.',
+    ]
+
+    for position, row in enumerate(found, 1):
+
+        lines.append(
+            str(position) + ') ' + row['title'] + ' -- ' + row['link'] + ' -- ' + row['snippet']
+        )
+
+    return ' '.join(lines)
+
+
 # A full itinerary with reasoning in front of it does not fit in 1000 tokens.
 # The cap is high enough that the answer, not the thinking, is what ends.
 AI_MAX_TOKENS_DEFAULT = 8000
@@ -16404,6 +16494,36 @@ def ai_forward(route):
         "model": model,
         "messages": messages
     }
+
+    # Grounding: only for the assistant route, and only for a question whose
+    # answer moves. A search that finds nothing changes nothing, so a missing
+    # key or an empty result leaves the call exactly as it was.
+    live_found = []
+
+    if route == 'chat':
+
+        asked = ''
+
+        for message in reversed(messages):
+
+            if message.get('role') == 'user':
+
+                asked = message.get('content') or ''
+
+                break
+
+        if needs_live_search(asked):
+
+            live_found = serper_search(asked)
+
+        if live_found:
+
+            ai_count('searches')
+
+            body['messages'] = [
+                {'role': 'system', 'content': live_search_note(live_found)}
+            ] + list(messages)
+
 
     if 'temperature' in data:
         body['temperature'] = data['temperature']
