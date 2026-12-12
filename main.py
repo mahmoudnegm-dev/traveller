@@ -10292,7 +10292,10 @@ def build_plan_response(plan, full=True):
         "plan_id": str(plan['_id']),
         "title": plan.get('title') or '',
         "created_at": forum_time(plan.get('created_at')),
-        "updated_at": forum_time(plan.get('updated_at'))
+        "updated_at": forum_time(plan.get('updated_at')),
+
+        # Whether a share link is open, so the list can offer the right button.
+        "shared": bool(plan.get('share_token'))
     }
 
     if full:
@@ -32116,6 +32119,281 @@ def places_one(place_id):
             }), 200
 
     return places_error('No place with that id.', 404, 'id')
+
+
+# ============================================================
+# 49b. PARTNERS AND INQUIRIES
+#
+# There are no partner agreements yet, so this is the shelf, not the stock:
+# an admin records a partner and the places it covers, and a visitor's
+# question is stored against that partner. Nothing here pretends a partnership
+# exists -- a partner only shows on the site once an admin marks it active.
+# ============================================================
+
+PARTNERS_COLLECTION = 'partners'
+
+INQUIRIES_COLLECTION = 'partner_inquiries'
+
+PARTNER_TYPES = ('hotel', 'guide', 'transport', 'restaurant', 'activity')
+
+PARTNER_STATUSES = ('invited', 'active', 'paused')
+
+MAX_INQUIRY_MESSAGE = 1500
+
+
+def partner_public(row):
+    """What a visitor may see: who covers this place, never how to reach them."""
+    return {
+        'partner_id': str(row['_id']),
+        'name': row.get('name'),
+        'type': row.get('type'),
+        'city': row.get('city'),
+        'website': row.get('website'),
+        'places': row.get('places') or [],
+    }
+
+
+@app.route('/api/partners', methods=['GET'])
+def partners_public():
+    """Active partners, optionally for one place."""
+    query = {'status': 'active'}
+
+    place_id = (request.args.get('place_id') or '').strip()
+
+    if place_id:
+
+        query['places'] = place_id
+
+    city = (request.args.get('city') or '').strip()
+
+    if city:
+
+        query['city'] = city
+
+    rows = list(mongo.db[PARTNERS_COLLECTION].find(query).limit(50))
+
+    return jsonify({
+        'status': 'success',
+        'count': len(rows),
+        'partners': [partner_public(row) for row in rows],
+    }), 200
+
+
+@app.route('/api/admin/partners', methods=['GET', 'POST', 'OPTIONS'])
+def admin_partners():
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    if request.method == 'GET':
+
+        rows = list(mongo.db[PARTNERS_COLLECTION].find({}).sort([('created_at', -1)]).limit(200))
+
+        return jsonify({
+            'status': 'success',
+            'count': len(rows),
+            'partners': [dict(partner_public(row), status=row.get('status'),
+                         contact_email=row.get('contact_email'),
+                         contact_phone=row.get('contact_phone'),
+                         created_at=iso_utc(row.get('created_at'))) for row in rows],
+        }), 200
+
+    data = request.get_json(silent=True) or {}
+
+    name = str(data.get('name') or '').strip()[:120]
+    kind = str(data.get('type') or '').strip().lower()
+    status = str(data.get('status') or 'invited').strip().lower()
+
+    if not name:
+
+        return jsonify({'status': 'error', 'message': 'name is required', 'field': 'name'}), 400
+
+    if kind not in PARTNER_TYPES:
+
+        return jsonify({'status': 'error', 'message': 'unknown partner type', 'field': 'type'}), 400
+
+    if status not in PARTNER_STATUSES:
+
+        return jsonify({'status': 'error', 'message': 'unknown partner status', 'field': 'status'}), 400
+
+    places = [str(p) for p in (data.get('places') or []) if str(p).strip()][:50]
+
+    row = {
+        'name': name,
+        'type': kind,
+        'city': str(data.get('city') or '').strip()[:80],
+        'website': str(data.get('website') or '').strip()[:200],
+        'contact_email': str(data.get('contact_email') or '').strip()[:160],
+        'contact_phone': str(data.get('contact_phone') or '').strip()[:40],
+        'places': places,
+        'status': status,
+        'created_at': utc_now(),
+    }
+
+    result = mongo.db[PARTNERS_COLLECTION].insert_one(row)
+
+    row['_id'] = result.inserted_id
+
+    audit(admin, 'partner.create', str(row['_id']), {'name': name, 'status': status})
+
+    return jsonify({'status': 'success', 'data': dict(partner_public(row), status=status)}), 201
+
+
+@app.route('/api/admin/partners/<partner_id>', methods=['PATCH', 'DELETE', 'OPTIONS'])
+def admin_partner_one(partner_id):
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    object_id = safe_object_id(partner_id)
+
+    if not object_id:
+
+        return jsonify({'status': 'error', 'message': 'invalid partner id'}), 400
+
+    row = mongo.db[PARTNERS_COLLECTION].find_one({'_id': object_id})
+
+    if not row:
+
+        return jsonify({'status': 'error', 'message': 'partner not found'}), 404
+
+    if request.method == 'DELETE':
+
+        mongo.db[PARTNERS_COLLECTION].delete_one({'_id': object_id})
+
+        audit(admin, 'partner.delete', partner_id, {'name': row.get('name')})
+
+        return jsonify({'status': 'success', 'data': {'partner_id': partner_id, 'deleted': True}}), 200
+
+    data = request.get_json(silent=True) or {}
+
+    change = {}
+
+    if 'status' in data:
+
+        status = str(data.get('status') or '').strip().lower()
+
+        if status not in PARTNER_STATUSES:
+
+            return jsonify({'status': 'error', 'message': 'unknown partner status', 'field': 'status'}), 400
+
+        change['status'] = status
+
+    for field in ('name', 'city', 'website', 'contact_email', 'contact_phone'):
+
+        if field in data:
+
+            change[field] = str(data.get(field) or '').strip()[:200]
+
+    if 'places' in data:
+
+        change['places'] = [str(p) for p in (data.get('places') or [])][:50]
+
+    if change:
+
+        mongo.db[PARTNERS_COLLECTION].update_one({'_id': object_id}, {'$set': change})
+
+        audit(admin, 'partner.update', partner_id, {'fields': sorted(change)})
+
+    row.update(change)
+
+    return jsonify({'status': 'success', 'data': dict(partner_public(row), status=row.get('status'))}), 200
+
+
+@app.route('/api/inquiries', methods=['POST', 'OPTIONS'])
+def create_inquiry():
+    """A question for a partner. Stored for an admin; nothing is sent anywhere."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    data = request.get_json(silent=True) or {}
+
+    name = str(data.get('name') or '').strip()[:120]
+    email = str(data.get('email') or '').strip()[:160]
+    phone = str(data.get('phone') or '').strip()[:40]
+    message = str(data.get('message') or '').strip()[:MAX_INQUIRY_MESSAGE]
+
+    if not name or not message or not (email or phone):
+
+        return jsonify({
+            'status': 'error',
+            'message': 'name, a contact and a message are required',
+        }), 400
+
+    place_id = str(data.get('place_id') or '').strip()
+
+    if place_id and not place_by_id(place_id):
+
+        return jsonify({'status': 'error', 'message': 'unknown_place', 'field': 'place_id'}), 400
+
+    partner_id = str(data.get('partner_id') or '').strip()
+
+    if partner_id:
+
+        object_id = safe_object_id(partner_id)
+
+        if not object_id or not mongo.db[PARTNERS_COLLECTION].find_one({'_id': object_id}):
+
+            return jsonify({'status': 'error', 'message': 'unknown_partner', 'field': 'partner_id'}), 400
+
+    caller = getattr(g, 'current_user', None)
+
+    row = {
+        'name': name,
+        'email': email,
+        'phone': phone,
+        'message': message,
+        'place_id': place_id or None,
+        'partner_id': partner_id or None,
+        'account': caller.get('username') if caller else None,
+        'status': 'new',
+        'created_at': utc_now(),
+    }
+
+    result = mongo.db[INQUIRIES_COLLECTION].insert_one(row)
+
+    return jsonify({'status': 'success', 'data': {'inquiry_id': str(result.inserted_id)}}), 201
+
+
+@app.route('/api/admin/inquiries', methods=['GET'])
+def admin_inquiries():
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    rows = list(mongo.db[INQUIRIES_COLLECTION].find({}).sort([('created_at', -1)]).limit(200))
+
+    return jsonify({
+        'status': 'success',
+        'count': len(rows),
+        'inquiries': [{
+            'inquiry_id': str(row['_id']),
+            'name': row.get('name'),
+            'email': row.get('email'),
+            'phone': row.get('phone'),
+            'message': row.get('message'),
+            'place_id': row.get('place_id'),
+            'partner_id': row.get('partner_id'),
+            'status': row.get('status'),
+            'created_at': iso_utc(row.get('created_at')),
+        } for row in rows],
+    }), 200
+
 
 
 # ============================================================
