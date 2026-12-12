@@ -32586,7 +32586,14 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
 
         plan.append({'day': day + 1, 'stops': legs})
 
-    egyptian_total = sum((s.get('price_egyptian_egp') or 0) for s in chosen) * party
+    # A missing Egyptian price is missing data, not a zero: the alternate total
+    # stays out of the page rather than reading as a cheap trip.
+    egyptian_missing = [s for s in chosen if s.get('price_egyptian_egp') is None]
+    egyptian_complete = not egyptian_missing
+
+    egyptian_total = (sum((s.get('price_egyptian_egp') or 0) for s in chosen) * party) if egyptian_complete else None
+
+    foreigner_missing = [s for s in chosen if s.get('price_egp') is None]
 
     return {
         'ok': True,
@@ -32602,6 +32609,18 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
         'not_included': left_out,
         'tickets_total_egp': spent,
         'tickets_total_egyptian_egp': egyptian_total,
+        'tickets_total_egyptian_complete': egyptian_complete,
+        'egyptian_missing_count': len(egyptian_missing),
+        'foreigner_missing_count': len(foreigner_missing),
+        'budget_split': {
+            'tickets': spent,
+            'tickets_basis': 'official',
+            'transport': None,
+            'accommodation': None,
+            'food': None,
+            'activities': None,
+            'other': None,
+        },
         'tickets_total_per_person_egp': (spent // party) if party else spent,
         'remaining_egp': (budget - spent) if budget else None,
         'per_day': per_day,
