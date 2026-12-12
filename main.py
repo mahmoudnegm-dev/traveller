@@ -30998,6 +30998,81 @@ def place_by_id(place_id):
 # Where the tourism rows came from, counted. A dataset is only as trustworthy
 # as the provenance it can show, so this route answers the question a reader
 # of a place page asks next: who says so, and has anyone checked it.
+# Weather is the one live fact a traveller checks before leaving the hotel, and
+# it needs no account: Open-Meteo serves a forecast for any coordinate without
+# a key. The codes are the WMO ones, so the page can name the sky in Arabic or
+# English instead of printing a number nobody can read.
+OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast'
+
+OPEN_METEO_TIMEOUT = 8
+
+WEATHER_DAYS = 5
+
+WEATHER_TEXT = {
+    0: ('Clear sky', 'سماء صافية'),
+    1: ('Mostly clear', 'صافي غالباً'),
+    2: ('Partly cloudy', 'غيوم متفرقة'),
+    3: ('Overcast', 'غائم'),
+    45: ('Fog', 'شبورة'),
+    48: ('Freezing fog', 'شبورة متجمدة'),
+    51: ('Light drizzle', 'رذاذ خفيف'),
+    53: ('Drizzle', 'رذاذ'),
+    55: ('Heavy drizzle', 'رذاذ كثيف'),
+    61: ('Light rain', 'مطر خفيف'),
+    63: ('Rain', 'مطر'),
+    65: ('Heavy rain', 'مطر غزير'),
+    71: ('Light snow', 'ثلج خفيف'),
+    73: ('Snow', 'ثلج'),
+    75: ('Heavy snow', 'ثلج كثيف'),
+    80: ('Rain showers', 'زخات مطر'),
+    81: ('Rain showers', 'زخات مطر'),
+    82: ('Violent showers', 'زخات عنيفة'),
+    95: ('Thunderstorm', 'عاصفة رعدية'),
+    96: ('Thunderstorm with hail', 'عاصفة رعدية بحبيبات برد'),
+    99: ('Thunderstorm with hail', 'عاصفة رعدية بحبيبات برد'),
+}
+
+
+def weather_text(code):
+    """(english, arabic) for a WMO weather code."""
+    try:
+
+        return WEATHER_TEXT.get(int(code), ('Unknown', 'غير معروف'))
+
+    except (TypeError, ValueError):
+
+        return ('Unknown', 'غير معروف')
+
+
+def open_meteo_forecast(lat, lon):
+    """Current conditions and a few days ahead for one coordinate."""
+    try:
+
+        answer = requests.get(
+            OPEN_METEO_URL,
+            params={
+                'latitude': lat,
+                'longitude': lon,
+                'current': 'temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m',
+                'daily': 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+                'timezone': 'auto',
+                'forecast_days': WEATHER_DAYS,
+            },
+            timeout=OPEN_METEO_TIMEOUT
+        )
+
+        if answer.status_code != 200:
+
+            return None
+
+        return answer.json()
+
+    except Exception:
+
+        return None
+
+
+
 @app.route('/api/places/sources', methods=['GET'])
 def places_sources_public():
     try:
@@ -31622,6 +31697,78 @@ def place_distance_km(a, b):
     )
 
     return round(2 * radius * math.asin(min(1.0, math.sqrt(h))), 2)
+
+
+@app.route('/api/places/<place_id>/weather', methods=['GET'])
+def place_weather_public(place_id):
+    """Today and the next few days where the place actually is."""
+    place = place_by_id(place_id)
+
+    if not place:
+
+        return jsonify({'status': 'error', 'message': 'unknown_place'}), 404
+
+    try:
+
+        lat = float(place.get('lat'))
+        lon = float(place.get('lon'))
+
+    except (TypeError, ValueError):
+
+        return jsonify({'status': 'error', 'message': 'no_coordinates'}), 404
+
+    raw = open_meteo_forecast(lat, lon)
+
+    if not raw:
+
+        return jsonify({'status': 'error', 'message': 'weather_unavailable'}), 503
+
+    current = raw.get('current') or {}
+    daily = raw.get('daily') or {}
+
+    now_en, now_ar = weather_text(current.get('weather_code'))
+
+    days = []
+
+    dates = daily.get('time') or []
+
+    for position, day in enumerate(dates):
+
+        code = (daily.get('weather_code') or [None] * len(dates))[position]
+        en, ar = weather_text(code)
+
+        days.append({
+            'date': day,
+            'code': code,
+            'text_en': en,
+            'text_ar': ar,
+            'max_c': (daily.get('temperature_2m_max') or [None] * len(dates))[position],
+            'min_c': (daily.get('temperature_2m_min') or [None] * len(dates))[position],
+            'rain_chance': (daily.get('precipitation_probability_max') or [None] * len(dates))[position],
+        })
+
+    return jsonify({
+        'status': 'success',
+        'place_id': place.get('id') or place_id,
+        'place_name': place.get('name'),
+        'current': {
+            'temp_c': current.get('temperature_2m'),
+            'humidity': current.get('relative_humidity_2m'),
+            'wind_kmh': current.get('wind_speed_10m'),
+            'code': current.get('weather_code'),
+            'text_en': now_en,
+            'text_ar': now_ar,
+            'at': current.get('time'),
+        },
+        'days': days,
+        'timezone': raw.get('timezone'),
+        'attribution': {
+            'name': 'Open-Meteo',
+            'url': 'https://open-meteo.com/',
+            'licence': 'CC BY 4.0',
+        },
+    }), 200
+
 
 
 @app.route('/api/places/<place_id>/nearby', methods=['GET'])
