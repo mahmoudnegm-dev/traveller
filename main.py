@@ -16145,6 +16145,100 @@ AI_UPSTREAM_TIMEOUT = 20
 # the wrong source. Serper answers a plain web search; the results are put in
 # front of the model as untrusted text with their links, so an answer that
 # uses one can say where it came from.
+# What a plan may say about money. The platform holds ticket prices for a few
+# dozen places, each with the day it was read; it holds no hotel, meal or
+# transport price at all. A plan that prints those as bare numbers reads as
+# confirmed when nothing confirmed them, so the rule travels with the request.
+PLAN_MONEY_RULE = (
+    'Money rules for this plan: the platform holds ticket prices only for the',
+    'places listed below, each with the day it was read. Everything else --',
+    'hotels, meals, transport, guides, tips -- is not in the platform data.',
+    'Give such a figure only as a range and label it تقديري in Arabic or',
+    'estimate in English. Where you have no basis at all, write غير مقدر or',
+    'not estimated instead of a number. Never print an estimate as if it were',
+    'a confirmed price, and never total the estimates as if they were exact.',
+)
+
+PLAN_PRICE_ROWS = 8
+
+
+def plan_price_context(asked):
+    """The money rule, plus the sourced prices for the city being planned."""
+    text = str(asked or '')
+
+    rows = []
+
+    try:
+
+        index = places_index()
+
+        by_id = index.get('_by_id') or {}
+
+    except Exception:
+
+        by_id = {}
+
+    cities = {}
+
+    for row in by_id.values():
+
+        for key in ('nearest_city', 'nearest_city_ar', 'name_ar', 'name'):
+
+            value = str(row.get(key) or '').strip()
+
+            if value:
+
+                cities.setdefault(value.lower(), value)
+
+    wanted = set()
+
+    low = text.lower()
+
+    for lowered, original in cities.items():
+
+        if len(lowered) > 2 and lowered in low:
+
+            wanted.add(original)
+
+    for row in by_id.values():
+
+        price = row.get('price') or {}
+
+        egp = price.get('egp') or price.get('price_egp')
+
+        if not egp:
+
+            continue
+
+        row_city = str(row.get('nearest_city') or row.get('nearest_city_ar') or '')
+
+        if wanted and row_city and row_city not in wanted:
+
+            continue
+
+        rows.append((row.get('name') or '', egp, price.get('snapshot_at') or price.get('date') or '', row_city))
+
+        if len(rows) >= PLAN_PRICE_ROWS:
+
+            break
+
+    lines = [' '.join(PLAN_MONEY_RULE)]
+
+    if rows:
+
+        listed = '; '.join(
+            name + ' = ' + str(egp) + ' EGP' + (' (read on ' + day + ')' if day else '')
+            for name, egp, day, city in rows
+        )
+
+        lines.append('Prices the platform does hold: ' + listed + '.')
+
+    else:
+
+        lines.append('No sourced ticket price matches this request.')
+
+    return ' '.join(lines)
+
 SERPER_SEARCH_URL = 'https://google.serper.dev/search'
 
 SERPER_TIMEOUT = 8
@@ -16601,6 +16695,23 @@ def ai_forward(route):
     body['reasoning_effort'] = effort
 
     if route == 'places':
+
+        # The plan is where a made-up price costs the most, so the money rule
+        # and every sourced ticket price for this city ride along with it.
+        asked_for_plan = ''
+
+        for message in reversed(messages):
+
+            if message.get('role') == 'user':
+
+                asked_for_plan = message.get('content') or ''
+
+                break
+
+        body['messages'] = [
+            {'role': 'system', 'content': plan_price_context(asked_for_plan)}
+        ] + list(messages)
+
         body['response_format'] = {
             "type": "json_object"
         }
