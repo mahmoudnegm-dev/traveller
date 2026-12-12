@@ -30919,6 +30919,25 @@ class PlacesIndexMissing(Exception):
     pass
 
 
+PLACE_CORRECTIONS_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), 'data', 'place_corrections.json'
+)
+
+
+def place_corrections():
+    """Field corrections to index rows, applied when the index loads."""
+    try:
+
+        with open(PLACE_CORRECTIONS_FILE, encoding='utf-8') as handle:
+
+            return json.load(handle).get('places') or {}
+
+    except Exception:
+
+        return {}
+
+
+
 PLACE_ALIASES_FILE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), 'data', 'place_aliases.json'
 )
@@ -31036,6 +31055,14 @@ def places_index():
             data['_by_governorate'].setdefault(
                 place.get('governorate'), []
             ).append(place)
+
+            fix = place_corrections().get(place.get('id')) or {}
+
+            for field, value in fix.items():
+
+                if field != 'note':
+
+                    place[field] = value
 
             data['_by_id'][place.get('id')] = place
 
@@ -31337,6 +31364,8 @@ def place_by_id(place_id):
     place the site does not hold.
     """
     wanted = (place_id or '').strip()
+
+    wanted = canonical_place_id(wanted)
 
     if not wanted:
 

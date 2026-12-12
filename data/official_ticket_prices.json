@@ -683,7 +683,7 @@
    "governorate": "Cairo",
    "planner_key": "royalchariots",
    "place_ids": [
-    "osm-way1230328824"
+    "wd-Q101775771"
    ],
    "egyptian_adult": 30,
    "egyptian_student": 10,
@@ -699,7 +699,7 @@
    "read_at_utc": "2026-12-12T20:57:44Z",
    "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 300\\ Student: EGP 150\n\nEGYPTIAN:\nAdult: EGP 30\\ Student: EGP 10",
    "match_confidence": "exact",
-   "match_evidence": "two index rows carry the identical name in Cairo at different coordinates (30.0294,31.2635 and 30.0555,31.2311); picked osm-way1230328824 by the documented rule and listed both so the index can be merged"
+   "match_evidence": "Boulaq: the ministry page is the Boulaq museum, whose coordinates are 30.0555,31.2311. The Citadel building at 30.0294,31.2635 is a separate museum and keeps its own row."
   },
   {
    "slug": "monuments_al-ghuri-s-wikala",

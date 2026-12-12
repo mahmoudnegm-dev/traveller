@@ -1,6 +1,7 @@
 {
  "meta": {
-  "note": "Duplicate index rows for the same place. The dropped id is not deleted: it resolves to the kept id, and a review or price stored under it is read through the kept id."
+  "note": "Duplicate index rows for the same place. The dropped id is not deleted: it resolves to the kept id, and a review or price stored under it is read through the kept id.",
+  "excluded": "The carriage museum rows were not merged: 30.0555,31.2311 is the Boulaq museum and 30.0294,31.2635 is the one at the Citadel. Two different museums, two rows."
  },
  "aliases": {
   "osm-relation16783121": "wd-Q2583681",
@@ -11,7 +12,6 @@
   "osm-node5267589822": "wd-Q3330049",
   "osm-way1128059224": "wd-Q2354677",
   "osm-way10873198": "wd-Q201219",
-  "wd-Q101775771": "osm-way1230328824",
   "osm-way275813770": "wd-Q613037",
   "osm-way479529031": "wd-Q373909",
   "osm-way90500664": "wd-Q287705",
@@ -69,12 +69,6 @@
    "kept_id": "wd-Q201219",
    "official_name": "The Egyptian Museum",
    "evidence": "same name and place listed twice in the index; picked by rule official- > has Arabic name > wd- > osm-"
-  },
-  {
-   "dropped_id": "wd-Q101775771",
-   "kept_id": "osm-way1230328824",
-   "official_name": "The Royal Carriages Museum",
-   "evidence": "two index rows carry the identical name in Cairo at different coordinates (30.0294,31.2635 and 30.0555,31.2311); picked osm-way1230328824 by the documented rule and listed both so the index can be merged"
   },
   {
    "dropped_id": "osm-way275813770",

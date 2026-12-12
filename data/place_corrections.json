@@ -1,0 +1,9 @@
+{
+ "places": {
+  "wd-Q191687": {
+   "governorate": "EG-C",
+   "note": "Heliopolis (On) sits at Matariya inside Cairo; the ministry lists it under Cairo and the row coordinates 30.1295,31.2889 are inside Cairo. The dataset had it under Qalyubia."
+  }
+ },
+ "note": "Applied when the index loads, so the built file is untouched and the correction is reversible."
+}
