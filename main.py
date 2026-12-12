@@ -506,12 +506,6 @@ def llm_registry():
             'rpm': 20, 'rpd': 200, 'long_ok': True
         })
 
-    if os.environ.get('COHERE_API_KEY', '').strip():
-        chain.append({
-            'model': cohere_model_from_catalog(), 'provider': 'cohere',
-            'rpm': 20, 'rpd': 33, 'long_ok': True
-        })
-
     if os.environ.get('ZAI_API_KEY', '').strip():
         # Three Flash models are free on Z.AI. Its rate limits are not
         # published, so they stay cautious until the console numbers are
@@ -521,6 +515,12 @@ def llm_registry():
                 'model': zai_model, 'provider': 'zai',
                 'rpm': 20, 'rpd': 200, 'long_ok': True
             })
+
+    if os.environ.get('COHERE_API_KEY', '').strip():
+        chain.append({
+            'model': cohere_model_from_catalog(), 'provider': 'cohere',
+            'rpm': 20, 'rpd': 33, 'long_ok': True
+        })
 
     for entry in chain:
         override = ai_limit_override(entry['model'])
