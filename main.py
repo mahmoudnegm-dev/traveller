@@ -31327,7 +31327,7 @@ def price_withheld():
 
         for name in (detail.get('names') or []):
 
-            folded = fold(name)
+            folded = fold_for_search(name)
 
             if folded:
 
@@ -31353,7 +31353,7 @@ def price_is_withheld(place, row=None):
                   row.get('name_en') if row else None,
                   row.get('name_ar') if row else None):
 
-        if value and fold(value) in names:
+        if value and fold_for_search(value) in names:
 
             return True
 
