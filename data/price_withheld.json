@@ -1,0 +1,25 @@
+{
+ "meta": {
+  "created_utc": "2026-12-12T22:11:13.746602Z",
+  "why": "no official page for the place in the ministry crawl; the only figure came from a legacy record citing the retired egymonuments.com domain",
+  "audit": "price-audit-mismatches-2026-12-13.json"
+ },
+ "names": [
+  "Temple of Merneptah",
+  "Temple of Mut",
+  "Valley of the nobles Asasif",
+  "Deir el-Shelwit",
+  "Luxor Museum",
+  "Tomb of Pabasa (TT 279)",
+  "Cairo Tower",
+  "Khan el-Khalili",
+  "Jabal al-Mawta",
+  "Temple of Amun",
+  "Roman Theatre of Alexandria",
+  "‘Āmūd as Sawārī",
+  "Bibliotheca Alexandrina",
+  "Tuna el-Gebel"
+ ],
+ "reason_ar": "السعر مش متحقق: السجل اللي كان بيغذيه بيستشهد بنطاق قديم (egymonuments.com) ومفيش صفحة رسمية حديثة للمكان، فالصفحة بتعرضه غير معروف",
+ "reason_en": "No official page publishes a price for this place; the earlier figure came from a retired source, so the page says unknown."
+}

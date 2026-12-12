@@ -31291,7 +31291,7 @@ def planner_price_for(place):
 
     for row in priced_sites():
 
-        if not row.get('price_egp'):
+        if not row.get('price_egp') or row.get('price_withheld'):
 
             continue
 
@@ -31303,8 +31303,82 @@ def planner_price_for(place):
 
 
 
+PRICE_WITHHELD_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), 'data', 'price_withheld.json'
+)
+
+PRICE_WITHHELD_CACHE = {}
+
+
+def price_withheld():
+    """Places whose only figure came from a retired source: shown as unknown."""
+    if 'names' in PRICE_WITHHELD_CACHE:
+
+        return PRICE_WITHHELD_CACHE
+
+    names = set()
+    detail = {}
+
+    try:
+
+        with open(PRICE_WITHHELD_FILE, encoding='utf-8') as handle:
+
+            detail = json.load(handle)
+
+        for name in (detail.get('names') or []):
+
+            folded = fold(name)
+
+            if folded:
+
+                names.add(folded)
+
+    except Exception:
+
+        names = set()
+
+    PRICE_WITHHELD_CACHE['names'] = names
+    PRICE_WITHHELD_CACHE['reason_ar'] = detail.get('reason_ar') or ''
+    PRICE_WITHHELD_CACHE['reason_en'] = detail.get('reason_en') or ''
+
+    return PRICE_WITHHELD_CACHE
+
+
+def price_is_withheld(place, row=None):
+    """A price is only shown when an official page or the index answers for it."""
+    names = price_withheld().get('names') or set()
+
+    for value in (place.get('name_en') if place else None,
+                  place.get('name') if place else None,
+                  row.get('name_en') if row else None,
+                  row.get('name_ar') if row else None):
+
+        if value and fold(value) in names:
+
+            return True
+
+    return False
+
+
+def withheld_price_block():
+    return {
+        'egp': None,
+        'currency': 'EGP',
+        'note_ar': price_withheld().get('reason_ar'),
+        'note_en': price_withheld().get('reason_en'),
+        'source': None,
+        'snapshot_at': None,
+        'withheld': True,
+        'official': False,
+    }
+
+
+
 def place_price_block(place):
     """The price to show: the official row first, then the index, then the planner."""
+    if price_is_withheld(place):
+
+        return withheld_price_block(), 'withheld'
     official = (official_prices()['by_place'] or {}).get(str(place.get('id') or ''))
 
     if official:

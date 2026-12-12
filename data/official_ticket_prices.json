@@ -23,7 +23,17 @@
   },
   "imported_at_utc": "2026-12-12T21:09:00Z",
   "note": "Only a single exact name match (after diacritic folding) attaches a row to a place id. Everything else waits in price_review_candidates.json and prices nothing.",
-  "matching": "place ids come from the official mapping file (exact + alias). A row is attached only to the single id that mapping names."
+  "matching": "place ids come from the official mapping file (exact + alias). A row is attached only to the single id that mapping names.",
+  "corrections_2026_12_13": {
+   "fixed": [
+    "carriage museum attached to its official row (30/10 Egyptian, 300/150 foreigner)",
+    "amada temples: archaeological-sites page chosen at 150/75, monuments page 100/50 recorded as a conflict",
+    "abu simbel attached to the official page (750 foreigner, 30 Egyptian) instead of the stale 822",
+    "great pyramid attached to its own ticket (1000/100); the plateau keeps 700",
+    "GEM carries no static figure: the page shows unknown with the reason"
+   ],
+   "audit": "price-audit-mismatches-2026-12-13.json"
+  }
  },
  "rows": [
   {
@@ -34,7 +44,8 @@
    "governorate": "Giza",
    "planner_key": "gem",
    "place_ids": [
-    "wd-Q2583681"
+    "wd-Q2583681",
+    "osm-relation16783121"
    ],
    "egyptian_adult": null,
    "egyptian_student": null,
@@ -43,14 +54,15 @@
    "egyptian_currency": "EGP",
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
-   "price_note": "GEM publishes admission prices only inside its date- and experience-dependent ticketing page; the official FAQ states prices vary by experience, nationality and age and points to the ticketing page, so no static figure is published.",
+   "price_note": "GEM publishes admission only inside its date- and experience-dependent ticketing page (tickets.gem.eg). No static figure can be read there, so this page shows the price as unknown instead of carrying a number without its ticket type and date.",
    "null_reason": null,
    "source_url": "https://tickets.gem.eg/",
    "source_ar_url": null,
    "read_at_utc": "2026-12-12T21:07:50Z",
    "source_ticket_text": "",
    "match_confidence": "exact",
-   "match_evidence": "same name and place listed twice in the index; picked by rule official- > has Arabic name > wd- > osm-"
+   "match_evidence": "same name and place listed twice in the index; picked by rule official- > has Arabic name > wd- > osm-",
+   "withheld_reason_ar": "المتحف الكبير بينشر أسعاره جوّه صفحة حجز بتتغير بالتاريخ ونوع التذكرة، فمفيش رقم ثابت نعرضه"
   },
   {
    "slug": "archaeological-sites_abu-simbel",
@@ -60,7 +72,8 @@
    "governorate": "Aswan",
    "planner_key": "abusimbel",
    "place_ids": [
-    "wd-Q134140"
+    "wd-Q134140",
+    "osm-way594065767"
    ],
    "egyptian_adult": 30,
    "egyptian_student": 10,
@@ -683,7 +696,8 @@
    "governorate": "Cairo",
    "planner_key": "royalchariots",
    "place_ids": [
-    "wd-Q101775771"
+    "wd-Q101775771",
+    "osm-way1230328824"
    ],
    "egyptian_adult": 30,
    "egyptian_student": 10,
@@ -1234,14 +1248,21 @@
    "egyptian_currency": "EGP",
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
-   "price_note": null,
+   "price_note": "Approved reading: /archaeological-sites/amada-temples (foreigner 150 / student 75). The ministry also publishes /monuments/amada-temple at 100 / 50 for the same place. The two official pages disagree; this one is shown and the conflict is recorded here.",
    "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/archaeological-sites/amada-temples",
    "source_ar_url": "https://egymonuments.gov.eg/ar/archaeological-sites/amada-temples",
    "read_at_utc": "2026-12-12T20:56:31Z",
    "source_ticket_text": "ticketPriceItem\">\n FOREIGNER:\nAdult: EGP 150\nStudent: EGP 75\n\nEGYPTIAN:\nAdult: EGP 10\nStudent: EGP 5",
    "match_confidence": "exact",
-   "match_evidence": null
+   "match_evidence": null,
+   "conflicting_source_url": "https://egymonuments.gov.eg/en/monuments/amada-temple",
+   "conflicting_prices": {
+    "foreigner_adult": 100,
+    "foreigner_student": 50,
+    "egyptian_adult": 10,
+    "egyptian_student": 5
+   }
   },
   {
    "slug": "archaeological-sites_aswan",
@@ -1975,9 +1996,7 @@
    "kind": "monuments",
    "governorate": null,
    "planner_key": null,
-   "place_ids": [
-    "official-amada-temples"
-   ],
+   "place_ids": [],
    "egyptian_adult": 10,
    "egyptian_student": 5,
    "foreigner_adult": 100,
@@ -1985,7 +2004,7 @@
    "egyptian_currency": "EGP",
    "foreigner_currency": "EGP",
    "free_entry_stated": false,
-   "price_note": null,
+   "price_note": "Superseded by /archaeological-sites/amada-temples (150 / 75). Kept in the list with the conflict recorded, attached to no place.",
    "null_reason": null,
    "source_url": "https://egymonuments.gov.eg/en/monuments/amada-temple",
    "source_ar_url": "https://egymonuments.gov.eg/ar/monuments/amada-temple",
@@ -3813,7 +3832,8 @@
    "governorate": null,
    "planner_key": null,
    "place_ids": [
-    "official-monuments_the-great-pyramid"
+    "official-monuments_the-great-pyramid",
+    "osm-way4420397"
    ],
    "egyptian_adult": 100,
    "egyptian_student": 50,
