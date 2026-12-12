@@ -31260,6 +31260,7 @@ def priced_sites():
 
         rows = []
 
+    PRICED_SITES_CACHE['cities'] = detail.get('cities') if 'detail' in dir() else []
     PRICED_SITES_CACHE['rows'] = rows
 
     return rows
@@ -32333,6 +32334,205 @@ def places_one(place_id):
             }), 200
 
     return places_error('No place with that id.', 404, 'id')
+
+
+# ============================================================
+# 49a. THE PRICED PLAN
+#
+# The day plan is arithmetic on prices the platform actually holds, not a model
+# writing a budget. Every stop carries the price the ministry page showed and
+# the day it was read; a site with no price is never placed in a plan, and a
+# site that does not fit the budget is listed as not included instead of being
+# silently dropped.
+# ============================================================
+
+PLAN_MAX_DAYS = 14
+
+
+def plan_city_key(value):
+    """The city key for a name the planner sent, in either language."""
+    wanted = str(value or '').strip().lower()
+
+    for city in (PRICED_SITES_CACHE.get('cities') or []):
+
+        if wanted in (str(city.get('key') or '').lower(),
+                      str(city.get('name_en') or '').lower(),
+                      str(city.get('name_ar') or '').lower()):
+
+            return city.get('key')
+
+    return None
+
+
+def plan_cities():
+    """The cities the priced list can build a plan for."""
+    cities = PRICED_SITES_CACHE.get('cities')
+
+    if cities is None:
+
+        priced_sites()
+
+        cities = PRICED_SITES_CACHE.get('cities') or []
+
+    return cities
+
+
+def plan_stop(row):
+    """One stop, with both audiences' prices kept apart."""
+    return {
+        'key': row.get('key'),
+        'name': row.get('name_ar') or row.get('name_en'),
+        'name_en': row.get('name_en'),
+        'id': row.get('price_record') or row.get('key'),
+        'price_egp': row.get('price_egp'),
+        'price_egyptian_egp': row.get('price_egyptian_adult'),
+        'price_foreigner_student_egp': row.get('price_foreigner_student'),
+        'price_egyptian_student_egp': row.get('price_egyptian_student'),
+        'free_entry': bool(row.get('free_entry_stated')),
+        'source': row.get('source'),
+        'read_on': row.get('snapshot_at'),
+        'lat': row.get('lat'),
+        'lon': row.get('lon'),
+    }
+
+
+def build_priced_plan(city_value, days, travellers, budget_egp):
+    """A day-by-day plan from the priced sites of one city."""
+    city_key = plan_city_key(city_value)
+
+    if not city_key:
+
+        return None, 'unknown_city'
+
+    priced_sites()
+
+    rows = [r for r in (PRICED_SITES_CACHE.get('rows') or [])
+            if r.get('city_key') == city_key
+            and r.get('plan_eligible', True)
+            and (r.get('price_egp') or r.get('price_egyptian_adult'))]
+
+    if not rows:
+
+        return None, 'no_priced_sites'
+
+    # Nearest neighbour from the first site, so a day does not zigzag across the
+    # city. Distance is straight-line between the two coordinates.
+    remaining = list(rows)
+    ordered = [remaining.pop(0)]
+
+    while remaining:
+
+        last = ordered[-1]
+
+        nearest = min(
+            remaining,
+            key=lambda r: place_distance_km(last, r) if place_distance_km(last, r) is not None else 999
+        )
+
+        remaining.remove(nearest)
+        ordered.append(nearest)
+
+    days = max(1, min(int(days or 1), PLAN_MAX_DAYS))
+
+    budget = max(0, int(budget_egp or 0))
+
+    chosen = []
+    left_out = []
+    spent = 0
+
+    for row in ordered:
+
+        price = row.get('price_egp') or row.get('price_egyptian_adult') or 0
+
+        if budget and spent + price > budget:
+
+            left_out.append(plan_stop(row))
+
+            continue
+
+        spent += price
+        chosen.append(plan_stop(row))
+
+    per_day = max(1, (len(chosen) + days - 1) // days) if chosen else 1
+
+    plan = []
+
+    for day in range(days):
+
+        stops = chosen[day * per_day:(day + 1) * per_day]
+
+        if not stops and day > 0:
+
+            break
+
+        legs = []
+
+        for position, stop in enumerate(stops):
+
+            previous = stops[position - 1] if position else None
+
+            gap = place_distance_km(previous, stop) if previous else None
+
+            legs.append(dict(stop, km_from_prev=(round(gap, 1) if gap is not None else None)))
+
+        plan.append({'day': day + 1, 'stops': legs})
+
+    egyptian_total = sum((s.get('price_egyptian_egp') or 0) for s in chosen)
+
+    return {
+        'ok': True,
+        'mode': 'plan_engine',
+        'city': city_key,
+        'city_name_en': next((c.get('name_en') for c in plan_cities() if c.get('key') == city_key), city_key),
+        'city_name_ar': next((c.get('name_ar') for c in plan_cities() if c.get('key') == city_key), ''),
+        'days': days,
+        'travellers': int(travellers or 1),
+        'budget_egp': budget or None,
+        'sites_priced': len(rows),
+        'sites_in_plan': len(chosen),
+        'not_included': left_out,
+        'tickets_total_egp': spent,
+        'tickets_total_egyptian_egp': egyptian_total,
+        'remaining_egp': (budget - spent) if budget else None,
+        'per_day': per_day,
+        'prices_note': 'Ticket prices are the foreigner adult figure; the Egyptian adult figure is carried beside it. Read on the date on each stop.',
+        'plan': plan,
+    }, None
+
+
+@app.route('/api/plan', methods=['POST', 'OPTIONS'])
+def priced_plan():
+    """The day plan, built from the prices the platform holds."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    data = request.get_json(silent=True) or {}
+
+    plan, error = build_priced_plan(
+        data.get('city') or data.get('city_key') or data.get('city_name'),
+        data.get('days'),
+        data.get('travellers') or data.get('guests'),
+        data.get('budget_egp')
+    )
+
+    if error:
+
+        return jsonify({'ok': False, 'error': error}), 400
+
+    return jsonify(plan), 200
+
+
+@app.route('/api/plan/cities', methods=['GET'])
+def priced_plan_cities():
+    priced_sites()
+
+    cities = [c for c in plan_cities()
+              if any(r.get('city_key') == c.get('key') and r.get('price_egp')
+                     for r in (PRICED_SITES_CACHE.get('rows') or []))]
+
+    return jsonify({'ok': True, 'cities': cities}), 200
+
 
 
 # ============================================================
