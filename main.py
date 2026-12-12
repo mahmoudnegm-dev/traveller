@@ -31923,6 +31923,105 @@ def places_search_public():
         return server_error(e)
 
 
+@app.route('/api/me/suggestions', methods=['GET'])
+def my_suggestions():
+    """Places to look at next, taken from the cities of the traveller's own plans.
+
+    Nothing is guessed about taste: the basis is the trips this account saved, and
+    a place already in one of those trips is not suggested back.
+    """
+    try:
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({"status": "error", "message": "Sign in first.", "code": "auth_required"}), 401
+
+        plans = list(mongo.db.community_plans.find({"owner": me}).sort([("updated_at", -1)]).limit(10))
+
+        cities = []
+        seen_places = set()
+
+        for plan in plans:
+
+            body = plan.get('plan')
+            request_body = plan.get('request')
+
+            for value in (body, request_body):
+
+                if isinstance(value, str):
+
+                    try:
+
+                        value = json.loads(value)
+
+                    except Exception:
+
+                        value = {}
+
+                if not isinstance(value, dict):
+
+                    continue
+
+                for key in ('city_name_en', 'city', 'city_en'):
+
+                    name = str(value.get(key) or '').strip()
+
+                    if name and name.lower() not in [c.lower() for c in cities]:
+
+                        cities.append(name)
+
+                for day in (value.get('plan') or []):
+
+                    for stop in (day.get('stops') or []):
+
+                        if stop.get('id'):
+
+                            seen_places.add(str(stop.get('id')))
+
+        if not cities:
+
+            return jsonify({"status": "success", "basis": "none", "cities": [], "count": 0, "places": []}), 200
+
+        index = places_index()
+        wanted = {c.lower() for c in cities}
+        rows = []
+
+        for place in (index.get('places') or []):
+
+            city = str(place.get('nearest_city') or '').strip().lower()
+
+            if city not in wanted:
+
+                continue
+
+            if str(place.get('id')) in seen_places:
+
+                continue
+
+            rows.append(place)
+
+            if len(rows) >= 6:
+
+                break
+
+        return jsonify({
+            "status": "success",
+            "basis": "saved_trips",
+            "cities": cities[:5],
+            "count": len(rows),
+            "places": [dict(places_public(row),
+                            reason_ar='من مدن رحلاتك المحفوظة',
+                            reason_en='from the cities of your saved trips') for row in rows]
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+
 @app.route('/api/places/governorates', methods=['GET'])
 def places_governorates():
     """Every governorate with how many places it holds, plus the outside group."""
