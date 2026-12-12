@@ -32651,17 +32651,30 @@ def place_community(place_id):
 
 
 def review_card(row, me, place_id):
-    """One review as the place page shows it: the words, the stars, the marks."""
+    """One review as the place page shows it: the words, the stars, the marks.
+
+    A review card is decoration on top of the review itself, so a problem adding
+    the marks must not take the review away with it.
+    """
     card = build_post_response(row)
 
-    me = str(me or '')
+    try:
 
-    votes = row.get('helpful') or []
+        me = str(me or '')
 
-    card['helpful_count'] = len(votes)
-    card['helpful_mine'] = bool(me) and me in votes
-    card['mine'] = bool(me) and row.get('username') == me
-    card['visited_per_plan'] = reviewer_visited_per_plan(row.get('username'), place_id)
+        votes = row.get('helpful') or []
+
+        card['helpful_count'] = len(votes)
+        card['helpful_mine'] = bool(me) and me in votes
+        card['mine'] = bool(me) and row.get('username') == me
+        card['visited_per_plan'] = reviewer_visited_per_plan(row.get('username'), place_id)
+
+    except Exception:
+
+        card.setdefault('helpful_count', 0)
+        card.setdefault('helpful_mine', False)
+        card.setdefault('mine', False)
+        card.setdefault('visited_per_plan', False)
 
     return card
 
