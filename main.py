@@ -31054,6 +31054,149 @@ def place_reviews(place_id):
         return server_error(e)
 
 
+def place_distance_km(a, b):
+    """Straight-line kilometres between two rows, from their own coordinates.
+
+    The dataset carries a point per place and no road network, so this is the
+    distance as the crow flies. It is labelled that way everywhere it shows:
+    a road distance would be a different number and this is not one.
+    """
+    try:
+
+        lat1 = float(a.get('lat'))
+        lon1 = float(a.get('lon'))
+        lat2 = float(b.get('lat'))
+        lon2 = float(b.get('lon'))
+
+    except (TypeError, ValueError):
+
+        return None
+
+    radius = 6371.0088
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    d_phi = math.radians(lat2 - lat1)
+    d_lambda = math.radians(lon2 - lon1)
+
+    h = (
+        math.sin(d_phi / 2) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
+    )
+
+    return round(2 * radius * math.asin(min(1.0, math.sqrt(h))), 2)
+
+
+@app.route('/api/places/<place_id>/nearby', methods=['GET'])
+def place_nearby(place_id):
+    """Places near one place, by their own coordinates.
+
+    Grouped by the tourism type the visitor filters by, so the answer reads as
+    "what else is around here" rather than a flat list. Nothing is invented: a
+    type the dataset does not hold near this point is simply not in the answer.
+    """
+    try:
+
+        place = place_by_id(place_id)
+
+        if not place:
+
+            return jsonify({
+                "status": "error",
+                "message": "No place with that id.",
+                "code": "unknown_place"
+            }), 404
+
+        try:
+
+            limit = int(request.args.get('limit') or 12)
+
+        except (TypeError, ValueError):
+
+            limit = 12
+
+        limit = max(1, min(limit, 40))
+
+        try:
+
+            radius_km = float(request.args.get('radius_km') or 30)
+
+        except (TypeError, ValueError):
+
+            radius_km = 30.0
+
+        radius_km = max(1.0, min(radius_km, 200.0))
+
+        index = places_index()
+        types_by_key = {row.get('key'): row for row in index.get('types') or []}
+
+        found = []
+
+        for other in index.get('places', []):
+
+            if other.get('id') == place.get('id'):
+
+                continue
+
+            distance = place_distance_km(place, other)
+
+            if distance is None or distance > radius_km:
+
+                continue
+
+            found.append((distance, other))
+
+        found.sort(key=lambda pair: pair[0])
+
+        groups = {}
+
+        for distance, other in found[:limit]:
+
+            key = other.get('type') or 'attraction'
+            type_row = types_by_key.get(key) or {}
+
+            group = groups.setdefault(key, {
+                'type': key,
+                'name_en': type_row.get('name_en') or key,
+                'name_ar': type_row.get('name_ar') or '',
+                'places': []
+            })
+
+            group['places'].append({
+                'id': other.get('id'),
+                'name': other.get('name'),
+                'name_ar': other.get('name_ar') or '',
+                'category': other.get('category'),
+                'distance_km': distance,
+                'nearest_city': other.get('nearest_city') or '',
+                'nearest_city_ar': other.get('nearest_city_ar') or ''
+            })
+
+        return jsonify({
+            "status": "success",
+            "place": {
+                "id": place.get('id'),
+                "name": place.get('name'),
+                "name_ar": place.get('name_ar') or ''
+            },
+            "radius_km": radius_km,
+            "distance_kind": "straight_line",
+            "count": len(found[:limit]),
+            "groups": sorted(groups.values(), key=lambda g: -len(g['places']))
+        }), 200
+
+    except PlacesIndexMissing:
+
+        return jsonify({
+            "status": "error",
+            "message": "The places dataset is not loaded.",
+            "code": "places_unavailable"
+        }), 503
+
+    except Exception as e:
+
+        return server_error(e)
+
+
 @app.route('/api/places/<place_id>', methods=['GET'])
 def places_one(place_id):
     """One place, with the price the planner holds for it when it has one."""
