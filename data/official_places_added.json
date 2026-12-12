@@ -40,8 +40,8 @@
    "nearest_city_ar": "",
    "type": "heritage",
    "layer": "places",
-   "lat": null,
-   "lon": null,
+   "lat": 24.09,
+   "lon": 32.89,
    "source": "egymonuments.gov.eg",
    "source_id": "elephantine-1",
    "license": "Official ministry page (read, not licensed for redistribution)",
@@ -57,7 +57,9 @@
     "source": "https://egymonuments.gov.eg/en/archaeological-sites/elephantine-1",
     "snapshot_at": "2026-12-12"
    },
-   "coords_rejected": "name_ok=False state_ok=True"
+   "coords_rejected": "name_ok=False state_ok=True",
+   "coords_source": "https://www.wikidata.org/wiki/Q284009",
+   "coords_evidence": "Wikidata item label matches the place name and its located-in admin unit is the same governorate as the official ministry page"
   },
   {
    "id": "official-isis-temple",
@@ -68,8 +70,8 @@
    "nearest_city_ar": "",
    "type": "museum",
    "layer": "places",
-   "lat": null,
-   "lon": null,
+   "lat": 24.084079,
+   "lon": 32.893345,
    "source": "egymonuments.gov.eg",
    "source_id": "isis-temple",
    "license": "Official ministry page (read, not licensed for redistribution)",
@@ -85,7 +87,9 @@
     "source": "https://egymonuments.gov.eg/en/monuments/isis-temple",
     "snapshot_at": "2026-12-12"
    },
-   "coords_rejected": "name_ok=False state_ok=True"
+   "coords_rejected": "name_ok=False state_ok=True",
+   "coords_source": "https://www.wikidata.org/wiki/Q104844844",
+   "coords_evidence": "Wikidata item label matches the place name and its located-in admin unit is the same governorate as the official ministry page"
   },
   {
    "id": "official-qubbat-al-hawa-cemetery-1",
@@ -152,8 +156,8 @@
    "nearest_city_ar": "",
    "type": "heritage",
    "layer": "places",
-   "lat": null,
-   "lon": null,
+   "lat": 30.0467,
+   "lon": 31.26,
    "source": "egymonuments.gov.eg",
    "source_id": "al-muizz-street",
    "license": "Official ministry page (read, not licensed for redistribution)",
@@ -169,7 +173,9 @@
     "source": "https://egymonuments.gov.eg/en/archaeological-sites/al-muizz-street",
     "snapshot_at": "2026-12-12"
    },
-   "coords_rejected": "no_result"
+   "coords_rejected": "no_result",
+   "coords_source": "https://www.wikidata.org/wiki/Q4119402",
+   "coords_evidence": "Wikidata label \"Muizz Street\" (Arabic شارع المعز لدين الله الفاطمي) sits in Cairo Governorate; the official page names the same street. The Al- prefix is the only difference."
   },
   {
    "id": "official-cairo-international-airport-museum-terminal-2",
@@ -292,8 +298,8 @@
    "nearest_city_ar": "",
    "type": "museum",
    "layer": "places",
-   "lat": null,
-   "lon": null,
+   "lat": 30.044442,
+   "lon": 31.263132,
    "source": "egymonuments.gov.eg",
    "source_id": "house-of-sitt-wasila",
    "license": "Official ministry page (read, not licensed for redistribution)",
@@ -309,7 +315,9 @@
     "source": "https://egymonuments.gov.eg/en/monuments/house-of-sitt-wasila",
     "snapshot_at": "2026-12-12"
    },
-   "coords_rejected": "name_ok=False state_ok=True"
+   "coords_rejected": "name_ok=False state_ok=True",
+   "coords_source": "https://www.wikidata.org/wiki/Q12200380",
+   "coords_evidence": "Wikidata item label matches the place name and its located-in admin unit is the same governorate as the official ministry page"
   },
   {
    "id": "official-marys-tree-archaeological-site",
@@ -376,8 +384,8 @@
    "nearest_city_ar": "",
    "type": "heritage",
    "layer": "places",
-   "lat": null,
-   "lon": null,
+   "lat": 26.6,
+   "lon": 31.816667,
    "source": "egymonuments.gov.eg",
    "source_id": "el-hawawish",
    "license": "Official ministry page (read, not licensed for redistribution)",
@@ -393,7 +401,9 @@
     "source": "https://egymonuments.gov.eg/en/archaeological-sites/el-hawawish",
     "snapshot_at": "2026-12-12"
    },
-   "coords_rejected": "no_result"
+   "coords_rejected": "no_result",
+   "coords_source": "https://www.wikidata.org/wiki/Q5350657",
+   "coords_evidence": "exact name match; its located-in unit is the Akhmim markaz, inside Sohag governorate, which is the governorate on the official page"
   },
   {
    "id": "official-al-bahnasa-tombs",
@@ -423,15 +433,17 @@
    "nearest_city_ar": "",
    "type": "heritage",
    "layer": "places",
-   "lat": null,
-   "lon": null,
+   "lat": 24.088919,
+   "lon": 32.899731,
    "source": "egymonuments.gov.eg",
    "source_id": "aswan",
    "license": "Official ministry page (read, not licensed for redistribution)",
    "verification": "official",
    "description": "",
    "price": null,
-   "coords_rejected": "name_ok=False state_ok=True"
+   "coords_rejected": "name_ok=False state_ok=True",
+   "coords_source": "https://www.wikidata.org/wiki/Q29888",
+   "coords_evidence": "Wikidata item label matches the place name and its located-in admin unit is the same governorate as the official ministry page"
   },
   {
    "id": "official-aswan-cemetery",
@@ -537,15 +549,17 @@
    "nearest_city_ar": "",
    "type": "museum",
    "layer": "places",
-   "lat": null,
-   "lon": null,
+   "lat": 30.0507,
+   "lon": 31.2583,
    "source": "egymonuments.gov.eg",
    "source_id": "maimonides-synagogue",
    "license": "Official ministry page (read, not licensed for redistribution)",
    "verification": "official",
    "description": "",
    "price": null,
-   "coords_rejected": "no_result"
+   "coords_rejected": "no_result",
+   "coords_source": "https://www.wikidata.org/wiki/Q6735875",
+   "coords_evidence": "Wikidata item label matches the place name and its located-in admin unit is the same governorate as the official ministry page"
   },
   {
    "id": "official-mosque-of-al-zahir-baybars",
@@ -556,15 +570,17 @@
    "nearest_city_ar": "",
    "type": "museum",
    "layer": "places",
-   "lat": null,
-   "lon": null,
+   "lat": 30.062278,
+   "lon": 31.263417,
    "source": "egymonuments.gov.eg",
    "source_id": "mosque-of-al-zahir-baybars",
    "license": "Official ministry page (read, not licensed for redistribution)",
    "verification": "official",
    "description": "",
    "price": null,
-   "coords_rejected": "no_result"
+   "coords_rejected": "no_result",
+   "coords_source": "https://www.wikidata.org/wiki/Q1535255",
+   "coords_evidence": "Wikidata item label matches the place name and its located-in admin unit is the same governorate as the official ministry page"
   },
   {
    "id": "official-mosque-khanqa-and-madrasa-of-sultan-farag-ibn-barquq-in-the-mamluk-cemetery",
@@ -632,15 +648,17 @@
    "nearest_city_ar": "",
    "type": "heritage",
    "layer": "places",
-   "lat": null,
-   "lon": null,
+   "lat": 30.031,
+   "lon": 31.257,
    "source": "egymonuments.gov.eg",
    "source_id": "salah-al-din-square",
    "license": "Official ministry page (read, not licensed for redistribution)",
    "verification": "official",
    "description": "",
    "price": null,
-   "coords_rejected": "name_ok=False state_ok=True"
+   "coords_rejected": "name_ok=False state_ok=True",
+   "coords_source": "https://www.wikidata.org/wiki/Q12246605",
+   "coords_evidence": "Wikidata item label matches the place name and its located-in admin unit is the same governorate as the official ministry page"
   },
   {
    "id": "official-samiha-kamil-palace",
@@ -727,15 +745,17 @@
    "nearest_city_ar": "",
    "type": "museum",
    "layer": "places",
-   "lat": null,
-   "lon": null,
+   "lat": 26.554831,
+   "lon": 31.619761,
    "source": "egymonuments.gov.eg",
    "source_id": "the-red-monastery",
    "license": "Official ministry page (read, not licensed for redistribution)",
    "verification": "official",
    "description": "",
    "price": null,
-   "coords_rejected": "no_result"
+   "coords_rejected": "no_result",
+   "coords_source": "https://www.wikidata.org/wiki/Q7304611",
+   "coords_evidence": "Wikidata item label matches the place name and its located-in admin unit is the same governorate as the official ministry page"
   },
   {
    "id": "official-saint-catherine-s-monastery",
@@ -746,15 +766,17 @@
    "nearest_city_ar": "",
    "type": "heritage",
    "layer": "places",
-   "lat": null,
-   "lon": null,
+   "lat": 28.555831,
+   "lon": 33.975561,
    "source": "egymonuments.gov.eg",
    "source_id": "saint-catherine-s-monastery",
    "license": "Official ministry page (read, not licensed for redistribution)",
    "verification": "official",
    "description": "",
    "price": null,
-   "coords_rejected": "no_result"
+   "coords_rejected": "no_result",
+   "coords_source": "https://www.wikidata.org/wiki/Q185362",
+   "coords_evidence": "Wikidata item label matches the place name and its located-in admin unit is the same governorate as the official ministry page"
   },
   {
    "id": "official-archaeological-sites_el-sheikh-hamad-athribis",
