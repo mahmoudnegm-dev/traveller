@@ -368,6 +368,28 @@ LLM_BREAKER_AFTER = 3
 LLM_BREAKER_MINUTES = 5
 
 
+def cohere_model_from_catalog(default='command-a'):
+    """The first Cohere model the provider itself still lists."""
+    try:
+
+        rows = mongo.db[AI_CATALOG_COLLECTION].find({'provider': 'cohere', 'listed': True})
+
+        names = sorted(str(row.get('model')) for row in rows if row.get('model'))
+
+    except Exception:
+
+        return default
+
+    for name in names:
+
+        if name.startswith('command'):
+
+            return name
+
+    return names[0] if names else default
+
+
+
 def llm_registry():
     """Every free model this deployment can reach, with its real free limits.
 
@@ -434,7 +456,7 @@ def llm_registry():
 
     if os.environ.get('COHERE_API_KEY', '').strip():
         chain.append({
-            'model': 'command-a', 'provider': 'cohere',
+            'model': cohere_model_from_catalog(), 'provider': 'cohere',
             'rpm': 20, 'rpd': 33, 'long_ok': True
         })
 
