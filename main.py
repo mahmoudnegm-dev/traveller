@@ -31290,9 +31290,14 @@ def place_extras():
 
             for row in (json.load(handle).get('places') or []):
 
-                if row.get('description_ar_2lines'):
+                key = str(row.get('place_id') or '')
 
-                    descriptions[str(row.get('place_id') or '')] = row['description_ar_2lines']
+                if row.get('description_ar_2lines') or row.get('description_en_2lines'):
+
+                    descriptions[key] = {
+                        'ar': row.get('description_ar_2lines') or '',
+                        'en': row.get('description_en_2lines') or '',
+                    }
 
     except Exception:
 
@@ -31325,6 +31330,30 @@ def place_photo_block(place_id):
 
 
 
+GENERIC_DESCRIPTION = re.compile(
+    r'^(town|city|village|human settlement|archaeological site|museum|tourist attraction|'
+    r'building|mosque|church|temple|pyramid|island|fortification|historic site|marketplace|'
+    r'street|park|monastery|palace|bridge|dam|lake|oasis|beach)\s+in\s+egypt\.?$',
+    re.IGNORECASE
+)
+
+
+def readable_description(place):
+    """The index one-liner is dropped when it says nothing: 'town in Egypt' is not a description."""
+    text = str(place.get('description') or '').strip()
+
+    if not text:
+
+        return ''
+
+    if GENERIC_DESCRIPTION.match(text):
+
+        return ''
+
+    return text
+
+
+
 def places_public(place):
     """The place as the answer shows it. Nothing is added that is not held."""
 
@@ -31351,8 +31380,9 @@ def places_public(place):
         "source_id": place.get('source_id'),
         "license": place.get('license'),
         "verification": place.get('verification'),
-        "description": place.get('description') or '',
-        "description_ar": (place_extras().get('descriptions') or {}).get(str(place.get('id') or '')),
+        "description": readable_description(place),
+        "description_ar": ((place_extras().get('descriptions') or {}).get(str(place.get('id') or '')) or {}).get('ar'),
+        "description_en": ((place_extras().get('descriptions') or {}).get(str(place.get('id') or '')) or {}).get('en'),
         "photo": place_photo_block(place.get('id')),
         "price": place.get('price')
     }

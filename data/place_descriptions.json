@@ -13,7 +13,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": null
+   "official_page_url": null,
+   "description_en_2lines": "Grand Egyptian Museum: museum in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": null
   },
   {
    "place_id": "wd-Q134140",
@@ -27,7 +29,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/abu-simbel"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/abu-simbel",
+   "description_en_2lines": "Abu Simbel: archaeological site in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/abu-simbel"
   },
   {
    "place_id": "wd-Q817286",
@@ -41,7 +45,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/beni-hasan"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/beni-hasan",
+   "description_en_2lines": "Beni Hasan: archaeological site in Minya Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/beni-hasan"
   },
   {
    "place_id": "osm-way24908286",
@@ -55,7 +61,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/cairo-citadel"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/cairo-citadel",
+   "description_en_2lines": "Salah El Din Citadel: tourist attraction in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/cairo-citadel"
   },
   {
    "place_id": "wd-Q685414",
@@ -69,7 +77,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/dahshur"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/dahshur",
+   "description_en_2lines": "Dahshur: archaeological site in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/dahshur"
   },
   {
    "place_id": "wd-Q1261930",
@@ -83,7 +93,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/gebel-el-silsila"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/gebel-el-silsila",
+   "description_en_2lines": "Gebel el-Silsila: archaeological site in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/gebel-el-silsila"
   },
   {
    "place_id": "wd-Q3613336",
@@ -97,7 +109,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/giza-plateau"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/giza-plateau",
+   "description_en_2lines": "Giza Plateau: archaeological site in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/giza-plateau"
   },
   {
    "place_id": "wd-Q189392",
@@ -111,7 +125,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/karnak"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/karnak",
+   "description_en_2lines": "Karnak: archaeological site in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/karnak"
   },
   {
    "place_id": "osm-node4903927824",
@@ -125,7 +141,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/philae"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/philae",
+   "description_en_2lines": "Philae: tourist attraction in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/philae"
   },
   {
    "place_id": "wd-Q192134",
@@ -139,7 +157,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/saqqara"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/saqqara",
+   "description_en_2lines": "Saqqara: archaeological site in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/saqqara"
   },
   {
    "place_id": "osm-relation14369417",
@@ -153,7 +173,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/temples-of-wadi-al-sebua"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/temples-of-wadi-al-sebua",
+   "description_en_2lines": "Wadi es-Sebua Temple: tourist attraction in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/temples-of-wadi-al-sebua"
   },
   {
    "place_id": "wd-Q133423",
@@ -167,7 +189,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/valley-of-the-kings"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/valley-of-the-kings",
+   "description_en_2lines": "Valley of the Kings: archaeological site in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/valley-of-the-kings"
   },
   {
    "place_id": "osm-way110658128",
@@ -181,7 +205,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/alexandria-national-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/alexandria-national-museum",
+   "description_en_2lines": "Alexandria National Museum: museum in Alexandria Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/alexandria-national-museum"
   },
   {
    "place_id": "osm-node328965969",
@@ -195,7 +221,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/gayer-anderson-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/gayer-anderson-museum",
+   "description_en_2lines": "Gayer-Anderson Museum: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/gayer-anderson-museum"
   },
   {
    "place_id": "osm-way110658139",
@@ -209,7 +237,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/graeco-roman-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/graeco-roman-museum",
+   "description_en_2lines": "Graeco-Roman Museum: museum in Alexandria Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/graeco-roman-museum"
   },
   {
    "place_id": "osm-way99756106",
@@ -223,7 +253,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/hurghada-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/hurghada-museum",
+   "description_en_2lines": "Hurghada Museum: museum in Red Sea Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/hurghada-museum"
   },
   {
    "place_id": "wd-Q2586045",
@@ -237,7 +269,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/manial-palace-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/manial-palace-museum",
+   "description_en_2lines": "Manial Palace and Museum: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/manial-palace-museum"
   },
   {
    "place_id": "wd-Q3330049",
@@ -251,7 +285,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/mummification-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/mummification-museum",
+   "description_en_2lines": "Mummification Museum: museum in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/mummification-museum"
   },
   {
    "place_id": "osm-way46579853",
@@ -265,7 +301,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/museum-of-islamic-art"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/museum-of-islamic-art",
+   "description_en_2lines": "Museum of Islamic Art: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/museum-of-islamic-art"
   },
   {
    "place_id": "wd-Q29017001",
@@ -279,7 +317,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/national-museum-of-egyptian-civilization-nmec"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/national-museum-of-egyptian-civilization-nmec",
+   "description_en_2lines": "National Museum of Egyptian Civilization: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/national-museum-of-egyptian-civilization-nmec"
   },
   {
    "place_id": "wd-Q2354677",
@@ -293,7 +333,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/nubia-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/nubia-museum",
+   "description_en_2lines": "International Museum of Nubia: museum in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/nubia-museum"
   },
   {
    "place_id": "wd-Q64744327",
@@ -307,7 +349,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/sharm-al-sheikh-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/sharm-al-sheikh-museum",
+   "description_en_2lines": "Sharm El Sheikh Museum: museum in South Sinai Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/sharm-al-sheikh-museum"
   },
   {
    "place_id": "osm-way215304755",
@@ -321,7 +365,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/the-coptic-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/the-coptic-museum",
+   "description_en_2lines": "The Coptic Museum: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/the-coptic-museum"
   },
   {
    "place_id": "wd-Q201219",
@@ -335,7 +381,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/egyptian-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/egyptian-museum",
+   "description_en_2lines": "Egyptian Museum: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/egyptian-museum"
   },
   {
    "place_id": "osm-way1230328824",
@@ -349,7 +397,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/the-royal-carriages-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/the-royal-carriages-museum",
+   "description_en_2lines": "The Carriage Museum: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/the-royal-carriages-museum"
   },
   {
    "place_id": "wd-Q3570251",
@@ -363,7 +413,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/al-ghuri-s-wikala"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/al-ghuri-s-wikala",
+   "description_en_2lines": "Wikalet Al-Ghuri: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/al-ghuri-s-wikala"
   },
   {
    "place_id": "osm-way775853319",
@@ -377,7 +429,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/bab-zuwayla"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/bab-zuwayla",
+   "description_en_2lines": "Bab Zuweila: tourist attraction in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/bab-zuwayla"
   },
   {
    "place_id": "osm-way24886453",
@@ -391,7 +445,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/baron-empain-palace"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/baron-empain-palace",
+   "description_en_2lines": "Baron Empain Palace: tourist attraction in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/baron-empain-palace"
   },
   {
    "place_id": "wd-Q613037",
@@ -405,7 +461,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/temple-of-edfu"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/temple-of-edfu",
+   "description_en_2lines": "Temple of Edfu: archaeological site in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/temple-of-edfu"
   },
   {
    "place_id": "osm-way90446374",
@@ -419,7 +477,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/kom-ombo-temple"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/kom-ombo-temple",
+   "description_en_2lines": "Temple of Kom Ombo: tourist attraction in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/kom-ombo-temple"
   },
   {
    "place_id": "osm-way1079039494",
@@ -433,7 +493,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/luxor-temple"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/luxor-temple",
+   "description_en_2lines": "Luxor Temple: tourist attraction in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/luxor-temple"
   },
   {
    "place_id": "osm-relation8410048",
@@ -447,7 +509,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/qaitbay-fort"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/qaitbay-fort",
+   "description_en_2lines": "Citadel of Qaitbay: archaeological site in Alexandria Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/qaitbay-fort"
   },
   {
    "place_id": "osm-way1263302545",
@@ -461,7 +525,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-ramesseum-the-temple-of-ramses-ii"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-ramesseum-the-temple-of-ramses-ii",
+   "description_en_2lines": "Temple of Ramses II: archaeological site in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/the-ramesseum-the-temple-of-ramses-ii"
   },
   {
    "place_id": "osm-way89828345",
@@ -475,7 +541,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-temple-of-medinet-habu"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-temple-of-medinet-habu",
+   "description_en_2lines": "Medinet Habu: tourist attraction in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/the-temple-of-medinet-habu"
   },
   {
    "place_id": "wd-Q9278",
@@ -489,7 +557,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/abu-mina-1"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/abu-mina-1",
+   "description_en_2lines": "Abu Mena: archaeological site in Alexandria Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/abu-mina-1"
   },
   {
    "place_id": "official-al-bahnasa-tombs",
@@ -503,7 +573,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-bahnasa-tombs"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-bahnasa-tombs",
+   "description_en_2lines": "Al-Bahnasa Tombs: archaeological site in  Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/al-bahnasa-tombs"
   },
   {
    "place_id": "official-al-fustat-old-cairo",
@@ -517,7 +589,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-fustat-old-cairo"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-fustat-old-cairo",
+   "description_en_2lines": "Al-Fustat (Old Cairo): archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/al-fustat-old-cairo"
   },
   {
    "place_id": "official-al-muizz-street",
@@ -531,7 +605,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-muizz-street"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-muizz-street",
+   "description_en_2lines": "Al-Mu'izz Street: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/al-muizz-street"
   },
   {
    "place_id": "official-al-saliba-street",
@@ -545,7 +621,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-saliba-street"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-saliba-street",
+   "description_en_2lines": "Al-Saliba Street: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/al-saliba-street"
   },
   {
    "place_id": "official-al-suyufiyya-street",
@@ -559,7 +637,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-suyufiyya-street"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-suyufiyya-street",
+   "description_en_2lines": "Al-Suyufiyya Street: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/al-suyufiyya-street"
   },
   {
    "place_id": "wd-Q87",
@@ -573,7 +653,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/alexandria"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/alexandria",
+   "description_en_2lines": "Alexandria: archaeological site in Alexandria Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/alexandria"
   },
   {
    "place_id": "official-amada-temples",
@@ -587,7 +669,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/amada-temples"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/amada-temples",
+   "description_en_2lines": "Amada Temples: archaeological site in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/amada-temples"
   },
   {
    "place_id": "official-aswan",
@@ -601,7 +685,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/aswan"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/aswan",
+   "description_en_2lines": "Aswan: archaeological site in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/aswan"
   },
   {
    "place_id": "official-ayn-shams-city",
@@ -615,7 +701,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/ayn-shams-city"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/ayn-shams-city",
+   "description_en_2lines": "Ayn Shams City: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/ayn-shams-city"
   },
   {
    "place_id": "wd-Q373909",
@@ -629,7 +717,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/deir-al-bahari"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/deir-al-bahari",
+   "description_en_2lines": "Deir el-Bahari: archaeological site in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/deir-al-bahari"
   },
   {
    "place_id": "wd-Q287705",
@@ -643,7 +733,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-kab"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/al-kab",
+   "description_en_2lines": "El Kab: archaeological site in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/al-kab"
   },
   {
    "place_id": "official-el-hawawish",
@@ -657,7 +749,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/el-hawawish"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/el-hawawish",
+   "description_en_2lines": "El Hawawish: archaeological site in Sohag Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/el-hawawish"
   },
   {
    "place_id": "official-elephantine-1",
@@ -671,7 +765,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/elephantine-1"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/elephantine-1",
+   "description_en_2lines": "Elephantine: archaeological site in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/elephantine-1"
   },
   {
    "place_id": "wd-Q191687",
@@ -685,7 +781,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/heliopolis"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/heliopolis",
+   "description_en_2lines": "Heliopolis: archaeological site in Qalyubia Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/heliopolis"
   },
   {
    "place_id": "official-marys-tree-archaeological-site",
@@ -699,7 +797,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/marys-tree-archaeological-site"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/marys-tree-archaeological-site",
+   "description_en_2lines": "Mary’s Tree: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/marys-tree-archaeological-site"
   },
   {
    "place_id": "official-qubbat-al-hawa-cemetery-1",
@@ -713,7 +813,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/qubbat-al-hawa-cemetery-1"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/qubbat-al-hawa-cemetery-1",
+   "description_en_2lines": "Qubbat Al-Hawa Cemetery: archaeological site in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/qubbat-al-hawa-cemetery-1"
   },
   {
    "place_id": "official-saint-catherine-s-monastery",
@@ -727,7 +829,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/saint-catherine-s-monastery"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/saint-catherine-s-monastery",
+   "description_en_2lines": "Saint Catherine’s Monastery: archaeological site in South Sinai Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/saint-catherine-s-monastery"
   },
   {
    "place_id": "official-salah-al-din-square",
@@ -741,7 +845,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/salah-al-din-square"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/salah-al-din-square",
+   "description_en_2lines": "Salah al-Din Square: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/salah-al-din-square"
   },
   {
    "place_id": "official-shali-village-in-siwa-oasis",
@@ -755,7 +861,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/shali-village-in-siwa-oasis"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/shali-village-in-siwa-oasis",
+   "description_en_2lines": "Shali village in Siwa Oasis: archaeological site in Matrouh Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/shali-village-in-siwa-oasis"
   },
   {
    "place_id": "wd-Q12236559",
@@ -769,7 +877,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/kom-el-dikka"
+   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/kom-el-dikka",
+   "description_en_2lines": "Kom El-Dikka: archaeological site in Alexandria Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/kom-el-dikka"
   },
   {
    "place_id": "official-cairo-international-airport-museum-terminal-2",
@@ -783,7 +893,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/cairo-international-airport-museum-terminal-2"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/cairo-international-airport-museum-terminal-2",
+   "description_en_2lines": "Cairo International Airport Museum - Terminal 2: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/cairo-international-airport-museum-terminal-2"
   },
   {
    "place_id": "official-cairo-international-airport-museum-terminal-3",
@@ -797,7 +909,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/cairo-international-airport-museum-terminal-3"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/cairo-international-airport-museum-terminal-3",
+   "description_en_2lines": "Cairo International Airport Museum - Terminal 3: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/cairo-international-airport-museum-terminal-3"
   },
   {
    "place_id": "osm-way275808825",
@@ -811,7 +925,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/crocodile-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/crocodile-museum",
+   "description_en_2lines": "Crocodile Museum: museum in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/crocodile-museum"
   },
   {
    "place_id": "official-helwan-corner-museum",
@@ -825,7 +941,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/helwan-corner-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/helwan-corner-museum",
+   "description_en_2lines": "Helwan Corner Museum: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/helwan-corner-museum"
   },
   {
    "place_id": "wd-Q2341403",
@@ -839,7 +957,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/imhotep-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/imhotep-museum",
+   "description_en_2lines": "Imhotep Museum: museum in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/imhotep-museum"
   },
   {
    "place_id": "wd-Q64744340",
@@ -853,7 +973,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/kafr-el-sheikh-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/kafr-el-sheikh-museum",
+   "description_en_2lines": "Kafr El-Sheikh Museum: museum in Kafr El-Sheikh Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/kafr-el-sheikh-museum"
   },
   {
    "place_id": "official-marsa-matrouh-museum",
@@ -867,7 +989,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/marsa-matrouh-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/marsa-matrouh-museum",
+   "description_en_2lines": "Marsa Matrouh Museum: museum in Matrouh Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/marsa-matrouh-museum"
   },
   {
    "place_id": "osm-node12802366401",
@@ -881,7 +1005,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/national-military-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/national-military-museum",
+   "description_en_2lines": "National Military museum: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/national-military-museum"
   },
   {
    "place_id": "wd-Q12238609",
@@ -895,7 +1021,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/national-police-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/national-police-museum",
+   "description_en_2lines": "National Police Museum: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/national-police-museum"
   },
   {
    "place_id": "wd-Q1323293",
@@ -909,7 +1037,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/royal-jewelry-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/royal-jewelry-museum",
+   "description_en_2lines": "Royal Jewelry Museum: museum in Alexandria Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/royal-jewelry-museum"
   },
   {
    "place_id": "osm-node1947175187",
@@ -923,7 +1053,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/museums/the-national-museum-of-suez"
+   "official_page_url": "https://egymonuments.gov.eg/en/museums/the-national-museum-of-suez",
+   "description_en_2lines": "Suez National Museum: museum in Suez Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/museums/the-national-museum-of-suez"
   },
   {
    "place_id": "wd-Q28715507",
@@ -937,7 +1069,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/ali-labib-house"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/ali-labib-house",
+   "description_en_2lines": "Ali Labib House: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/ali-labib-house"
   },
   {
    "place_id": "official-aswan-cemetery",
@@ -951,7 +1085,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/aswan-cemetery"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/aswan-cemetery",
+   "description_en_2lines": "Aswan Cemetery: museum in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/aswan-cemetery"
   },
   {
    "place_id": "osm-node411871216",
@@ -965,7 +1101,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/bab-al-nasr"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/bab-al-nasr",
+   "description_en_2lines": "Bab Al-Nasr: natural site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/bab-al-nasr"
   },
   {
    "place_id": "wd-Q4164858",
@@ -979,7 +1117,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/bab-al-futuh"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/bab-al-futuh",
+   "description_en_2lines": "Bab al-Futuh: tourist attraction in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/bab-al-futuh"
   },
   {
    "place_id": "osm-relation16794597",
@@ -993,7 +1133,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/bayt-al-suhaymi-house-of-suhaymi"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/bayt-al-suhaymi-house-of-suhaymi",
+   "description_en_2lines": "Bayt Al-Suhaymi: tourist attraction in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/bayt-al-suhaymi-house-of-suhaymi"
   },
   {
    "place_id": "osm-way1240459640",
@@ -1007,7 +1149,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/ben-ezra-synagogue"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/ben-ezra-synagogue",
+   "description_en_2lines": "Ben Ezra Synagogue: religious site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/ben-ezra-synagogue"
   },
   {
    "place_id": "wd-Q805157",
@@ -1021,7 +1165,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/dier-el-ballas"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/dier-el-ballas",
+   "description_en_2lines": "Deir el-Ballas: archaeological site in Qena Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/dier-el-ballas"
   },
   {
    "place_id": "osm-node2609000208",
@@ -1035,7 +1181,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/hatshepsut-temple"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/hatshepsut-temple",
+   "description_en_2lines": "Mortuary Temple of Hatshepsut: tourist attraction in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/hatshepsut-temple"
   },
   {
    "place_id": "official-house-of-gamal-al-din-al-dhahabi",
@@ -1049,7 +1197,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/house-of-gamal-al-din-al-dhahabi"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/house-of-gamal-al-din-al-dhahabi",
+   "description_en_2lines": "House of Gamal al-Din al-Dhahabi: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/house-of-gamal-al-din-al-dhahabi"
   },
   {
    "place_id": "official-house-of-sitt-wasila",
@@ -1063,7 +1213,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/house-of-sitt-wasila"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/house-of-sitt-wasila",
+   "description_en_2lines": "House of Sitt Wasila: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/house-of-sitt-wasila"
   },
   {
    "place_id": "osm-way1176141274",
@@ -1077,7 +1229,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/imam-al-shafi-i-mosque"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/imam-al-shafi-i-mosque",
+   "description_en_2lines": "Mausoleum of Imam al-Shafi'i: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/imam-al-shafi-i-mosque"
   },
   {
    "place_id": "official-isis-temple",
@@ -1091,7 +1245,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/isis-temple"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/isis-temple",
+   "description_en_2lines": "Isis Temple: museum in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/isis-temple"
   },
   {
    "place_id": "osm-way251212300",
@@ -1105,7 +1261,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/kalabsha-temple"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/kalabsha-temple",
+   "description_en_2lines": "Temple of Kalabsha: tourist attraction in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/kalabsha-temple"
   },
   {
    "place_id": "wd-Q12241714",
@@ -1119,7 +1277,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/madrasa-and-khanaqah-of-sultan-al-zahir-barquq"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/madrasa-and-khanaqah-of-sultan-al-zahir-barquq",
+   "description_en_2lines": "Mosque-Madrassa of Sultan Barquq: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/madrasa-and-khanaqah-of-sultan-al-zahir-barquq"
   },
   {
    "place_id": "wd-Q7404512",
@@ -1133,7 +1293,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/madrasa-and-mausoleum-of-al-salih-nagm-al-din-ayyub"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/madrasa-and-mausoleum-of-al-salih-nagm-al-din-ayyub",
+   "description_en_2lines": "Salihiyya Madrasa: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/madrasa-and-mausoleum-of-al-salih-nagm-al-din-ayyub"
   },
   {
    "place_id": "official-maimonides-synagogue",
@@ -1147,7 +1309,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/maimonides-synagogue"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/maimonides-synagogue",
+   "description_en_2lines": "Maimonides Synagogue: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/maimonides-synagogue"
   },
   {
    "place_id": "wd-Q1430119",
@@ -1161,7 +1325,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/mosque-and-madrasa-of-sultan-hasan"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/mosque-and-madrasa-of-sultan-hasan",
+   "description_en_2lines": "Mosque-Madrassa of Sultan Hassan: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/mosque-and-madrasa-of-sultan-hasan"
   },
   {
    "place_id": "wd-Q838360",
@@ -1175,7 +1341,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/al-muayyad-sheikh-mosque"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/al-muayyad-sheikh-mosque",
+   "description_en_2lines": "Sultan Al-Muayyad Mosque: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/al-muayyad-sheikh-mosque"
   },
   {
    "place_id": "official-mosque-of-al-zahir-baybars",
@@ -1189,7 +1357,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/mosque-of-al-zahir-baybars"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/mosque-of-al-zahir-baybars",
+   "description_en_2lines": "Mosque of al-Zahir Baybars: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/mosque-of-al-zahir-baybars"
   },
   {
    "place_id": "official-mosque-khanqa-and-madrasa-of-sultan-farag-ibn-barquq-in-the-mamluk-cemetery",
@@ -1203,7 +1373,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/mosque-khanqa-and-madrasa-of-sultan-farag-ibn-barquq-in-the-mamluk-cemetery"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/mosque-khanqa-and-madrasa-of-sultan-farag-ibn-barquq-in-the-mamluk-cemetery",
+   "description_en_2lines": "Mosque, Khanqa, and Madrasa of Sultan Farag ibn Barquq in the Mamluk Cemetery: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/mosque-khanqa-and-madrasa-of-sultan-farag-ibn-barquq-in-the-mamluk-cemetery"
   },
   {
    "place_id": "official-muhammad-ali-palace-in-shubra",
@@ -1217,7 +1389,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/muhammad-ali-palace-in-shubra"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/muhammad-ali-palace-in-shubra",
+   "description_en_2lines": "Muhammad Ali Palace in shubra: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/muhammad-ali-palace-in-shubra"
   },
   {
    "place_id": "osm-way115784229",
@@ -1231,7 +1405,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/open-air-museum"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/open-air-museum",
+   "description_en_2lines": "Open-Air Museum: museum in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/open-air-museum"
   },
   {
    "place_id": "osm-way4420396",
@@ -1245,7 +1421,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-khafre-khefren"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-khafre-khefren",
+   "description_en_2lines": "Pyramid of Khafre: tourist attraction in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-khafre-khefren"
   },
   {
    "place_id": "osm-way4420398",
@@ -1259,7 +1437,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-menkaure"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-menkaure",
+   "description_en_2lines": "Pyramid of Menkaure: tourist attraction in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-menkaure"
   },
   {
    "place_id": "osm-way41765792",
@@ -1273,7 +1453,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-teti"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-teti",
+   "description_en_2lines": "Pyramid of Teti: tourist attraction in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-teti"
   },
   {
    "place_id": "osm-way98441709",
@@ -1287,7 +1469,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/pyramid-of-unas"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/pyramid-of-unas",
+   "description_en_2lines": "Pyramid of Unas: tourist attraction in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/pyramid-of-unas"
   },
   {
    "place_id": "wd-Q23976206",
@@ -1301,7 +1485,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sabil-umm-abbas"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sabil-umm-abbas",
+   "description_en_2lines": "Sabil-kuttab of Umm 'Abbas: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/sabil-umm-abbas"
   },
   {
    "place_id": "official-sabil-of-al-amir-shaykhu",
@@ -1315,7 +1501,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sabil-of-al-amir-shaykhu"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sabil-of-al-amir-shaykhu",
+   "description_en_2lines": "Sabil of al-Amir Shaykhu: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/sabil-of-al-amir-shaykhu"
   },
   {
    "place_id": "osm-node12802396501",
@@ -1329,7 +1517,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sabil-kuttab-of-abd-al-rahman-katkhuda"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sabil-kuttab-of-abd-al-rahman-katkhuda",
+   "description_en_2lines": "Sabil-Kuttab of Abdel Rahman Katkhuda: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/sabil-kuttab-of-abd-al-rahman-katkhuda"
   },
   {
    "place_id": "wd-Q91484042",
@@ -1343,7 +1533,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sabil-of-muhammad-ali"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sabil-of-muhammad-ali",
+   "description_en_2lines": "Sabil-Kuttab of Muhammad Ali Pasha: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/sabil-of-muhammad-ali"
   },
   {
    "place_id": "official-samiha-kamil-palace",
@@ -1357,7 +1549,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/samiha-kamil-palace"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/samiha-kamil-palace",
+   "description_en_2lines": "Samiha Kamil Palace: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/samiha-kamil-palace"
   },
   {
    "place_id": "osm-way246010717",
@@ -1371,7 +1565,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/serapeum"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/serapeum",
+   "description_en_2lines": "Serapeum: archaeological site in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/serapeum"
   },
   {
    "place_id": "osm-node5171803975",
@@ -1385,7 +1581,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/speos-of-horemheb"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/speos-of-horemheb",
+   "description_en_2lines": "Temple of Horemheb: archaeological site in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/speos-of-horemheb"
   },
   {
    "place_id": "wd-Q6743467",
@@ -1399,7 +1597,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sultan-al-ghuri-complex"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/sultan-al-ghuri-complex",
+   "description_en_2lines": "Sultan Al-Ghuri Complex: archaeological site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/sultan-al-ghuri-complex"
   },
   {
    "place_id": "osm-way115784211",
@@ -1413,7 +1613,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/temple-of-amenhotep-ii"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/temple-of-amenhotep-ii",
+   "description_en_2lines": "Temple of Amenhotep II: archaeological site in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/temple-of-amenhotep-ii"
   },
   {
    "place_id": "osm-way251383458",
@@ -1427,7 +1629,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/temple-of-al-derr"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/temple-of-al-derr",
+   "description_en_2lines": "Temple of Derr: archaeological site in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/temple-of-al-derr"
   },
   {
    "place_id": "osm-way39918834",
@@ -1441,7 +1645,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-bent-pyramid"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-bent-pyramid",
+   "description_en_2lines": "Bent Pyramid: tourist attraction in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/the-bent-pyramid"
   },
   {
    "place_id": "osm-relation7728526",
@@ -1455,7 +1661,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-great-sphinx"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-great-sphinx",
+   "description_en_2lines": "أبو الهول: tourist attraction in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/the-great-sphinx"
   },
   {
    "place_id": "osm-way1240729445",
@@ -1469,7 +1677,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-hanging-church"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-hanging-church",
+   "description_en_2lines": "Hanging Church: religious site in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/the-hanging-church"
   },
   {
    "place_id": "wd-Q1626365",
@@ -1483,7 +1693,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/monastery-of-st-simeon"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/monastery-of-st-simeon",
+   "description_en_2lines": "Monastery of Saint Simeon: archaeological site in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/monastery-of-st-simeon"
   },
   {
    "place_id": "wd-Q13444093",
@@ -1497,7 +1709,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-pyramid-of-meidum"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-pyramid-of-meidum",
+   "description_en_2lines": "Meidum Pyramid: archaeological site in Beni Suef Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/the-pyramid-of-meidum"
   },
   {
    "place_id": "official-the-red-monastery",
@@ -1511,7 +1725,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-red-monastery"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-red-monastery",
+   "description_en_2lines": "The Red Monastery: museum in Sohag Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/the-red-monastery"
   },
   {
    "place_id": "wd-Q135332",
@@ -1525,7 +1741,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-red-pyramid"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-red-pyramid",
+   "description_en_2lines": "Red Pyramid: archaeological site in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/the-red-pyramid"
   },
   {
    "place_id": "osm-way33909574",
@@ -1539,7 +1757,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-step-pyramid-complex-of-djoser"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-step-pyramid-complex-of-djoser",
+   "description_en_2lines": "Pyramid of Djoser: tourist attraction in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/the-step-pyramid-complex-of-djoser"
   },
   {
    "place_id": "wd-Q113161584",
@@ -1553,7 +1773,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-baqet-iii"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-baqet-iii",
+   "description_en_2lines": "Tomb of Baqet III: archaeological site in Minya Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-baqet-iii"
   },
   {
    "place_id": "wd-Q113161501",
@@ -1567,7 +1789,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-khnumhotep-ii"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-khnumhotep-ii",
+   "description_en_2lines": "Tomb of Khnumhotep II: archaeological site in Minya Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-khnumhotep-ii"
   },
   {
    "place_id": "official-the-unfinished-obelisk",
@@ -1581,7 +1805,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-unfinished-obelisk"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-unfinished-obelisk",
+   "description_en_2lines": "The Unfinished Obelisk: museum in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/the-unfinished-obelisk"
   },
   {
    "place_id": "official-the-complex-of-sultan-qayitbay-in-the-mamluk-cemetery",
@@ -1595,7 +1821,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-complex-of-sultan-qayitbay-in-the-mamluk-cemetery"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-complex-of-sultan-qayitbay-in-the-mamluk-cemetery",
+   "description_en_2lines": "The complex of Sultan Qayitbay in the Mamluk Cemetery.: museum in Cairo Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/the-complex-of-sultan-qayitbay-in-the-mamluk-cemetery"
   },
   {
    "place_id": "wd-Q3512450",
@@ -1609,7 +1837,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-amenemhat"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-amenemhat",
+   "description_en_2lines": "TT48: archaeological site in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-amenemhat"
   },
   {
    "place_id": "official-amenhotep-rabuia-and-his-son-samut-tomb",
@@ -1623,7 +1853,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/amenhotep-rabuia-and-his-son-samut-tomb"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/amenhotep-rabuia-and-his-son-samut-tomb",
+   "description_en_2lines": "Tomb of Amenhotep Rabuia (TT 416) (Father) Tomb of Samut (TT 417) (Son) Eighteenth Dynasty: museum in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Museums.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/amenhotep-rabuia-and-his-son-samut-tomb"
   },
   {
    "place_id": "osm-way1246333012",
@@ -1637,7 +1869,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-horemheb"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-horemheb",
+   "description_en_2lines": "The Tomb Of Horemheb: archaeological site in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/tomb-of-horemheb"
   },
   {
    "place_id": "osm-way1247572460",
@@ -1651,7 +1885,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-mereruka"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-mereruka",
+   "description_en_2lines": "Tomb of Mereruka: tourist attraction in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/tomb-of-mereruka"
   },
   {
    "place_id": "wd-Q16511646",
@@ -1665,7 +1901,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-paheri"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-paheri",
+   "description_en_2lines": "TT139: archaeological site in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/tomb-of-paheri"
   },
   {
    "place_id": "wd-Q47287693",
@@ -1679,7 +1917,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-penniut"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-penniut",
+   "description_en_2lines": "tomb of Pennut: archaeological site in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/tomb-of-penniut"
   },
   {
    "place_id": "osm-node8354274618",
@@ -1693,7 +1933,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-queen-meresankh-iii"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-queen-meresankh-iii",
+   "description_en_2lines": "Tomb of Meresankh III: tourist attraction in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/tomb-of-queen-meresankh-iii"
   },
   {
    "place_id": "osm-node1047912183",
@@ -1707,7 +1949,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-sety-i-kv17"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-sety-i-kv17",
+   "description_en_2lines": "KV17 Sety I: archaeological site in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/tomb-of-sety-i-kv17"
   },
   {
    "place_id": "osm-node13448197095",
@@ -1721,7 +1965,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-tutankhamun"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/tomb-of-tutankhamun",
+   "description_en_2lines": "Tutankhamun's Tomb: tourist attraction in Giza Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/tomb-of-tutankhamun"
   },
   {
    "place_id": "osm-way115784209",
@@ -1735,7 +1981,9 @@
     "governorate",
     "official_ministry_row"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/khonsu-temple"
+   "official_page_url": "https://egymonuments.gov.eg/en/monuments/khonsu-temple",
+   "description_en_2lines": "Temple of Khonsu: archaeological site in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
+   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/khonsu-temple"
   }
  ]
 }
