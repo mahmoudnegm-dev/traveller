@@ -31053,6 +31053,76 @@ PRICED_SITES_FILE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), 'data', 'priced_sites.json'
 )
 
+
+# The official list, read from the ministry's own pages on 2026-12-12. It carries
+# an Egyptian and a foreigner price separately, plus a student price, which is
+# never shown as an adult price. A row is attached to a place only when exactly
+# one place carries that name; everything else waits in price_review_candidates.
+OFFICIAL_PRICES_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), 'data', 'official_ticket_prices.json'
+)
+
+OFFICIAL_PRICES_CACHE = {}
+
+
+def official_prices():
+    """The official rows, indexed by place id and by planner key."""
+    if 'by_place' in OFFICIAL_PRICES_CACHE:
+
+        return OFFICIAL_PRICES_CACHE
+
+    by_place = {}
+    by_key = {}
+
+    try:
+
+        with open(OFFICIAL_PRICES_FILE, encoding='utf-8') as handle:
+
+            detail = json.load(handle)
+
+        rows = detail.get('rows') or []
+
+    except Exception:
+
+        rows = []
+
+    for row in rows:
+
+        for place_id in (row.get('place_ids') or []):
+
+            by_place[place_id] = row
+
+        if row.get('planner_key'):
+
+            by_key[row['planner_key']] = row
+
+    OFFICIAL_PRICES_CACHE['by_place'] = by_place
+    OFFICIAL_PRICES_CACHE['by_key'] = by_key
+
+    return OFFICIAL_PRICES_CACHE
+
+
+def official_price_block(row):
+    """One official row as a place page reads it."""
+    free = bool(row.get('free_entry_stated'))
+
+    return {
+        'currency': row.get('foreigner_currency') or row.get('egyptian_currency') or 'EGP',
+        'egyptian_adult': row.get('egyptian_adult'),
+        'egyptian_student': row.get('egyptian_student'),
+        'foreigner_adult': row.get('foreigner_adult'),
+        'foreigner_student': row.get('foreigner_student'),
+        'free_entry': free,
+        'note_ar': row.get('price_note'),
+        'source': row.get('source_url'),
+        'source_ar': row.get('source_ar_url'),
+        'snapshot_at': (row.get('read_at_utc') or '')[:10],
+        'official': True,
+        # The single figure older callers read: the foreigner adult ticket,
+        # which is what the price layer carried before there were two.
+        'egp': row.get('foreigner_adult') if row.get('foreigner_adult') is not None else row.get('egyptian_adult'),
+    }
+
 PRICED_SITES_CACHE = {}
 
 PLANNER_PRICE_MATCH_KM = 0.25
@@ -31121,7 +31191,13 @@ def planner_price_for(place):
 
 
 def place_price_block(place):
-    """The price to show: the index row first, the planner's priced row next."""
+    """The price to show: the official row first, then the index, then the planner."""
+    official = (official_prices()['by_place'] or {}).get(str(place.get('id') or ''))
+
+    if official:
+
+        return official_price_block(official), 'official'
+
     price = place.get('price')
 
     if price:
@@ -31141,6 +31217,9 @@ def place_price_block(place):
         'source': row.get('source'),
         'snapshot_at': row.get('snapshot_at') or PRICED_SITES_CACHE.get('snapshot_at'),
         'record': row.get('price_record'),
+        'egyptian_adult': row.get('price_egyptian_adult'),
+        'foreigner_adult': row.get('price_egp'),
+        'free_entry': bool(row.get('free_entry_stated')),
     }, 'planner'
 
 
@@ -31305,10 +31384,22 @@ def places_sources_public():
 
     ordered = sorted(sources.values(), key=lambda item: item['places'], reverse=True)
 
+    # How much of the dataset can answer "how much is the ticket?" with a page
+    # behind the number. The official list is counted by place, not by row.
+    official_map = official_prices()['by_place']
+    official_places = sum(1 for place_id in by_id if place_id in official_map)
+    official_free = sum(
+        1 for place_id in by_id
+        if (official_map.get(place_id) or {}).get('free_entry_stated')
+    )
+
     return jsonify({
         'status': 'success',
         'places': len(by_id),
         'with_price': priced,
+        'with_official_price': official_places,
+        'with_official_free_entry': official_free,
+        'official_rows': len(official_map),
         'verification': verification,
         'sources': ordered,
         'note': (

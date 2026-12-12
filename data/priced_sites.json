@@ -90,8 +90,13 @@
    "price_egp": 200,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "qaitbay_price_fx",
-   "source": "https://egymonuments.gov.eg/en/monuments/qaitbay-fort/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/monuments/qaitbay-fort",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 60,
+   "price_egyptian_student": 30,
+   "price_foreigner_student": 100,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_alex",
@@ -148,7 +153,12 @@
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "anm_price_fx",
    "source": "https://egymonuments.gov.eg/en/museums/alexandria-national-museum",
-   "source_kind": "price_record"
+   "source_kind": "price_record",
+   "price_egyptian_adult": 20,
+   "price_egyptian_student": 5,
+   "price_foreigner_student": 110,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_alex",
@@ -167,7 +177,12 @@
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "greco_price_fx",
    "source": "https://egymonuments.gov.eg/en/museums/graeco-roman-museum",
-   "source_kind": "price_record"
+   "source_kind": "price_record",
+   "price_egyptian_adult": 40,
+   "price_egyptian_student": 20,
+   "price_foreigner_student": 200,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_alex",
@@ -204,8 +219,13 @@
    "price_egp": 550,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "philae_price",
-   "source": "https://egymonuments.gov.eg/en/archaeological-sites/philae/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/archaeological-sites/philae",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 40,
+   "price_egyptian_student": 20,
+   "price_foreigner_student": 275,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_aswan",
@@ -220,11 +240,16 @@
    "name_en": "Abu Simbel Temple",
    "plan_eligible": true,
    "price_currency": "EGP",
-   "price_egp": 822,
+   "price_egp": 750,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "abusimbel_price_fx",
-   "source": "https://egymonuments.gov.eg/en/archaeological-sites/abu-simbel/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/archaeological-sites/abu-simbel",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 30,
+   "price_egyptian_student": 10,
+   "price_foreigner_student": 375,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_aswan",
@@ -261,8 +286,13 @@
    "price_egp": 400,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "nubia_price",
-   "source": "https://egymonuments.gov.eg/en/museums/nubia-museum/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/museums/nubia-museum",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 30,
+   "price_egyptian_student": 10,
+   "price_foreigner_student": 200,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_aswan",
@@ -280,8 +310,13 @@
    "price_egp": 450,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "komombo_price",
-   "source": "https://egymonuments.gov.eg/en/monuments/kom-ombo-temple/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/monuments/kom-ombo-temple",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 40,
+   "price_egyptian_student": 20,
+   "price_foreigner_student": 225,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_aswan",
@@ -299,8 +334,13 @@
    "price_egp": 550,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "edfu_price",
-   "source": "https://egymonuments.gov.eg/en/monuments/temple-of-edfu/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/monuments/temple-of-edfu",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 40,
+   "price_egyptian_student": 20,
+   "price_foreigner_student": 275,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_aswan",
@@ -319,7 +359,12 @@
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "sehel_price_fx",
    "source": "https://egymonuments.gov.eg/en/monuments/rock-inscriptions-of-sehel-island",
-   "source_kind": "price_record"
+   "source_kind": "price_record",
+   "price_egyptian_adult": 10,
+   "price_egyptian_student": 5,
+   "price_foreigner_student": 50,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_aswan",
@@ -337,8 +382,13 @@
    "price_egp": 150,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "templeofwadiel_sebua",
-   "source": "https://egymonuments.com/details/TempleOfWadiEl-Sebua",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/archaeological-sites/temples-of-wadi-al-sebua",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 10,
+   "price_egyptian_student": 5,
+   "price_foreigner_student": 75,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_aswan",
@@ -356,8 +406,13 @@
    "price_egp": 100,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "gebelal_silsila",
-   "source": "https://egymonuments.com/details/Gebelal-Silsila",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/archaeological-sites/gebel-el-silsila",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 10,
+   "price_egyptian_student": 5,
+   "price_foreigner_student": 50,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -375,8 +430,13 @@
    "price_egp": 700,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "giza_area_price_fx",
-   "source": "https://egymonuments.gov.eg/en/archaeological-sites/giza-plateau/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/archaeological-sites/giza-plateau",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 60,
+   "price_egyptian_student": 30,
+   "price_foreigner_student": 350,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -392,10 +452,15 @@
    "plan_eligible": true,
    "price_currency": "EGP",
    "price_egp": 1830,
-   "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
+   "price_note_ar": "GEM publishes admission prices only inside its dynamic ticketing page (date- and experience-dependent); the official FAQ states prices vary by experience, nationality and age and points to the ticketing page. No static figure is published, so all prices are null.",
    "price_record": "gem_price_fx",
    "source": "https://tickets.gem.eg/",
-   "source_kind": "price_record"
+   "source_kind": "price_record",
+   "price_egyptian_adult": null,
+   "price_egyptian_student": null,
+   "price_foreigner_student": null,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -413,8 +478,13 @@
    "price_egp": 550,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "emt_price_fx",
-   "source": "https://egymonuments.gov.eg/en/museums/egyptian-museum/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/museums/egyptian-museum",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 30,
+   "price_egyptian_student": 10,
+   "price_foreigner_student": 275,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -432,8 +502,13 @@
    "price_egp": 550,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "nmec_price",
-   "source": "https://egymonuments.gov.eg/en/museums/national-museum-of-egyptian-civilization-nmec/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/museums/national-museum-of-egyptian-civilization-nmec",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 90,
+   "price_egyptian_student": 45,
+   "price_foreigner_student": 300,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -470,8 +545,13 @@
    "price_egp": 550,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "citadel_price_fx",
-   "source": "https://egymonuments.gov.eg/en/archaeological-sites/cairo-citadel/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/archaeological-sites/cairo-citadel",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 60,
+   "price_egyptian_student": 30,
+   "price_foreigner_student": 275,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -508,8 +588,13 @@
    "price_egp": 600,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "saqqara_price_fx",
-   "source": "https://egymonuments.gov.eg/en/archaeological-sites/saqqara/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/archaeological-sites/saqqara",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 30,
+   "price_egyptian_student": 10,
+   "price_foreigner_student": 300,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -527,8 +612,13 @@
    "price_egp": 200,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "dahshur_price",
-   "source": "https://egymonuments.gov.eg/en/archaeological-sites/dahshur/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/archaeological-sites/dahshur",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 10,
+   "price_egyptian_student": 5,
+   "price_foreigner_student": 100,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -547,7 +637,12 @@
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "mia_price_fx",
    "source": "https://egymonuments.gov.eg/en/museums/museum-of-islamic-art",
-   "source_kind": "price_record"
+   "source_kind": "price_record",
+   "price_egyptian_adult": 20,
+   "price_egyptian_student": 10,
+   "price_foreigner_student": 170,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -565,8 +660,13 @@
    "price_egp": 280,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "coptic_price",
-   "source": "https://egymonuments.gov.eg/en/museums/the-coptic-museum/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/museums/the-coptic-museum",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 20,
+   "price_egyptian_student": 10,
+   "price_foreigner_student": 140,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -584,8 +684,13 @@
    "price_egp": 100,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "gayer_price",
-   "source": "https://egymonuments.gov.eg/en/museums/gayer-anderson-museum/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/museums/gayer-anderson-museum",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 10,
+   "price_egyptian_student": 5,
+   "price_foreigner_student": 50,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -603,8 +708,13 @@
    "price_egp": 220,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "manial_price",
-   "source": "https://egymonuments.gov.eg/en/museums/manial-palace-museum/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/museums/manial-palace-museum",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 60,
+   "price_egyptian_student": 20,
+   "price_foreigner_student": 110,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -622,8 +732,13 @@
    "price_egp": 220,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "rifai_price",
-   "source": "https://egymonuments.gov.eg/en/monuments/al-rifa-i-mosque/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/monuments/al-rifa-i-mosque",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 0,
+   "price_egyptian_student": 0,
+   "price_foreigner_student": 110,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -641,8 +756,13 @@
    "price_egp": 220,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "baron_price",
-   "source": "https://egymonuments.gov.eg/en/monuments/baron-empain-palace/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/monuments/baron-empain-palace",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 60,
+   "price_egyptian_student": 30,
+   "price_foreigner_student": 110,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -660,8 +780,13 @@
    "price_egp": 100,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "babzuwayla_price",
-   "source": "https://egymonuments.gov.eg/en/monuments/bab-zuwayla/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/monuments/bab-zuwayla",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 10,
+   "price_egyptian_student": 5,
+   "price_foreigner_student": 50,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -679,8 +804,13 @@
    "price_egp": 100,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "wikalaofal_guri",
-   "source": "https://egymonuments.com/details/WikalaOfAl-Guri",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/monuments/al-ghuri-s-wikala",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 10,
+   "price_egyptian_student": 5,
+   "price_foreigner_student": 50,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_cairo",
@@ -698,8 +828,13 @@
    "price_egp": 300,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "royalchariotsmuseum",
-   "source": "https://egymonuments.com/details/RoyalChariotsMuseum",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/museums/the-royal-carriages-museum",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 30,
+   "price_egyptian_student": 10,
+   "price_foreigner_student": 150,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_hurghada",
@@ -717,8 +852,13 @@
    "price_egp": 300,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "hurghada_museum_price",
-   "source": "https://egymonuments.gov.eg/en/museums/hurghada-museum/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/museums/hurghada-museum",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 80,
+   "price_egyptian_student": 40,
+   "price_foreigner_student": 150,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_luxor",
@@ -736,8 +876,13 @@
    "price_egp": 600,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "karnak_price_fx",
-   "source": "https://egymonuments.gov.eg/en/archaeological-sites/karnak/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/archaeological-sites/karnak",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 40,
+   "price_egyptian_student": 20,
+   "price_foreigner_student": 300,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_luxor",
@@ -755,8 +900,13 @@
    "price_egp": 500,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "luxor_temple_price_fx",
-   "source": "https://egymonuments.gov.eg/en/monuments/luxor-temple/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/monuments/luxor-temple",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 40,
+   "price_egyptian_student": 20,
+   "price_foreigner_student": 250,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_luxor",
@@ -774,8 +924,13 @@
    "price_egp": 750,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "vok_price_fx",
-   "source": "https://egymonuments.gov.eg/en/archaeological-sites/valley-of-the-kings/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/archaeological-sites/valley-of-the-kings",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 60,
+   "price_egyptian_student": 30,
+   "price_foreigner_student": 375,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_luxor",
@@ -790,11 +945,16 @@
    "name_en": "Medinet Habu Temple",
    "plan_eligible": true,
    "price_currency": "EGP",
-   "price_egp": 220,
+   "price_egp": 230,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "habu_price_fx",
    "source": "https://egymonuments.gov.eg/en/monuments/the-temple-of-medinet-habu",
-   "source_kind": "price_record"
+   "source_kind": "price_record",
+   "price_egyptian_adult": 20,
+   "price_egyptian_student": 10,
+   "price_foreigner_student": 110,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_luxor",
@@ -831,8 +991,13 @@
    "price_egp": 220,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "mumm_price_fx",
-   "source": "https://egymonuments.gov.eg/en/museums/mummification-museum/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/museums/mummification-museum",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 20,
+   "price_egyptian_student": 5,
+   "price_foreigner_student": 110,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_luxor",
@@ -850,8 +1015,13 @@
    "price_egp": 300,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "dendera_price",
-   "source": "https://egymonuments.gov.eg/en/monuments/temple-of-dendera/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/monuments/temple-of-dendera",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 20,
+   "price_egyptian_student": 10,
+   "price_foreigner_student": 150,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_luxor",
@@ -964,8 +1134,13 @@
    "price_egp": 220,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "carterhouse",
-   "source": "https://egymonuments.com/details/CarterHouse",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/monuments/haward-carter-and-his-house-at-thebes",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 10,
+   "price_egyptian_student": 5,
+   "price_foreigner_student": 110,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_luxor",
@@ -984,7 +1159,12 @@
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "rams_price_fx",
    "source": "https://egymonuments.gov.eg/en/monuments/the-ramesseum-the-temple-of-ramses-ii",
-   "source_kind": "price_record"
+   "source_kind": "price_record",
+   "price_egyptian_adult": 20,
+   "price_egyptian_student": 10,
+   "price_foreigner_student": 110,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_minya",
@@ -1002,8 +1182,13 @@
    "price_egp": 200,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "beni_price_fx",
-   "source": "https://egymonuments.gov.eg/en/archaeological-sites/beni-hasan/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/archaeological-sites/beni-hasan",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 20,
+   "price_egyptian_student": 10,
+   "price_foreigner_student": 100,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_minya",
@@ -1059,8 +1244,13 @@
    "price_egp": 200,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "sharm_museum_price",
-   "source": "https://egymonuments.gov.eg/en/museums/sharm-al-sheikh-museum/",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/museums/sharm-al-sheikh-museum",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 40,
+   "price_egyptian_student": 20,
+   "price_foreigner_student": 100,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   },
   {
    "city_key": "city_siwa",
@@ -1135,9 +1325,15 @@
    "price_egp": 150,
    "price_note_ar": "سعر دخول الزائر الأجنبي البالغ",
    "price_record": "elsheikhhamad",
-   "source": "https://egymonuments.com/details/ElSheikhHamad",
-   "source_kind": "price_record"
+   "source": "https://egymonuments.gov.eg/en/archaeological-sites/el-sheikh-hamad-athribis",
+   "source_kind": "price_record",
+   "price_egyptian_adult": 10,
+   "price_egyptian_student": 5,
+   "price_foreigner_student": 75,
+   "free_entry_stated": false,
+   "snapshot_at": "2026-12-12"
   }
  ],
- "snapshot_at": "2026-12-11"
+ "snapshot_at": "2026-12-12",
+ "official_note": "Ticket prices for these sites were read from egymonuments.gov.eg on that date; the Egyptian and foreigner figures are kept separately."
 }
