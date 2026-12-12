@@ -8866,6 +8866,27 @@ def forum_create_post():
                     "post_id": str(existing['_id'])
                 }), 409
 
+        # Any post can name the place it is about, not only a review: the place
+        # page is where that conversation belongs, and a tip about a temple is
+        # not a rating.
+        if not review_place and data.get('place_id'):
+
+            review_place = place_by_id(data.get('place_id'))
+
+            if not review_place:
+
+                return jsonify({
+
+                    "status": "error",
+
+                    "message": "Pick a place the site holds before posting about it.",
+
+                    "code": "unknown_place",
+
+                    "field": "place_id"
+
+                }), 400
+
         row = {
             "username": user.get('username'),
             "user_id": str(user['_id']),
