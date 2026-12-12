@@ -32384,6 +32384,108 @@ def place_distance_km(a, b):
     return round(2 * radius * math.asin(min(1.0, math.sqrt(h))), 2)
 
 
+@app.route('/api/places/<place_id>/guide', methods=['POST', 'OPTIONS'])
+def place_guide(place_id):
+    """An AI historical guide for one place, built on that place's own record.
+
+    The model writes the history; the record supplies the facts it may rely on.
+    Prices, opening hours and phone numbers are out of scope here: the site
+    carries those from official pages, and a model guessing them is how a site
+    ends up telling someone a ticket costs the wrong amount.
+    """
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    try:
+
+        place = place_by_id(place_id)
+
+        if not place:
+
+            return jsonify({
+                "status": "error",
+                "message": "No place with that id.",
+                "code": "unknown_place"
+            }), 404
+
+        data = request.get_json(silent=True) or {}
+
+        lang = 'ar' if str(data.get('lang') or '').lower().startswith('ar') else 'en'
+
+        facts = {
+            'name_en': place.get('name') or '',
+            'name_ar': place.get('name_ar') or '',
+            'type': place.get('type') or '',
+            'governorate': place.get('governorate') or '',
+            'nearest_city': place.get('nearest_city') or '',
+            'description': (place.get('description') or '')[:600],
+        }
+
+        system = (
+            "You are a historical guide for Egyptian heritage sites. Write in the "
+            "language the reader asked for, in short paragraphs, without headings "
+            "or lists of numbers. Cover what the place is, why it matters, and "
+            "roughly when it was built. Never state ticket prices, opening hours, "
+            "phone numbers or booking links: the site carries those from official "
+            "pages and a guess here would be wrong. If you are not sure of a date "
+            "or a name, say that you are not sure instead of filling it in. Do not "
+            "invent inscriptions, measurements or legends."
+        )
+
+        ask = (
+            ('اكتب دليل تاريخي قصير عن: ' if lang == 'ar' else 'Write a short historical guide to: ')
+            + (facts['name_ar'] or facts['name_en'])
+            + (' (' + facts['governorate'] + ')' if facts['governorate'] else '')
+            + ('. ' + facts['description'] if facts['description'] else '')
+        )
+
+        body = {
+            'messages': [
+                {'role': 'system', 'content': system},
+                {'role': 'user', 'content': ask},
+            ],
+            'max_tokens': 700,
+            'temperature': 0.3,
+        }
+
+        response, model = llm_post(body, 'chat', 40)
+
+        try:
+
+            detail = response.json()
+
+            text = str(detail['choices'][0]['message']['content'] or '').strip()
+
+        except Exception:
+
+            text = ''
+
+        if not text:
+
+            return jsonify({
+                "status": "error",
+                "message": "The guide could not be written right now.",
+                "code": "guide_unavailable"
+            }), 503
+
+        return jsonify({
+            "status": "success",
+            "ai_generated": True,
+            "model": model,
+            "lang": lang,
+            "guide": text,
+            "facts": facts,
+            "note_ar": "مكتوب بموديل ذكاء اصطناعي من بيانات المكان دي. مش مصدر تاريخي موثّق.",
+            "note_en": "Written by an AI model from this place's own record. Not a sourced historical reference."
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+
 @app.route('/api/places/<place_id>/weather', methods=['GET'])
 def place_weather_public(place_id):
     """Today and the next few days where the place actually is."""
