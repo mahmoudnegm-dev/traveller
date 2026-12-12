@@ -17067,6 +17067,61 @@ def ai_forward(route):
     return jsonify(payload), 200
 
 
+@app.route('/api/ai/status', methods=['GET'])
+def ai_status():
+    """How the model chain is doing, without a key or a prompt in sight.
+
+    A chain that is quietly down looks exactly like a chain with nothing to do,
+    so this says, per model, whether it may be called right now and why not.
+    """
+    try:
+
+        now = utc_now()
+
+        day_key, _ = llm_buckets(now)
+
+        rows = []
+
+        for entry in llm_chain('chat'):
+
+            ready, why = llm_available(entry, 'short', now)
+
+            state = llm_state(entry['model'])
+
+            calls_today = int(state.get('day_count') or 0) if state.get('day') == day_key else 0
+
+            cooldown = state.get('cooldown_until') or state.get('breaker_until') or state.get('disabled_until')
+
+            rows.append({
+                'provider': entry['provider'],
+                'model': entry['model'],
+                'ready': bool(ready),
+                'why': why or None,
+                'calls_today': calls_today,
+                'rpd': entry.get('rpd'),
+                'rpm': entry.get('rpm'),
+                'cooling_until': cooldown.isoformat() if isinstance(cooldown, datetime) and cooldown > now else None,
+                'failures': int(state.get('fail_count') or 0),
+                'last_failure': state.get('last_failure'),
+            })
+
+        ready_count = sum(1 for row in rows if row['ready'])
+
+        return jsonify({
+            'ok': True,
+            'checked_at': now.isoformat() + 'Z',
+            'models': len(rows),
+            'ready': ready_count,
+            'state': 'healthy' if ready_count else 'down',
+            'chain': rows,
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+
 @app.route(
     '/api/ai/chat',
     methods=['POST', 'OPTIONS']
