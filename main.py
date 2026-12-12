@@ -10287,6 +10287,109 @@ MAX_PLAN_TITLE = 200
 MAX_PLAN_BODY_BYTES = 400 * 1024
 
 
+def plan_trip_summary(plan):
+    """The dates and the state of a saved plan, read from what the planner stored.
+
+    A plan without a start date is undated, not past: the traveller saved an
+    itinerary without saying when, and saying otherwise would be a guess.
+    """
+    request = plan.get('request')
+    body = plan.get('plan')
+
+    for name in ('request', 'plan'):
+
+        value = plan.get(name)
+
+        if isinstance(value, str):
+
+            try:
+
+                value = json.loads(value)
+
+            except Exception:
+
+                value = {}
+
+        if name == 'request':
+
+            request = value if isinstance(value, dict) else {}
+
+        else:
+
+            body = value if isinstance(value, dict) else {}
+
+    def pick(*values):
+
+        for value in values:
+
+            if value not in (None, '', []):
+
+                return value
+
+        return None
+
+    city_en = pick(request.get('city'), body.get('city_name_en'), body.get('city'))
+    city_ar = pick(request.get('city_ar'), body.get('city_name_ar'))
+    days = pick(request.get('days'), body.get('days'))
+    travellers = pick(request.get('guests'), request.get('adults'), body.get('travellers'))
+    start = pick(request.get('start_date'), body.get('start_date'))
+
+    try:
+
+        days = max(1, int(days)) if days not in (None, '') else None
+
+    except (TypeError, ValueError):
+
+        days = None
+
+    start_date = None
+
+    if start:
+
+        try:
+
+            start_date = datetime.strptime(str(start)[:10], '%Y-%m-%d').date()
+
+        except ValueError:
+
+            start_date = None
+
+    today = datetime.utcnow().date()
+
+    status = 'undated'
+    days_until = None
+    end_date = None
+
+    if start_date:
+
+        end_date = start_date + timedelta(days=(days or 1) - 1)
+
+        if start_date > today:
+
+            status = 'upcoming'
+            days_until = (start_date - today).days
+
+        elif end_date < today:
+
+            status = 'past'
+
+        else:
+
+            status = 'current'
+
+    return {
+        'city_en': city_en,
+        'city_ar': city_ar,
+        'days': days,
+        'travellers': travellers,
+        'start_date': start_date.isoformat() if start_date else None,
+        'end_date': end_date.isoformat() if end_date else None,
+        'status': status,
+        'days_until': days_until,
+    }
+
+
+
 def build_plan_response(plan, full=True):
     out = {
         "plan_id": str(plan['_id']),
@@ -10295,7 +10398,10 @@ def build_plan_response(plan, full=True):
         "updated_at": forum_time(plan.get('updated_at')),
 
         # Whether a share link is open, so the list can offer the right button.
-        "shared": bool(plan.get('share_token'))
+        "shared": bool(plan.get('share_token')),
+
+        # When the trip is and where it stands, so a list can group by it.
+        "trip": plan_trip_summary(plan)
     }
 
     if full:
