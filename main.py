@@ -30951,6 +30951,105 @@ def places_public(place):
     }
 
 
+# The planner keeps its own priced list (data/priced_sites.json): 56 sites with
+# the foreign-adult ticket price and the page it was read from. The places index
+# carries a price for 44 rows, and the two do not overlap completely -- Karnak
+# has a planner price and no index price. A place page shows whichever the
+# platform actually holds, and says where it came from.
+PRICED_SITES_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), 'data', 'priced_sites.json'
+)
+
+PRICED_SITES_CACHE = {}
+
+PLANNER_PRICE_MATCH_KM = 0.25
+
+
+def priced_sites():
+    """The planner's priced sites, read once."""
+    if 'rows' in PRICED_SITES_CACHE:
+
+        return PRICED_SITES_CACHE['rows']
+
+    rows = []
+
+    try:
+
+        with open(PRICED_SITES_FILE, encoding='utf-8') as handle:
+
+            detail = json.load(handle)
+
+        rows = detail.get('sites') or []
+
+    except Exception:
+
+        rows = []
+
+    PRICED_SITES_CACHE['rows'] = rows
+
+    return rows
+
+
+def planner_price_for(place):
+    """The planner's priced row for this place, by name and then by distance."""
+    name = str(place.get('name') or '').strip().lower()
+    name_ar = str(place.get('name_ar') or '').strip()
+    nearest = None
+    nearest_km = None
+
+    for row in priced_sites():
+
+        if not row.get('price_egp'):
+
+            continue
+
+        row_en = str(row.get('name_en') or '').strip().lower()
+        row_ar = str(row.get('name_ar') or '').strip()
+
+        if name and row_en and (name == row_en or name in row_en or row_en in name):
+
+            return row
+
+        if name_ar and row_ar and name_ar == row_ar:
+
+            return row
+
+        gap = place_distance_km(place, row)
+
+        if gap is not None and gap <= PLANNER_PRICE_MATCH_KM:
+
+            if nearest_km is None or gap < nearest_km:
+
+                nearest, nearest_km = row, gap
+
+    return nearest
+
+
+def place_price_block(place):
+    """The price to show: the index row first, the planner's priced row next."""
+    price = place.get('price')
+
+    if price:
+
+        return price, 'index'
+
+    row = planner_price_for(place)
+
+    if not row:
+
+        return None, None
+
+    return {
+        'egp': row.get('price_egp'),
+        'currency': row.get('price_currency') or 'EGP',
+        'note_ar': row.get('price_note_ar'),
+        'source': row.get('source'),
+        'snapshot_at': row.get('snapshot_at'),
+        'record': row.get('price_record'),
+    }, 'planner'
+
+
+
 def places_dataset_summary(index):
 
     dataset = index.get('dataset') or {}
@@ -31904,6 +32003,14 @@ def places_one(place_id):
         if place.get('id') == wanted:
 
             body = places_public(place)
+
+            # A place the index has no price for may still have a sourced one
+            # in the planner's list; the page shows the one that exists.
+            price_block, price_from = place_price_block(place)
+
+            body['price'] = price_block
+
+            body['price_from'] = price_from
 
             body['price_note_ar'] = (
                 'السعر طبقة زيادة من فهرس البلانر الرسمي، مش من الداتا سيت.'
