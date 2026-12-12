@@ -32957,6 +32957,40 @@ def partner_public(row):
     }
 
 
+@app.route('/api/partners/<partner_id>', methods=['GET'])
+def partner_profile(partner_id):
+    """One partner's public profile, and nothing about how to reach them."""
+    try:
+
+        row = None
+
+        try:
+
+            row = mongo.db[PARTNERS_COLLECTION].find_one({'_id': ObjectId(partner_id)})
+
+        except Exception:
+
+            row = None
+
+        if not row or row.get('status') != 'active':
+
+            return jsonify({'status': 'error', 'message': 'No partner with that id.', 'code': 'unknown_partner'}), 404
+
+        body = partner_public(row)
+
+        body['about'] = row.get('about') or ''
+        body['about_ar'] = row.get('about_ar') or ''
+        body['logo'] = row.get('logo') or None
+        body['since'] = iso_utc(row.get('created_at'))
+
+        return jsonify({'status': 'success', 'partner': body}), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+
 @app.route('/api/partners', methods=['GET'])
 def partners_public():
     """Active partners, optionally for one place."""
