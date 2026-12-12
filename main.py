@@ -32679,6 +32679,40 @@ def review_card(row, me, place_id):
     return card
 
 
+def optional_viewer():
+    """Who is reading, when a valid token came with a public request.
+
+    A place page answers visitors without an account, and a signed-in reader
+    still needs to see which review is theirs. So the token is read here and a
+    bad one is simply ignored instead of refused.
+    """
+    try:
+
+        token, _source = request_token()
+
+        payload = read_auth_token(token)
+
+        if not payload:
+
+            return ''
+
+        user = get_user_by_id(payload.get('uid'))
+
+        if not user:
+
+            return ''
+
+        if int(payload.get('ver', 0) or 0) != int(user.get('token_version', 0) or 0):
+
+            return ''
+
+        return user.get('username') or ''
+
+    except Exception:
+
+        return ''
+
+
 def reviewer_visited_per_plan(username, place_id):
     """True when this account saved a plan that held this place and the trip is over.
 
@@ -32761,7 +32795,7 @@ def place_reviews(place_id):
 
         # Reading reviews needs no account; a signed-in reader still sees which
         # review is theirs and whether they already marked one helpful.
-        me = actor_username()
+        me = optional_viewer()
 
         query = {
             "kind": "review",
