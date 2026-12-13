@@ -2503,7 +2503,10 @@ PROTECTED_PREFIXES = (
     # The tier read is an account surface: it answers for the caller only.
     '/api/premium',
     # Anything under /api/me answers for the signed-in caller and nobody else.
-    '/api/me/'
+    '/api/me/',
+    # A partner's own door resolves the caller from the token, so it sits behind
+    # the same guard; the partner row itself is looked up from that user.
+    '/api/partner/'
 )
 
 # Media is fetched by <img>, <audio> and <a> tags, which cannot send a header.
