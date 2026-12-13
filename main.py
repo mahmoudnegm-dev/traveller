@@ -34023,6 +34023,9 @@ def admin_partners():
         'website': str(data.get('website') or '').strip()[:200],
         'contact_email': str(data.get('contact_email') or '').strip()[:160],
         'contact_phone': str(data.get('contact_phone') or '').strip()[:40],
+        # The account this partner signs in with. Empty until the owner links one.
+        'account_username': str(data.get('account_username') or '').strip()[:80],
+        'account_lc': str(data.get('account_username') or '').strip().lower()[:80],
         'places': places,
         'status': status,
         'created_at': utc_now(),
@@ -34091,6 +34094,15 @@ def admin_partner_one(partner_id):
 
             change[field] = str(data.get(field) or '').strip()[:200]
 
+    # Linking the account a partner signs in with is the owner's act, and the
+    # lowercase key is what every partner request is resolved against.
+    if 'account_username' in data:
+
+        linked = str(data.get('account_username') or '').strip()[:80]
+
+        change['account_username'] = linked
+        change['account_lc'] = linked.lower()
+
     if 'places' in data:
 
         change['places'] = [str(p) for p in (data.get('places') or [])][:50]
@@ -34104,6 +34116,180 @@ def admin_partner_one(partner_id):
     row.update(change)
 
     return jsonify({'status': 'success', 'data': dict(partner_public(row), status=row.get('status'))}), 200
+
+
+# ============================================================
+# 50b. THE PARTNER'S OWN DOOR
+#
+# A partner is an account, not a role the browser can claim: the link between an
+# account and a partner row lives on the partner row, and every request here
+# resolves it from the signed-in user. Nothing a partner can send widens what
+# they reach: their own profile and their own inquiries, and no admin surface.
+# ============================================================
+
+PARTNER_EDITABLE = ('description', 'website', 'contact_email', 'contact_phone', 'city')
+
+
+def current_partner():
+    """The partner row linked to the signed-in account, or an error response."""
+    user = getattr(g, 'current_user', None)
+
+    if not user:
+
+        return None, (jsonify({
+            "status": "error",
+            "message": "Sign in first.",
+            "code": "auth_required"
+        }), 401)
+
+    username = str(user.get('username') or '').strip().lower()
+
+    row = mongo.db[PARTNERS_COLLECTION].find_one({"account_lc": username})
+
+    if not row:
+
+        # The account exists but no partner row points at it. This is not a
+        # permission a client can grant itself.
+        return None, (jsonify({
+            "status": "error",
+            "message": "This account is not a partner account.",
+            "code": "not_a_partner"
+        }), 403)
+
+    return row, None
+
+
+def partner_self_view(row):
+    """A partner's own row: what they may see and edit, and nothing else."""
+    return {
+        "partner_id": str(row['_id']),
+        "name": row.get('name') or '',
+        "type": row.get('type') or '',
+        "status": row.get('status') or '',
+        "city": row.get('city') or '',
+        "website": row.get('website') or '',
+        "contact_email": row.get('contact_email') or '',
+        "contact_phone": row.get('contact_phone') or '',
+        "description": row.get('description') or '',
+        "places": list(row.get('places') or []),
+        "account_username": row.get('account_username') or '',
+        "editable": list(PARTNER_EDITABLE),
+    }
+
+
+@app.route('/api/partner/me', methods=['GET', 'POST', 'OPTIONS'])
+def partner_me():
+    """A partner reads and edits their own profile."""
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    try:
+
+        row, error = current_partner()
+
+        if error:
+
+            return error
+
+        if request.method == 'GET':
+
+            return jsonify({"status": "success", "partner": partner_self_view(row)}), 200
+
+        data = request.get_json(silent=True) or {}
+
+        changes = {}
+
+        for field in PARTNER_EDITABLE:
+
+            if field not in data:
+
+                continue
+
+            value = data.get(field)
+
+            if value is not None and not isinstance(value, str):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That field must be text.",
+                    "field": field
+                }), 400
+
+            text = (value or '').strip()
+
+            limit = 2000 if field == 'description' else 200
+
+            if len(text) > limit:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That is too long.",
+                    "field": field
+                }), 400
+
+            changes[field] = text
+
+        if not changes:
+
+            return jsonify({"status": "error", "message": "Nothing to change."}), 400
+
+        changes['updated_at'] = utc_now()
+
+        mongo.db[PARTNERS_COLLECTION].update_one({"_id": row['_id']}, {"$set": changes})
+
+        fresh = mongo.db[PARTNERS_COLLECTION].find_one({"_id": row['_id']})
+
+        return jsonify({"status": "success", "partner": partner_self_view(fresh)}), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route('/api/partner/me/inquiries', methods=['GET'])
+def partner_inquiries():
+    """The inquiries addressed to this partner, newest first. Read only."""
+    try:
+
+        row, error = current_partner()
+
+        if error:
+
+            return error
+
+        try:
+
+            limit = int(request.args.get('limit') or 50)
+
+        except (TypeError, ValueError):
+
+            limit = 50
+
+        limit = max(1, min(limit, 100))
+
+        cursor = (
+            mongo.db[INQUIRIES_COLLECTION]
+            .find({"partner_id": str(row['_id'])})
+            .sort([("created_at", -1)])
+            .limit(limit)
+        )
+
+        rows = [{
+            "inquiry_id": str(item['_id']),
+            "name": item.get('name') or '',
+            "email": item.get('email') or '',
+            "phone": item.get('phone') or '',
+            "message": item.get('message') or '',
+            "place_id": item.get('place_id'),
+            "created_at": forum_time(item.get('created_at')),
+        } for item in cursor]
+
+        return jsonify({"status": "success", "count": len(rows), "inquiries": rows}), 200
+
+    except Exception as e:
+
+        return server_error(e)
 
 
 @app.route('/api/inquiries', methods=['POST', 'OPTIONS'])
