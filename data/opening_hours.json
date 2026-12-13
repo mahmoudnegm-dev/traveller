@@ -2,13 +2,76 @@
  "wd-Q2583681": {
   "name_en": "Grand Egyptian Museum (GEM)",
   "name_ar": "المتحف المصري الكبير",
-  "status": "no_official_page",
-  "days": [],
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "09:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 09:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "09:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 09:00 PM"
+   }
+  ],
   "lines": [],
-  "notes": [],
-  "source": "https://tickets.gem.eg/",
-  "read_on": "2026-12-12",
-  "note_ar": "مفيش صفحة على موقع الوزارة لهذا المكان؛ المصدر الرسمي الوحيد صفحة تذاكر ديناميكية، والمواعيد مش منشورة فيها."
+  "notes": [
+   {
+    "title": "المجمّع",
+    "text": "08:30–19:00، والأربع والسبت 08:30–22:00"
+   },
+   {
+    "title": "آخر دخول",
+    "text": "17:00، والأربع والسبت 20:00"
+   }
+  ],
+  "source": "https://gem.eg/visit/plan-your-visit/opening-hours/",
+  "read_on": "2026-12-13",
+  "note_ar": "القاعات ٩ ص–٦ م (الأربع والسبت لحد ٩ م)، والمجمّع ٨:٣٠ ص–٧ م (الأربع والسبت لحد ١٠ م)، وآخر دخول ٥ م (الأربع والسبت ٨ م). المواعيد العادية بس — مش التذاكر اللحظية ولا الإغلاقات الاستثنائية.",
+  "sources": [
+   "https://gem.eg/visit/plan-your-visit/opening-hours/",
+   "https://gem.eg/faqs/"
+  ]
  },
  "wd-Q134140": {
   "name_en": "Abu Simbel",
@@ -81,7 +144,7 @@
  "wd-Q817286": {
   "name_en": "Beni Hasan",
   "name_ar": "بني حسن",
-  "status": "published",
+  "status": "conflicting",
   "days": [
    {
     "day": "Sunday",
@@ -143,8 +206,13 @@
    "Saturday: From 08:00 AM To 05:00 PM"
   ],
   "notes": [],
-  "source": "https://egymonuments.gov.eg/en/archaeological-sites/beni-hasan",
-  "read_on": "2026-12-12"
+  "source": "https://mota.gov.eg/ar/الآثار-والمتاحف/المجلس-الأعلى-للآثار/دليل-المواقع-الأثرية-المفتوحة-للزيارة-جديد/مقابر-بني-حسن/",
+  "read_on": "2026-12-13",
+  "sources": [
+   "https://mota.gov.eg/ar/الآثار-والمتاحف/المجلس-الأعلى-للآثار/دليل-المواقع-الأثرية-المفتوحة-للزيارة-جديد/مقابر-بني-حسن/",
+   "https://egymonuments.gov.eg/ar/archaeological-sites/beni-hasan"
+  ],
+  "note_ar": "المصدرين الرسميين متعارضين: دليل الوزارة بيقول ٨ ص–٥ م (ورمضان ٩ ص–٤ م)، وصفحة egymonuments بتقول ٩ ص–٤ م من غير تسمية موسم. عشان كده مش بنقول مفتوح دلوقتي — راجع المكان قبل ما تروح."
  },
  "osm-way24908286": {
   "name_en": "Cairo Citadel",

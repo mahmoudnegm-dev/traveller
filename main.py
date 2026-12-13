@@ -31801,6 +31801,7 @@ def place_hours_block(place_id):
         'source': row.get('source'),
         'read_on': row.get('read_on'),
         'status': row.get('status'),
+        'sources': [str(u) for u in (row.get('sources') or []) if u],
         'note_ar': row.get('note_ar'),
     }
 
@@ -31808,7 +31809,7 @@ def place_hours_block(place_id):
     # clock reading, gets no open/closed badge at all: the page says the
     # hours are unconfirmed instead of answering from a figure it cannot
     # stand behind.
-    if (row.get('status') or '') == 'unconfirmed':
+    if (row.get('status') or '') in ('unconfirmed', 'conflicting'):
 
         block['now'] = None
 
