@@ -32333,11 +32333,34 @@ def my_suggestions():
 
                             seen_places.add(str(stop.get('id')))
 
-        if not cities:
+        index = places_index()
+
+        # A saved interest is one of the index's own type keys, so it is matched
+        # against the categories the index groups under that type. Nothing is
+        # inferred from words the traveller wrote.
+        viewer = getattr(g, 'current_user', None) or {}
+        interests = [str(value) for value in (viewer.get('interests') or []) if value]
+        interest_categories = set()
+
+        for group in (index.get('types') or []):
+
+            if str(group.get('key') or '') in interests:
+
+                for category in (group.get('categories') or []):
+
+                    interest_categories.add(str(category))
+
+        def is_interest(row):
+
+            return (
+                str(row.get('category') or '') in interest_categories
+                or str(row.get('type') or '') in interests
+            )
+
+        if not cities and not interests:
 
             return jsonify({"status": "success", "basis": "none", "cities": [], "count": 0, "places": []}), 200
 
-        index = places_index()
         wanted = {c.lower() for c in cities}
         rows = []
 
@@ -32345,7 +32368,13 @@ def my_suggestions():
 
             city = str(place.get('nearest_city') or '').strip().lower()
 
-            if city not in wanted:
+            # With no saved trip there is no city to stay inside, so the
+            # interests carry the suggestion on their own.
+            if wanted and city not in wanted:
+
+                continue
+
+            if not wanted and not is_interest(place):
 
                 continue
 
@@ -32374,6 +32403,10 @@ def my_suggestions():
 
                 score += 1
 
+            if is_interest(row):
+
+                score += 3
+
             return (-score, str(row.get('name') or ''))
 
         rows.sort(key=rank)
@@ -32381,12 +32414,26 @@ def my_suggestions():
 
         return jsonify({
             "status": "success",
-            "basis": "saved_trips",
+            "basis": "saved_trips_and_interests" if (cities and interests) else ("interests" if interests else "saved_trips"),
             "cities": cities[:5],
             "count": len(rows),
-            "places": [dict(places_public(row),
-                            reason_ar='من مدن رحلاتك المحفوظة',
-                            reason_en='from the cities of your saved trips') for row in rows]
+            "places": [
+                dict(
+                    places_public(row),
+                    matched_interest=is_interest(row),
+                    reason_ar=(
+                        'من اهتماماتك ومن مدن رحلاتك المحفوظة' if is_interest(row) and cities
+                        else 'من اهتماماتك اللي اخترتها' if is_interest(row)
+                        else 'من مدن رحلاتك المحفوظة'
+                    ),
+                    reason_en=(
+                        'from your interests and the cities of your saved trips' if is_interest(row) and cities
+                        else 'from the interests you picked' if is_interest(row)
+                        else 'from the cities of your saved trips'
+                    )
+                )
+                for row in rows
+            ]
         }), 200
 
     except Exception as e:
