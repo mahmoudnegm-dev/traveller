@@ -1,0 +1,819 @@
+{
+ "read_at": "2026-12-13",
+ "source": "Wikidata API wbgetentities (claims + references), read 2026-12-13T05:20:22Z",
+ "rule_ar": "كل حقيقة من عنصر Wikidata بتاع المكان، ومصدرها مكتوب جنبها. اللي مالوش قيمة مش بيتعرض، والمساحة والارتفاع مش معروضين لأن ملف المصدر مش شايل وحدة القياس.",
+ "places": {
+  "wd-Q2583681": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q2583681",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "2025",
+     "value_en": "2025",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q2583681#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://gem.eg/",
+     "value_en": "https://gem.eg/",
+     "href": "https://gem.eg/",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q2583681#P856",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://gem.eg/ar/",
+     "value_en": "https://gem.eg/ar/",
+     "href": "https://gem.eg/ar/",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q2583681#P856",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q134140": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q134140",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "1274 ق.م",
+     "value_en": "1274 BC",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q134140#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "جزء من موقع تراث عالمي (يونسكو)",
+     "value_en": "part of UNESCO World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q43113623",
+     "refs": [
+      "https://whc.unesco.org/en/list/88/multiple=1&unique_number=94"
+     ],
+     "source_url": "https://whc.unesco.org/en/list/88/multiple=1&unique_number=94",
+     "source_is_item": false
+    }
+   ]
+  },
+  "wd-Q685414": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q685414",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "2589 ق.م",
+     "value_en": "2589 BC",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q685414#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "موقع على القائمة المؤقتة للتراث العالمي",
+     "value_en": "Tentative World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q1459900",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q685414#P1435",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q133423": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q133423",
+   "facts": [
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "جزء من موقع تراث عالمي (يونسكو)",
+     "value_en": "part of UNESCO World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q43113623",
+     "refs": [
+      "https://whc.unesco.org/en/list/87"
+     ],
+     "source_url": "https://whc.unesco.org/en/list/87",
+     "source_is_item": false
+    }
+   ]
+  },
+  "wd-Q2586045": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q2586045",
+   "facts": [
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://egymonuments.gov.eg/en/museums/manial-palace-museum",
+     "value_en": "https://egymonuments.gov.eg/en/museums/manial-palace-museum",
+     "href": "https://egymonuments.gov.eg/en/museums/manial-palace-museum",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q2586045#P856",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://egymonuments.gov.eg/ar/museums/manial-palace-museum",
+     "value_en": "https://egymonuments.gov.eg/ar/museums/manial-palace-museum",
+     "href": "https://egymonuments.gov.eg/ar/museums/manial-palace-museum",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q2586045#P856",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q3330049": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q3330049",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "1997-01-01",
+     "value_en": "1997-01-01",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q3330049#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://egymonuments.gov.eg/en/museums/mummification-museum",
+     "value_en": "https://egymonuments.gov.eg/en/museums/mummification-museum",
+     "href": "https://egymonuments.gov.eg/en/museums/mummification-museum",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q3330049#P856",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://egymonuments.gov.eg/ar/museums/mummification-museum",
+     "value_en": "https://egymonuments.gov.eg/ar/museums/mummification-museum",
+     "href": "https://egymonuments.gov.eg/ar/museums/mummification-museum",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q3330049#P856",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q29017001": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q29017001",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "2002",
+     "value_en": "2002",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q29017001#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://nmec.gov.eg/",
+     "value_en": "https://nmec.gov.eg/",
+     "href": "https://nmec.gov.eg/",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q29017001#P856",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://nmec.gov.eg/ar/",
+     "value_en": "https://nmec.gov.eg/ar/",
+     "href": "https://nmec.gov.eg/ar/",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q29017001#P856",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q2354677": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q2354677",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "1997-11-23",
+     "value_en": "1997-11-23",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q2354677#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "http://www.nubianmuseum.com/",
+     "value_en": "http://www.nubianmuseum.com/",
+     "href": "http://www.nubianmuseum.com/",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q2354677#P856",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q201219": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q201219",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "1902-01-01",
+     "value_en": "1902-01-01",
+     "href": null,
+     "refs": [
+      "stated in:Q116976023"
+     ],
+     "source_url": "stated in:Q116976023",
+     "source_is_item": false
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://egymonuments.gov.eg/en/subportals-group/the-egyptian-museum/",
+     "value_en": "https://egymonuments.gov.eg/en/subportals-group/the-egyptian-museum/",
+     "href": "https://egymonuments.gov.eg/en/subportals-group/the-egyptian-museum/",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q201219#P856",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://egymonuments.com/locations/details/EgyptianMuseum",
+     "value_en": "https://egymonuments.com/locations/details/EgyptianMuseum",
+     "href": "https://egymonuments.com/locations/details/EgyptianMuseum",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q201219#P856",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://egymonuments.com/ar/locations/details/EgyptianMuseum",
+     "value_en": "https://egymonuments.com/ar/locations/details/EgyptianMuseum",
+     "href": "https://egymonuments.com/ar/locations/details/EgyptianMuseum",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q201219#P856",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://egyptianmuseumcairo.eg/",
+     "value_en": "https://egyptianmuseumcairo.eg/",
+     "href": "https://egyptianmuseumcairo.eg/",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q201219#P856",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://egyptianmuseumcairo.eg/ar/",
+     "value_en": "https://egyptianmuseumcairo.eg/ar/",
+     "href": "https://egyptianmuseumcairo.eg/ar/",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q201219#P856",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q3570251": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q3570251",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "1505",
+     "value_en": "1505",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q3570251#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "جزء من موقع تراث عالمي (يونسكو)",
+     "value_en": "part of UNESCO World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q43113623",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q3570251#P1435",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q9278": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q9278",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "400",
+     "value_en": "400",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q9278#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "موقع تراث عالمي",
+     "value_en": "World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q9259",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q9278#P1435",
+     "source_is_item": true
+    },
+    {
+     "key": "world_heritage_id",
+     "label_ar": "معايير التراث العالمي",
+     "label_en": "World Heritage criteria",
+     "value_ar": "معيار (iv)",
+     "value_en": "Criterion (iv)",
+     "href": null,
+     "refs": [
+      "http://whc.unesco.org/en/list/90"
+     ],
+     "source_url": "http://whc.unesco.org/en/list/90",
+     "source_is_item": false
+    }
+   ]
+  },
+  "wd-Q87": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q87",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "331 ق.م",
+     "value_en": "331 BC",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q87#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "موقع على القائمة المؤقتة للتراث العالمي",
+     "value_en": "Tentative World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q1459900",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q87#P1435",
+     "source_is_item": true
+    },
+    {
+     "key": "world_heritage_id",
+     "label_ar": "معايير التراث العالمي",
+     "label_en": "World Heritage criteria",
+     "value_ar": "معيار (i)",
+     "value_en": "Criterion (i)",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q87#P2614",
+     "source_is_item": true
+    },
+    {
+     "key": "world_heritage_id",
+     "label_ar": "معايير التراث العالمي",
+     "label_en": "World Heritage criteria",
+     "value_ar": "معيار (ii)",
+     "value_en": "Criterion (ii)",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q87#P2614",
+     "source_is_item": true
+    },
+    {
+     "key": "world_heritage_id",
+     "label_ar": "معايير التراث العالمي",
+     "label_en": "World Heritage criteria",
+     "value_ar": "معيار (vi)",
+     "value_en": "Criterion (vi)",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q87#P2614",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "http://www.alexandria.gov.eg/",
+     "value_en": "http://www.alexandria.gov.eg/",
+     "href": "http://www.alexandria.gov.eg/",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q87#P856",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q373909": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q373909",
+   "facts": [
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "جزء من موقع تراث عالمي (يونسكو)",
+     "value_en": "part of UNESCO World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q43113623",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q373909#P1435",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q2341403": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q2341403",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "1990",
+     "value_en": "1990",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q2341403#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://web.archive.org/web/20180309171831/http://www.sca-egypt.org/eng/MUS_Imhotep_Museum.htm/",
+     "value_en": "https://web.archive.org/web/20180309171831/http://www.sca-egypt.org/eng/MUS_Imhotep_Museum.htm/",
+     "href": "https://web.archive.org/web/20180309171831/http://www.sca-egypt.org/eng/MUS_Imhotep_Museum.htm/",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q2341403#P856",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q12238609": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q12238609",
+   "facts": [
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://egymonuments.gov.eg/en/museums/national-police-museum",
+     "value_en": "https://egymonuments.gov.eg/en/museums/national-police-museum",
+     "href": "https://egymonuments.gov.eg/en/museums/national-police-museum",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q12238609#P856",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://egymonuments.gov.eg/ar/museums/national-police-museum",
+     "value_en": "https://egymonuments.gov.eg/ar/museums/national-police-museum",
+     "href": "https://egymonuments.gov.eg/ar/museums/national-police-museum",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q12238609#P856",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q1323293": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q1323293",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "1986-01-01",
+     "value_en": "1986-01-01",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q1323293#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://egymonuments.com/locations/details/RoyalJewelleryMuseum",
+     "value_en": "https://egymonuments.com/locations/details/RoyalJewelleryMuseum",
+     "href": "https://egymonuments.com/locations/details/RoyalJewelleryMuseum",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q1323293#P856",
+     "source_is_item": true
+    },
+    {
+     "key": "official_website",
+     "label_ar": "الموقع الرسمي",
+     "label_en": "Official website",
+     "value_ar": "https://egymonuments.com/ar/locations/details/RoyalJewelleryMuseum",
+     "value_en": "https://egymonuments.com/ar/locations/details/RoyalJewelleryMuseum",
+     "href": "https://egymonuments.com/ar/locations/details/RoyalJewelleryMuseum",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q1323293#P856",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q28715507": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q28715507",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "1661",
+     "value_en": "1661",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q28715507#P571",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q4164858": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q4164858",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "1087",
+     "value_en": "1087",
+     "href": null,
+     "refs": [
+      "stated in:Q1995253"
+     ],
+     "source_url": "stated in:Q1995253",
+     "source_is_item": false
+    }
+   ]
+  },
+  "wd-Q12241714": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q12241714",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "1386",
+     "value_en": "1386",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q12241714#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "جزء من موقع تراث عالمي (يونسكو)",
+     "value_en": "part of UNESCO World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q43113623",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q12241714#P1435",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q7404512": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q7404512",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "1242",
+     "value_en": "1242",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q7404512#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "جزء من موقع تراث عالمي (يونسكو)",
+     "value_en": "part of UNESCO World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q43113623",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q7404512#P1435",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q1430119": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q1430119",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "1363",
+     "value_en": "1363",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q1430119#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "جزء من موقع تراث عالمي (يونسكو)",
+     "value_en": "part of UNESCO World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q43113623",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q1430119#P1435",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q838360": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q838360",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "1421",
+     "value_en": "1421",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q838360#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "جزء من موقع تراث عالمي (يونسكو)",
+     "value_en": "part of UNESCO World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q43113623",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q838360#P1435",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q23976206": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q23976206",
+   "facts": [
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "جزء من موقع تراث عالمي (يونسكو)",
+     "value_en": "part of UNESCO World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q43113623",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q23976206#P1435",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q91484042": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q91484042",
+   "facts": [
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "جزء من موقع تراث عالمي (يونسكو)",
+     "value_en": "part of UNESCO World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q43113623",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q91484042#P1435",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q6743467": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q6743467",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "1503",
+     "value_en": "1503",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q6743467#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "جزء من موقع تراث عالمي (يونسكو)",
+     "value_en": "part of UNESCO World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q43113623",
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q6743467#P1435",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q1626365": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q1626365",
+   "facts": [
+    {
+     "key": "heritage_designation",
+     "label_ar": "التصنيف التراثي",
+     "label_en": "Heritage designation",
+     "value_ar": "جزء من موقع تراث عالمي (يونسكو)",
+     "value_en": "part of UNESCO World Heritage Site",
+     "href": "https://www.wikidata.org/wiki/Q43113623",
+     "refs": [
+      "https://whc.unesco.org/en/list/88/multiple=1&unique_number=94"
+     ],
+     "source_url": "https://whc.unesco.org/en/list/88/multiple=1&unique_number=94",
+     "source_is_item": false
+    }
+   ]
+  },
+  "wd-Q13444093": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q13444093",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "2610 ق.م",
+     "value_en": "2610 BC",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q13444093#P571",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q135332": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q135332",
+   "facts": [
+    {
+     "key": "inception",
+     "label_ar": "تاريخ الإنشاء",
+     "label_en": "Founded",
+     "value_ar": "2590 ق.م",
+     "value_en": "2590 BC",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q135332#P571",
+     "source_is_item": true
+    }
+   ]
+  }
+ }
+}

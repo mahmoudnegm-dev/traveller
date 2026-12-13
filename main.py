@@ -33687,6 +33687,61 @@ def place_nearby(place_id):
         return server_error(e)
 
 
+# ---------------------------------------------------------------------------
+# What Wikidata holds about a place, kept beside the record rather than in it.
+# Every row names its own source: the reference Wikidata carries when it has
+# one, otherwise the item itself with the property it came from, plus the day
+# it was read. A property whose value has no unit in the source (area,
+# elevation) is not shown at all: a bare number would read as a fact about
+# size when it is only a number.
+# ---------------------------------------------------------------------------
+
+WIKIDATA_FACTS_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), 'data', 'wikidata_facts.json'
+)
+
+WIKIDATA_FACTS_CACHE = {}
+
+
+def wikidata_facts_all():
+    """The facts file, read once per process."""
+
+    if 'facts' in WIKIDATA_FACTS_CACHE:
+
+        return WIKIDATA_FACTS_CACHE['facts']
+
+    try:
+
+        with open(WIKIDATA_FACTS_FILE, encoding='utf-8') as handle:
+
+            WIKIDATA_FACTS_CACHE['facts'] = json.load(handle) or {}
+
+    except Exception:
+
+        WIKIDATA_FACTS_CACHE['facts'] = {}
+
+    return WIKIDATA_FACTS_CACHE['facts']
+
+
+def place_facts_block(place_id):
+    """The sourced facts for one place, or None when it has none."""
+
+    data = wikidata_facts_all()
+
+    row = (data.get('places') or {}).get(str(place_id or ''))
+
+    if not row or not row.get('facts'):
+
+        return None
+
+    return {
+        'read_at': data.get('read_at'),
+        'source': data.get('source'),
+        'wikidata_url': row.get('wikidata_url'),
+        'facts': row.get('facts') or []
+    }
+
+
 @app.route('/api/places/<place_id>', methods=['GET'])
 def places_one(place_id):
     """One place, with the price the planner holds for it when it has one."""
@@ -33728,6 +33783,10 @@ def places_one(place_id):
             # Opening hours come from the ministry page, verbatim, with the day
             # they were read. A place the ministry page does not cover has none.
             body['hours'] = place_hours_block(place.get('id'))
+
+            # Sourced facts from the place's own Wikidata item. None when the
+            # place has no item, or its item carries none of these properties.
+            body['facts'] = place_facts_block(place.get('id'))
 
             return jsonify({
                 "ok": True,
