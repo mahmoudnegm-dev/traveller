@@ -1,0 +1,7180 @@
+{
+ "wd-Q2583681": {
+  "name_en": "Grand Egyptian Museum (GEM)",
+  "name_ar": "المتحف المصري الكبير",
+  "status": "no_official_page",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://tickets.gem.eg/",
+  "read_on": "2026-12-12",
+  "note_ar": "مفيش صفحة على موقع الوزارة لهذا المكان؛ المصدر الرسمي الوحيد صفحة تذاكر ديناميكية، والمواعيد مش منشورة فيها."
+ },
+ "wd-Q134140": {
+  "name_en": "Abu Simbel",
+  "name_ar": "أبو سمبل",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 06:00 AM To 05:00 PM",
+   "Monday: From 06:00 AM To 05:00 PM",
+   "Tuesday: From 06:00 AM To 05:00 PM",
+   "Wednesday: From 06:00 AM To 05:00 PM",
+   "Thursday: From 06:00 AM To 05:00 PM",
+   "Friday: From 06:00 AM To 05:00 PM",
+   "Saturday: From 06:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/abu-simbel",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q817286": {
+  "name_en": "Beni Hasan",
+  "name_ar": "بني حسن",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/beni-hasan",
+  "read_on": "2026-12-12"
+ },
+ "osm-way24908286": {
+  "name_en": "Cairo Citadel",
+  "name_ar": "قلعة صلاح الدين الأيوبي",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/cairo-citadel",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q685414": {
+  "name_en": "Dahshur",
+  "name_ar": "دهشور",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 04:00 PM",
+   "Monday: From 08:00 AM To 04:00 PM",
+   "Tuesday: From 08:00 AM To 04:00 PM",
+   "Wednesday: From 08:00 AM To 04:00 PM",
+   "Thursday: From 08:00 AM To 04:00 PM",
+   "Friday: From 08:00 AM To 04:00 PM",
+   "Saturday: From 08:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/dahshur",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q1261930": {
+  "name_en": "Gebel al-Silsila",
+  "name_ar": "جبل السلسلة",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 04:00 PM",
+   "Monday: From 07:00 AM To 04:00 PM",
+   "Tuesday: From 07:00 AM To 04:00 PM",
+   "Wednesday: From 07:00 AM To 04:00 PM",
+   "Thursday: From 07:00 AM To 04:00 PM",
+   "Friday: From 07:00 AM To 04:00 PM",
+   "Saturday: From 07:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/gebel-el-silsila",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q3613336": {
+  "name_en": "Giza Plateau",
+  "name_ar": "هضبة الجيزة",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 05:00 PM",
+   "Monday: From 07:00 AM To 05:00 PM",
+   "Tuesday: From 07:00 AM To 05:00 PM",
+   "Wednesday: From 07:00 AM To 05:00 PM",
+   "Thursday: From 07:00 AM To 05:00 PM",
+   "Friday: From 07:00 AM To 05:00 PM",
+   "Saturday: From 07:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/giza-plateau",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q189392": {
+  "name_en": "Karnak",
+  "name_ar": "الكرنك",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 06:00 AM To 05:00 PM",
+   "Monday: From 06:00 AM To 05:00 PM",
+   "Tuesday: From 06:00 AM To 05:00 PM",
+   "Wednesday: From 06:00 AM To 05:00 PM",
+   "Thursday: From 06:00 AM To 05:00 PM",
+   "Friday: From 06:00 AM To 05:00 PM",
+   "Saturday: From 06:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/karnak",
+  "read_on": "2026-12-12"
+ },
+ "osm-node4903927824": {
+  "name_en": "Philae",
+  "name_ar": "فيله",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 04:00 PM",
+   "Monday: From 07:00 AM To 04:00 PM",
+   "Tuesday: From 07:00 AM To 04:00 PM",
+   "Wednesday: From 07:00 AM To 04:00 PM",
+   "Thursday: From 07:00 AM To 04:00 PM",
+   "Friday: From 07:00 AM To 04:00 PM",
+   "Saturday: From 07:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/philae",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q192134": {
+  "name_en": "Saqqara",
+  "name_ar": "سقارة",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 04:00 PM",
+   "Monday: From 08:00 AM To 04:00 PM",
+   "Tuesday: From 08:00 AM To 04:00 PM",
+   "Wednesday: From 08:00 AM To 04:00 PM",
+   "Thursday: From 08:00 AM To 04:00 PM",
+   "Friday: From 08:00 AM To 04:00 PM",
+   "Saturday: From 08:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/saqqara",
+  "read_on": "2026-12-12"
+ },
+ "osm-relation14369417": {
+  "name_en": "Temples of Wadi al Sebua",
+  "name_ar": "معابد وادي السبوع",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 04:00 PM",
+   "Monday: From 07:00 AM To 04:00 PM",
+   "Tuesday: From 07:00 AM To 04:00 PM",
+   "Wednesday: From 07:00 AM To 04:00 PM",
+   "Thursday: From 07:00 AM To 04:00 PM",
+   "Friday: From 07:00 AM To 04:00 PM",
+   "Saturday: From 07:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/temples-of-wadi-al-sebua",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q133423": {
+  "name_en": "Valley of the Kings",
+  "name_ar": "وادي الملوك",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 06:00 AM To 05:00 PM",
+   "Monday: From 06:00 AM To 05:00 PM",
+   "Tuesday: From 06:00 AM To 05:00 PM",
+   "Wednesday: From 06:00 AM To 05:00 PM",
+   "Thursday: From 06:00 AM To 05:00 PM",
+   "Friday: From 06:00 AM To 05:00 PM",
+   "Saturday: From 06:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/valley-of-the-kings",
+  "read_on": "2026-12-12"
+ },
+ "osm-way110658128": {
+  "name_en": "Alexandria National Museum",
+  "name_ar": "متحف الإسكندرية القومي",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last ticket",
+    "text": "The tickets window closes at 4:00 pm"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/alexandria-national-museum",
+  "read_on": "2026-12-12"
+ },
+ "osm-node328965969": {
+  "name_en": "Gayer Anderson Museum",
+  "name_ar": "متحف جاير أندرسون",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last Ticket",
+    "text": "The tickets window closes at 4.00 PM"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/gayer-anderson-museum",
+  "read_on": "2026-12-12"
+ },
+ "osm-way110658139": {
+  "name_en": "Graeco-Roman Museum",
+  "name_ar": "المتحف اليوناني الروماني",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:08 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:08 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "08:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 08:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "08:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 08:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:08 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 08:00 PM",
+   "Saturday: From 08:00 AM To 08:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Visit Hours",
+    "text": "From Sunday to Thursday: 09:00 am – 05:00 pm (ticket window closes at 04:30 pm) sunday&amp; friday: Evening Hours: 9:00 am – 08:00 pm (ticket window closes at 07:00 pm)"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 04:00pm Last Ticket The tickets window closes at 3:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/graeco-roman-museum",
+  "read_on": "2026-12-12"
+ },
+ "osm-way99756106": {
+  "name_en": "Hurghada Museum",
+  "name_ar": "متحف الغردقة",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "10:00 AM",
+    "to": "01:00 PM",
+    "closed": false,
+    "text": "From 10:00 AM To 01:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "10:00 AM",
+    "to": "01:00 PM",
+    "closed": false,
+    "text": "From 10:00 AM To 01:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "10:00 AM",
+    "to": "01:00 PM",
+    "closed": false,
+    "text": "From 10:00 AM To 01:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "10:00 AM",
+    "to": "01:00 PM",
+    "closed": false,
+    "text": "From 10:00 AM To 01:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "10:00 AM",
+    "to": "01:00 PM",
+    "closed": false,
+    "text": "From 10:00 AM To 01:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "10:00 AM",
+    "to": "01:00 PM",
+    "closed": false,
+    "text": "From 10:00 AM To 01:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "10:00 AM",
+    "to": "01:00 PM",
+    "closed": false,
+    "text": "From 10:00 AM To 01:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 10:00 AM To 01:00 PM",
+   "Monday: From 10:00 AM To 01:00 PM",
+   "Tuesday: From 10:00 AM To 01:00 PM",
+   "Wednesday: From 10:00 AM To 01:00 PM",
+   "Thursday: From 10:00 AM To 01:00 PM",
+   "Friday: From 10:00 AM To 01:00 PM",
+   "Saturday: From 10:00 AM To 01:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Visit Hours",
+    "text": "Museum Hours every day: 10:00 am – 1:00 pm (ticket window closes at 12:00 pm) Evening Hours: 5:00 pm – 11:00 pm (ticket window closes at 10:00 pm)"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "Museum Hours every day: 10:00 am – 12:00 pm (ticket window closes at 11:00 am) Evening Hours: 8:00 pm – 11:00 pm (ticket window closes at 10:00 pm)"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/hurghada-museum",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q2586045": {
+  "name_en": "Manial Palace Museum",
+  "name_ar": "متحف قصر الأمير محمدعلى بالمنيل",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last Ticket",
+    "text": "The tickets window closes at 4.00 PM"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/manial-palace-museum",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q3330049": {
+  "name_en": "Mummification Museum",
+  "name_ar": "متحف التحنيط",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "02:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 02:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "02:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 02:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "02:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 02:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "02:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 02:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "02:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 02:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "02:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 02:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "02:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 02:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 02:00 PM",
+   "Monday: From 09:00 AM To 02:00 PM",
+   "Tuesday: From 09:00 AM To 02:00 PM",
+   "Wednesday: From 09:00 AM To 02:00 PM",
+   "Thursday: From 09:00 AM To 02:00 PM",
+   "Friday: From 09:00 AM To 02:00 PM",
+   "Saturday: From 09:00 AM To 02:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Visit Hours",
+    "text": "Museum Hours every day: 9:00 am – 2:00 pm (ticket window closes at 1:00 pm) Evening Hours: 5:00 pm –9:00 pm (ticket window closes at 8:00 pm"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/mummification-museum",
+  "read_on": "2026-12-12"
+ },
+ "osm-way46579853": {
+  "name_en": "Museum of Islamic Art",
+  "name_ar": "متحف الفن الإسلامي",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last ticket",
+    "text": "The tickets window closes at 4:00 pm"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/museum-of-islamic-art",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q29017001": {
+  "name_en": "National Museum of Egyptian Civilization(NMEC)",
+  "name_ar": "المتحف القومى للحضارة",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Visit Hours",
+    "text": "Museum Hours every day: 9:00 am – 5:00 pm (ticket window closes at 4:00 pm) Friday: 9:00 am – 5:00 pm (ticket window closes at 4:00 pm) Evening Hours: 6:00 pm – 9:00 pm (ticket window closes at 8:00 pm"
+   },
+   {
+    "title": "Free tickets",
+    "text": "Except Friday, Saturday and public holidays: 1. Egyptians seniors aged 60 and over. 2- Egyptians special needs. 3- Orphaned children. 4- Government and Al-Azhar primary and preparatory school trips “by prior booking through Rehla platform”. 5- children below 6 years."
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "9:00 am – 4:00 pm (ticket window closes at 3:00 pm)"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/national-museum-of-egyptian-civilization-nmec",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q2354677": {
+  "name_en": "Nubia Museum",
+  "name_ar": "متحف النوبة",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Visit Hours",
+    "text": "Museum Hours every day: 9:00 am – 5:00 pm (ticket window closes at 4:00 pm) Evening Hours (Thursday -Friday): 6:00 pm – 9:00 pm (ticket window closes at 8:00 pm)"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/nubia-museum",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q64744327": {
+  "name_en": "Sharm al-Sheikh Museum",
+  "name_ar": "متحف شرم الشيخ",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "10:00 AM",
+    "to": "01:00 PM",
+    "closed": false,
+    "text": "From 10:00 AM To 01:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "10:00 AM",
+    "to": "01:00 PM",
+    "closed": false,
+    "text": "From 10:00 AM To 01:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "10:00 AM",
+    "to": "01:00 PM",
+    "closed": false,
+    "text": "From 10:00 AM To 01:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "10:00 AM",
+    "to": "01:00 PM",
+    "closed": false,
+    "text": "From 10:00 AM To 01:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "10:00 AM",
+    "to": "01:00 PM",
+    "closed": false,
+    "text": "From 10:00 AM To 01:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "10:00 AM",
+    "to": "01:00 PM",
+    "closed": false,
+    "text": "From 10:00 AM To 01:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "10:00 AM",
+    "to": "01:00 PM",
+    "closed": false,
+    "text": "From 10:00 AM To 01:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 10:00 AM To 01:00 PM",
+   "Monday: From 10:00 AM To 01:00 PM",
+   "Tuesday: From 10:00 AM To 01:00 PM",
+   "Wednesday: From 10:00 AM To 01:00 PM",
+   "Thursday: From 10:00 AM To 01:00 PM",
+   "Friday: From 10:00 AM To 01:00 PM",
+   "Saturday: From 10:00 AM To 01:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Visit Hours",
+    "text": "Museum Hours every day: 10:00 am – 1:00 pm (ticket window closes at 12:00 pm) Evening Hours: 5:00 pm – 11:00 pm (ticket window closes at 10:00 pm)"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "Museum Hours every day: 10:00 am – 12:00 pm (ticket window closes at 11:00 am) Evening Hours: 8:00 pm – 11:00 pm (ticket window closes at 10:00 pm)"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/sharm-al-sheikh-museum",
+  "read_on": "2026-12-12"
+ },
+ "osm-way215304755": {
+  "name_en": "The Coptic Museum",
+  "name_ar": "المتحف القبطى",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last Ticket",
+    "text": "The tickets window closes at 4:00 PM"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/the-coptic-museum",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q201219": {
+  "name_en": "The Egyptian Museum",
+  "name_ar": "المتحف المصري",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last Ticket",
+    "text": "Tickets window closes at 4:00 PM"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 04:00pm Last Ticket The tickets window closes at 3:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/egyptian-museum",
+  "read_on": "2026-12-12"
+ },
+ "osm-way1230328824": {
+  "name_en": "The Royal Carriages Museum",
+  "name_ar": "متحف المركبات الملكية",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last Ticket",
+    "text": "The tickets window closes at 4:00 PM"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "Museum Hours every day: 09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 pm"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/the-royal-carriages-museum",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q3570251": {
+  "name_en": "Al-Ghuri’s wikala",
+  "name_ar": "وكالة السلطان الغوري",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/al-ghuri-s-wikala",
+  "read_on": "2026-12-12"
+ },
+ "osm-way775853319": {
+  "name_en": "Bab Zuwayla",
+  "name_ar": "باب زويلة",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/bab-zuwayla",
+  "read_on": "2026-12-12"
+ },
+ "osm-way24886453": {
+  "name_en": "Baron Empain Palace",
+  "name_ar": "قصر البارون إمبان",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 06:00 PM",
+   "Monday: From 09:00 AM To 06:00 PM",
+   "Tuesday: From 09:00 AM To 06:00 PM",
+   "Wednesday: From 09:00 AM To 06:00 PM",
+   "Thursday: From 09:00 AM To 06:00 PM",
+   "Friday: From 09:00 AM To 06:00 PM",
+   "Saturday: From 09:00 AM To 06:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/baron-empain-palace",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q613037": {
+  "name_en": "Edfu Temple",
+  "name_ar": "معبد إدفو",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "05:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 05:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "05:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 05:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "05:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 05:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "05:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 05:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 05:00 AM To 05:00 PM",
+   "Monday: From 05:00 AM To 05:00 PM",
+   "Tuesday: From 07:00 AM To 05:00 PM",
+   "Wednesday: From 05:00 AM To 05:00 PM",
+   "Thursday: From 07:00 AM To 05:00 PM",
+   "Friday: From 05:00 AM To 05:00 PM",
+   "Saturday: From 07:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/temple-of-edfu",
+  "read_on": "2026-12-12"
+ },
+ "osm-way90446374": {
+  "name_en": "Kom Ombo Temple",
+  "name_ar": "معبد كوم امبو",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "09:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 09:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "09:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 09:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "09:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 09:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "09:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 09:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "09:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 09:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "09:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 09:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "09:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 09:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 09:00 PM",
+   "Monday: From 07:00 AM To 09:00 PM",
+   "Tuesday: From 07:00 AM To 09:00 PM",
+   "Wednesday: From 07:00 AM To 09:00 PM",
+   "Thursday: From 07:00 AM To 09:00 PM",
+   "Friday: From 07:00 AM To 09:00 PM",
+   "Saturday: From 07:00 AM To 09:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/kom-ombo-temple",
+  "read_on": "2026-12-12"
+ },
+ "osm-way1079039494": {
+  "name_en": "Luxor Temple",
+  "name_ar": "معبد الأقصر",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "08:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 08:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "08:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 08:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "08:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 08:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "08:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 08:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "08:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 08:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "08:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 08:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "08:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 08:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 08:00 PM",
+   "Monday: From 07:00 AM To 08:00 PM",
+   "Tuesday: From 07:00 AM To 08:00 PM",
+   "Wednesday: From 07:00 AM To 08:00 PM",
+   "Thursday: From 07:00 AM To 08:00 PM",
+   "Friday: From 07:00 AM To 08:00 PM",
+   "Saturday: From 07:00 AM To 08:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/luxor-temple",
+  "read_on": "2026-12-12"
+ },
+ "osm-relation8410048": {
+  "name_en": "Qaitbay Fort",
+  "name_ar": "قلعة قايتباي",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "06:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 06:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 06:00 PM",
+   "Monday: From 09:00 AM To 06:00 PM",
+   "Tuesday: From 09:00 AM To 06:00 PM",
+   "Wednesday: From 09:00 AM To 06:00 PM",
+   "Thursday: From 09:00 AM To 06:00 PM",
+   "Friday: From 09:00 AM To 06:00 PM",
+   "Saturday: From 09:00 AM To 06:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/qaitbay-fort",
+  "read_on": "2026-12-12"
+ },
+ "osm-way1263302545": {
+  "name_en": "The Ramesseum; The Temple of Ramses II",
+  "name_ar": "الرامسيوم؛ معبد رمسيس الثاني",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 06:00 AM To 05:00 PM",
+   "Monday: From 06:00 AM To 05:00 PM",
+   "Tuesday: From 06:00 AM To 05:00 PM",
+   "Wednesday: From 06:00 AM To 05:00 PM",
+   "Thursday: From 06:00 AM To 05:00 PM",
+   "Friday: From 06:00 AM To 05:00 PM",
+   "Saturday: From 06:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-ramesseum-the-temple-of-ramses-ii",
+  "read_on": "2026-12-12"
+ },
+ "osm-way89828345": {
+  "name_en": "The Temple of Medinet Habu",
+  "name_ar": "معبد مدينة هابو",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 06:00 AM To 05:00 PM",
+   "Monday: From 06:00 AM To 05:00 PM",
+   "Tuesday: From 06:00 AM To 05:00 PM",
+   "Wednesday: From 06:00 AM To 05:00 PM",
+   "Thursday: From 06:00 AM To 05:00 PM",
+   "Friday: From 06:00 AM To 05:00 PM",
+   "Saturday: From 06:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-temple-of-medinet-habu",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q9278": {
+  "name_en": "Abu Mina",
+  "name_ar": "ابو مينا",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "07:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 07:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "07:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 07:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "07:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 07:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "07:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 07:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "07:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 07:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "07:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 07:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "07:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 07:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 07:00 PM",
+   "Monday: From 07:00 AM To 07:00 PM",
+   "Tuesday: From 07:00 AM To 07:00 PM",
+   "Wednesday: From 07:00 AM To 07:00 PM",
+   "Thursday: From 07:00 AM To 07:00 PM",
+   "Friday: From 07:00 AM To 07:00 PM",
+   "Saturday: From 07:00 AM To 07:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/abu-mina-1",
+  "read_on": "2026-12-12"
+ },
+ "official-al-bahnasa-tombs": {
+  "name_en": "Al-Bahnasa Tombs",
+  "name_ar": "مقابر البهنسا",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/al-bahnasa-tombs",
+  "read_on": "2026-12-12"
+ },
+ "official-al-fustat-old-cairo": {
+  "name_en": "Al-Fustat (Old Cairo)",
+  "name_ar": "الفسطاط( مصر القديمة )",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/al-fustat-old-cairo",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "official-al-muizz-street": {
+  "name_en": "Al-Mu'izz Street",
+  "name_ar": "شارع المعز",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/al-muizz-street",
+  "read_on": "2026-12-12"
+ },
+ "official-al-saliba-street": {
+  "name_en": "Al-Saliba Street",
+  "name_ar": "شارع الصليبة",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/al-saliba-street",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "official-al-suyufiyya-street": {
+  "name_en": "Al-Suyufiyya Street",
+  "name_ar": "شارع السيوفية",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/al-suyufiyya-street",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "wd-Q87": {
+  "name_en": "Alexandria",
+  "name_ar": "الإسكندرية",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/alexandria",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "official-amada-temples": {
+  "name_en": "Amada Temple",
+  "name_ar": "معبد عمدا",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 04:00 PM",
+   "Monday: From 07:00 AM To 04:00 PM",
+   "Tuesday: From 07:00 AM To 04:00 PM",
+   "Wednesday: From 07:00 AM To 04:00 PM",
+   "Thursday: From 07:00 AM To 04:00 PM",
+   "Friday: From 07:00 AM To 04:00 PM",
+   "Saturday: From 07:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/amada-temple",
+  "read_on": "2026-12-12"
+ },
+ "official-aswan": {
+  "name_en": "Aswan",
+  "name_ar": "أسوان",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/aswan",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "official-ayn-shams-city": {
+  "name_en": "Ayn Shams City",
+  "name_ar": "مدينة عين شمس",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/ayn-shams-city",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "wd-Q373909": {
+  "name_en": "Deir al-Bahari",
+  "name_ar": "الدير البحري",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 06:00 AM To 05:00 PM",
+   "Monday: From 06:00 AM To 05:00 PM",
+   "Tuesday: From 06:00 AM To 05:00 PM",
+   "Wednesday: From 06:00 AM To 05:00 PM",
+   "Thursday: From 06:00 AM To 05:00 PM",
+   "Friday: From 06:00 AM To 05:00 PM",
+   "Saturday: From 06:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/deir-al-bahari",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q287705": {
+  "name_en": "ELkab",
+  "name_ar": "الكاب",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 05:00 PM",
+   "Monday: From 07:00 AM To 05:00 PM",
+   "Tuesday: From 07:00 AM To 05:00 PM",
+   "Wednesday: From 07:00 AM To 05:00 PM",
+   "Thursday: From 07:00 AM To 05:00 PM",
+   "Friday: From 07:00 AM To 05:00 PM",
+   "Saturday: From 07:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/al-kab",
+  "read_on": "2026-12-12"
+ },
+ "official-el-hawawish": {
+  "name_en": "El Hawawish",
+  "name_ar": "الحواويش",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 05:00 PM",
+   "Monday: From 07:00 AM To 05:00 PM",
+   "Tuesday: From 07:00 AM To 05:00 PM",
+   "Wednesday: From 07:00 AM To 05:00 PM",
+   "Thursday: From 07:00 AM To 05:00 PM",
+   "Friday: From 07:00 AM To 05:00 PM",
+   "Saturday: From 07:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/el-hawawish",
+  "read_on": "2026-12-12"
+ },
+ "official-elephantine-1": {
+  "name_en": "Elephantine",
+  "name_ar": "جزيرة إلفنتين",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 04:00 PM",
+   "Monday: From 08:00 AM To 04:00 PM",
+   "Tuesday: From 08:00 AM To 04:00 PM",
+   "Wednesday: From 08:00 AM To 04:00 PM",
+   "Thursday: From 08:00 AM To 04:00 PM",
+   "Friday: From 08:00 AM To 04:00 PM",
+   "Saturday: From 08:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/elephantine-1",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q191687": {
+  "name_en": "Heliopolis",
+  "name_ar": "مصر الجديدة (هليوبوليس)",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/heliopolis",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "official-marys-tree-archaeological-site": {
+  "name_en": "Mary’s Tree",
+  "name_ar": "شجرة مريم",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/marys-tree-archaeological-site",
+  "read_on": "2026-12-12"
+ },
+ "official-qubbat-al-hawa-cemetery-1": {
+  "name_en": "Qubbat Al-Hawa Cemetery",
+  "name_ar": "مقابر النبلاء (قبة الهوا )",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 04:00 PM",
+   "Monday: From 07:00 AM To 04:00 PM",
+   "Tuesday: From 07:00 AM To 04:00 PM",
+   "Wednesday: From 07:00 AM To 04:00 PM",
+   "Thursday: From 07:00 AM To 04:00 PM",
+   "Friday: From 07:00 AM To 04:00 PM",
+   "Saturday: From 07:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/qubbat-al-hawa-cemetery-1",
+  "read_on": "2026-12-12"
+ },
+ "official-saint-catherine-s-monastery": {
+  "name_en": "The Library of Saint Catherine’s Monastery",
+  "name_ar": "مكتبة دير سانت كاترين",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-library-of-saint-catherine-s-monastery",
+  "read_on": "2026-12-12"
+ },
+ "official-salah-al-din-square": {
+  "name_en": "Salah al-Din Square",
+  "name_ar": "ميدان صلاح الدين",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/salah-al-din-square",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "official-shali-village-in-siwa-oasis": {
+  "name_en": "Shali village in Siwa Oasis",
+  "name_ar": "قرية شالي بواحة سيوة",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/shali-village-in-siwa-oasis",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "wd-Q12236559": {
+  "name_en": "kom El-dikka",
+  "name_ar": "كوم الدكه",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/archaeological-sites/kom-el-dikka",
+  "read_on": "2026-12-12"
+ },
+ "official-cairo-international-airport-museum-terminal-2": {
+  "name_en": "Cairo International Airport Museum - Terminal 2",
+  "name_ar": "متحف مطار القاهرة الدولي - صالة 2",
+  "status": "published_text_only",
+  "days": [],
+  "lines": [
+   "Opening Hours: 24 hours daily.",
+   "Ramadan Visit Hours: 09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Opening Hours",
+    "text": "24 hours daily."
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/cairo-international-airport-museum-terminal-2",
+  "read_on": "2026-12-12"
+ },
+ "official-cairo-international-airport-museum-terminal-3": {
+  "name_en": "Cairo International Airport Museum - Terminal 3",
+  "name_ar": "مُتْحَف مطار القاهرة الدوليّ - صالة ٣",
+  "status": "published_text_only",
+  "days": [],
+  "lines": [
+   "Visit Hours: 24 hours Daily",
+   "Ramadan Visit Hours: 09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Visit Hours",
+    "text": "24 hours Daily"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/cairo-international-airport-museum-terminal-3",
+  "read_on": "2026-12-12"
+ },
+ "osm-way275808825": {
+  "name_en": "Crocodile Museum",
+  "name_ar": "متحف التمساح",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "10:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 10:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "10:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 10:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "10:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 10:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "10:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 10:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "10:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 10:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "10:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 10:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "10:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 10:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 10:00 PM",
+   "Monday: From 07:00 AM To 10:00 PM",
+   "Tuesday: From 07:00 AM To 10:00 PM",
+   "Wednesday: From 07:00 AM To 10:00 PM",
+   "Thursday: From 07:00 AM To 10:00 PM",
+   "Friday: From 07:00 AM To 10:00 PM",
+   "Saturday: From 07:00 AM To 10:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last Ticket",
+    "text": "The tickets window closes at 8:00 PM"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/crocodile-museum",
+  "read_on": "2026-12-12"
+ },
+ "official-helwan-corner-museum": {
+  "name_en": "Helwan Corner Museum",
+  "name_ar": "متحف ركن حلوان",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last Ticket",
+    "text": "The tickets window closes at 4:00 PM"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/helwan-corner-museum",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q2341403": {
+  "name_en": "Imhotep Museum",
+  "name_ar": "متحف إيمحتب",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last ticket",
+    "text": "Museum Hours every day: 08:00 am – 05:00 pm (ticket window closes at 04:00 am)"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/imhotep-museum",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q64744340": {
+  "name_en": "Kafr El-Sheikh Museum",
+  "name_ar": "متحف كفر الشيخ",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 04:00 PM",
+   "Monday: From 09:00 AM To 04:00 PM",
+   "Tuesday: From 09:00 AM To 04:00 PM",
+   "Wednesday: From 09:00 AM To 04:00 PM",
+   "Thursday: From 09:00 AM To 04:00 PM",
+   "Friday: From 09:00 AM To 04:00 PM",
+   "Saturday: From 09:00 AM To 04:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last Ticket",
+    "text": "Last Ticket at 3.00 PM"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/kafr-el-sheikh-museum",
+  "read_on": "2026-12-12"
+ },
+ "official-marsa-matrouh-museum": {
+  "name_en": "Marsa Matrouh Museum",
+  "name_ar": "متحف مرسى مطروح",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "03:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 03:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "03:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 03:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "03:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 03:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "03:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 03:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "03:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 03:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "03:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 03:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "03:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 03:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 03:00 PM",
+   "Monday: From 09:00 AM To 03:00 PM",
+   "Tuesday: From 09:00 AM To 03:00 PM",
+   "Wednesday: From 09:00 AM To 03:00 PM",
+   "Thursday: From 09:00 AM To 03:00 PM",
+   "Friday: From 09:00 AM To 03:00 PM",
+   "Saturday: From 09:00 AM To 03:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "break hours for the museum",
+    "text": "The museum is closed for daily break from 3:00 PM to 5:00 PM"
+   },
+   {
+    "title": "Visit Hours",
+    "text": "08:00 am – 03:00 pm (ticket window closes at 02:00 pm) Evening Hours: 05:00 am – 10:00 pm (ticket window closes at 09:00 pm)"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/marsa-matrouh-museum",
+  "read_on": "2026-12-12"
+ },
+ "osm-node12802366401": {
+  "name_en": "National Military Museum",
+  "name_ar": "المتحف الحربي",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 04:00 PM",
+   "Monday: From 08:00 AM To 04:00 PM",
+   "Tuesday: From 08:00 AM To 04:00 PM",
+   "Wednesday: From 08:00 AM To 04:00 PM",
+   "Thursday: From 08:00 AM To 04:00 PM",
+   "Friday: From 08:00 AM To 04:00 PM",
+   "Saturday: From 08:00 AM To 04:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last Ticket",
+    "text": "The tickets window closes at 4:00 PM"
+   },
+   {
+    "title": "Free tickets",
+    "text": "1. Egyptians seniors aged 60 and over. 2- Egyptians special needs. 3- Orphaned children. 4- Government and Al-Azhar primary and preparatory school trips “by prior booking through Rehla platform”. 5- children below 6 years."
+   },
+   {
+    "title": "Photography&amp; Video Tickets",
+    "text": "FOREIGNERS: Photography:EGP 50 Video: EGP 300 EGYPTIANS\\ ARABS: Photography: EGP 20 Video: EGP 300 - Photography (Personal Use – without Flash)"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/national-military-museum",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q12238609": {
+  "name_en": "National Police Museum",
+  "name_ar": "متحف الشرطة القومي",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last Ticket",
+    "text": "Museum Hours every day: 08:00 am – 05:00 pm (ticket window closes at 4:00 am)"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/national-police-museum",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q1323293": {
+  "name_en": "Royal Jewelry Museum",
+  "name_ar": "متحف المجوهرات الملكية",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last Ticket",
+    "text": "The tickets window closes at 4.00 PM"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/royal-jewelry-museum",
+  "read_on": "2026-12-12"
+ },
+ "osm-node1947175187": {
+  "name_en": "The National Museum of Suez",
+  "name_ar": "متحف السويس القومي",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "03:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 03:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "03:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 03:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "03:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 03:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "03:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 03:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "03:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 03:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "03:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 03:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "03:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 03:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 03:00 PM",
+   "Monday: From 09:00 AM To 03:00 PM",
+   "Tuesday: From 09:00 AM To 03:00 PM",
+   "Wednesday: From 09:00 AM To 03:00 PM",
+   "Thursday: From 09:00 AM To 03:00 PM",
+   "Friday: From 09:00 AM To 03:00 PM",
+   "Saturday: From 09:00 AM To 03:00 PM"
+  ],
+  "notes": [
+   {
+    "title": "Last Ticket",
+    "text": "The tickets window closes at 2:00 PM"
+   },
+   {
+    "title": "Ramadan Visit Hours",
+    "text": "09:00am – 03:00pm Last Ticket The tickets window closes at 2:00 PM"
+   }
+  ],
+  "source": "https://egymonuments.gov.eg/en/museums/the-national-museum-of-suez",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q28715507": {
+  "name_en": "Ali Labib House",
+  "name_ar": "منزل علي لبيب",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/ali-labib-house",
+  "read_on": "2026-12-12"
+ },
+ "official-aswan-cemetery": {
+  "name_en": "Aswan Cemetery",
+  "name_ar": "جبانة أسوان",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/aswan-cemetery",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "osm-node411871216": {
+  "name_en": "Bab al-Nasr",
+  "name_ar": "باب النصر",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/bab-al-nasr",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "wd-Q4164858": {
+  "name_en": "Bab al‑Futuh",
+  "name_ar": "باب الفتوح",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/bab-al-futuh",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "osm-relation16794597": {
+  "name_en": "Bayt Al-Suhaymi (\"House of Suhaymi\")",
+  "name_ar": "بيت السحيمي",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 04:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/bayt-al-suhaymi-house-of-suhaymi",
+  "read_on": "2026-12-12"
+ },
+ "osm-way1240459640": {
+  "name_en": "Ben ‘Ezra Synagogue",
+  "name_ar": "معبد بن عزرا",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 04:00 PM",
+   "Monday: From 09:00 AM To 04:00 PM",
+   "Tuesday: From 09:00 AM To 04:00 PM",
+   "Wednesday: From 09:00 AM To 04:00 PM",
+   "Thursday: From 09:00 AM To 04:00 PM",
+   "Friday: From 09:00 AM To 04:00 PM",
+   "Saturday: From 09:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/ben-ezra-synagogue",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q805157": {
+  "name_en": "Dier El Ballas",
+  "name_ar": "دير البلاص",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/dier-el-ballas",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "osm-node2609000208": {
+  "name_en": "Hatshepsut Temple",
+  "name_ar": "معبد حتشبسوت",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 06:00 AM To 05:00 PM",
+   "Monday: From 06:00 AM To 05:00 PM",
+   "Tuesday: From 06:00 AM To 05:00 PM",
+   "Wednesday: From 06:00 AM To 05:00 PM",
+   "Thursday: From 06:00 AM To 05:00 PM",
+   "Friday: From 06:00 AM To 05:00 PM",
+   "Saturday: From 06:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/hatshepsut-temple",
+  "read_on": "2026-12-12"
+ },
+ "official-house-of-gamal-al-din-al-dhahabi": {
+  "name_en": "House of Gamal al-Din al-Dhahabi",
+  "name_ar": "منزل جمال الدين الذهبي",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/house-of-gamal-al-din-al-dhahabi",
+  "read_on": "2026-12-12"
+ },
+ "official-house-of-sitt-wasila": {
+  "name_en": "House of Sitt Wasila",
+  "name_ar": "منزل الست وسيلة",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/house-of-sitt-wasila",
+  "read_on": "2026-12-12"
+ },
+ "osm-way1176141274": {
+  "name_en": "Imam al-Shafi’i Mosque",
+  "name_ar": "مسجد الإمام الشافعي",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 04:00 PM",
+   "Monday: From 09:00 AM To 04:00 PM",
+   "Tuesday: From 09:00 AM To 04:00 PM",
+   "Wednesday: From 09:00 AM To 04:00 PM",
+   "Thursday: From 09:00 AM To 04:00 PM",
+   "Friday: From 09:00 AM To 04:00 PM",
+   "Saturday: From 09:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/imam-al-shafi-i-mosque",
+  "read_on": "2026-12-12"
+ },
+ "official-isis-temple": {
+  "name_en": "Isis Temple",
+  "name_ar": "معبد إيزيس",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 04:00 PM",
+   "Monday: From 07:00 AM To 04:00 PM",
+   "Tuesday: From 07:00 AM To 04:00 PM",
+   "Wednesday: From 07:00 AM To 04:00 PM",
+   "Thursday: From 07:00 AM To 04:00 PM",
+   "Friday: From 07:00 AM To 04:00 PM",
+   "Saturday: From 07:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/isis-temple",
+  "read_on": "2026-12-12"
+ },
+ "osm-way251212300": {
+  "name_en": "Kalabsha Temple",
+  "name_ar": "معبد كلابشة",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 04:00 PM",
+   "Monday: From 07:00 AM To 04:00 PM",
+   "Tuesday: From 07:00 AM To 04:00 PM",
+   "Wednesday: From 07:00 AM To 04:00 PM",
+   "Thursday: From 07:00 AM To 04:00 PM",
+   "Friday: From 07:00 AM To 04:00 PM",
+   "Saturday: From 07:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/kalabsha-temple",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q12241714": {
+  "name_en": "Madrasa and Khanaqah of Sultan al-Zahir Barquq",
+  "name_ar": "مدرسة وخانقاة السلطان الظاهر برقوق",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 04:00 PM",
+   "Monday: From 09:00 AM To 04:00 PM",
+   "Tuesday: From 09:00 AM To 04:00 PM",
+   "Wednesday: From 09:00 AM To 04:00 PM",
+   "Thursday: From 09:00 AM To 04:00 PM",
+   "Friday: From 09:00 AM To 04:00 PM",
+   "Saturday: From 09:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/madrasa-and-khanaqah-of-sultan-al-zahir-barquq",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q7404512": {
+  "name_en": "Madrasa and Mausoleum of al-Saleh Najm al-Din Ayyub",
+  "name_ar": "مدرسة وقبة الصالح نجم الدين أيوب",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 04:00 PM",
+   "Monday: From 09:00 AM To 04:00 PM",
+   "Tuesday: From 09:00 AM To 04:00 PM",
+   "Wednesday: From 09:00 AM To 04:00 PM",
+   "Thursday: From 09:00 AM To 04:00 PM",
+   "Friday: From 09:00 AM To 04:00 PM",
+   "Saturday: From 09:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/madrasa-and-mausoleum-of-al-salih-nagm-al-din-ayyub",
+  "read_on": "2026-12-12"
+ },
+ "official-maimonides-synagogue": {
+  "name_en": "Maimonides Synagogue",
+  "name_ar": "معبد موسى بن ميمون",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/maimonides-synagogue",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "wd-Q1430119": {
+  "name_en": "Mosque and Madrasa of Sultan Hasan",
+  "name_ar": "مسجد ومدرسة السلطان حسن",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/mosque-and-madrasa-of-sultan-hasan",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q838360": {
+  "name_en": "Mosque of Sultan al-Mu’ayyad Shaykh",
+  "name_ar": "جامع السلطان المؤيد شيخ",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/al-muayyad-sheikh-mosque",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "official-mosque-of-al-zahir-baybars": {
+  "name_en": "Mosque of al-Zahir Baybars",
+  "name_ar": "جامع السلطان الظاهر بيبرس",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/mosque-of-al-zahir-baybars",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "official-mosque-khanqa-and-madrasa-of-sultan-farag-ibn-barquq-in-the-mamluk-cemetery": {
+  "name_en": "Mosque, Khanqa, and Madrasa of Sultan Farag ibn Barquq in the Mamluk Cemetery",
+  "name_ar": "مسجد وخانقاه ومدرسة فرج بن برقوق بجبانة المماليك",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 04:00 PM",
+   "Monday: From 09:00 AM To 04:00 PM",
+   "Tuesday: From 09:00 AM To 04:00 PM",
+   "Wednesday: From 09:00 AM To 04:00 PM",
+   "Thursday: From 09:00 AM To 04:00 PM",
+   "Friday: From 09:00 AM To 04:00 PM",
+   "Saturday: From 09:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/mosque-khanqa-and-madrasa-of-sultan-farag-ibn-barquq-in-the-mamluk-cemetery",
+  "read_on": "2026-12-12"
+ },
+ "official-muhammad-ali-palace-in-shubra": {
+  "name_en": "Muhammad Ali Palace in shubra",
+  "name_ar": "قصر محمد على بشبرا",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/muhammad-ali-palace-in-shubra",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "osm-way115784229": {
+  "name_en": "Open Air Museum",
+  "name_ar": "المتحف المفتوح",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/open-air-museum",
+  "read_on": "2026-12-12"
+ },
+ "osm-way4420396": {
+  "name_en": "Pyramid Complex of Khafre (Khefren)",
+  "name_ar": "هرم خفرع",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 05:00 PM",
+   "Monday: From 07:00 AM To 05:00 PM",
+   "Tuesday: From 07:00 AM To 05:00 PM",
+   "Wednesday: From 07:00 AM To 05:00 PM",
+   "Thursday: From 07:00 AM To 05:00 PM",
+   "Friday: From 07:00 AM To 05:00 PM",
+   "Saturday: From 07:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-khafre-khefren",
+  "read_on": "2026-12-12"
+ },
+ "osm-way4420398": {
+  "name_en": "Pyramid Complex of Menkaure",
+  "name_ar": "المجموعة الهرمية للملك منكاورع",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 05:00 PM",
+   "Monday: From 07:00 AM To 05:00 PM",
+   "Tuesday: From 07:00 AM To 05:00 PM",
+   "Wednesday: From 07:00 AM To 05:00 PM",
+   "Thursday: From 07:00 AM To 05:00 PM",
+   "Friday: From 07:00 AM To 05:00 PM",
+   "Saturday: From 07:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-menkaure",
+  "read_on": "2026-12-12"
+ },
+ "osm-way41765792": {
+  "name_en": "Pyramid Complex of Teti",
+  "name_ar": "المجموعة الهرمية لتتي",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/pyramid-complex-of-teti",
+  "read_on": "2026-12-12"
+ },
+ "osm-way98441709": {
+  "name_en": "Pyramid of Unas",
+  "name_ar": "هرم أوناس",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/pyramid-of-unas",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q23976206": {
+  "name_en": "Sabil Umm Abbas",
+  "name_ar": "سبيل أم عباس",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/sabil-umm-abbas",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "official-sabil-of-al-amir-shaykhu": {
+  "name_en": "Sabil of al-Amir Shaykhu",
+  "name_ar": "سبيل الأمير شيخو",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/sabil-of-al-amir-shaykhu",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "osm-node12802396501": {
+  "name_en": "Sabil-Kuttab of Abd al-Rahman Katkhuda",
+  "name_ar": "سبيل وكتاب عبد الرحمن كتخدا",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 04:00 PM",
+   "Monday: From 09:00 AM To 04:00 PM",
+   "Tuesday: From 09:00 AM To 04:00 PM",
+   "Wednesday: From 09:00 AM To 04:00 PM",
+   "Thursday: From 09:00 AM To 04:00 PM",
+   "Friday: From 09:00 AM To 04:00 PM",
+   "Saturday: From 09:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/sabil-kuttab-of-abd-al-rahman-katkhuda",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q91484042": {
+  "name_en": "Sabil-Kuttab of Muhammad Ali",
+  "name_ar": "سبيل وكُتَّاب محمد علي",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 04:00 PM",
+   "Monday: From 09:00 AM To 04:00 PM",
+   "Tuesday: From 09:00 AM To 04:00 PM",
+   "Wednesday: From 09:00 AM To 04:00 PM",
+   "Thursday: From 09:00 AM To 04:00 PM",
+   "Friday: From 09:00 AM To 04:00 PM",
+   "Saturday: From 09:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/sabil-of-muhammad-ali",
+  "read_on": "2026-12-12"
+ },
+ "official-samiha-kamil-palace": {
+  "name_en": "Samiha Kamil Palace",
+  "name_ar": "قصر الأميرة سميحة كامل",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/samiha-kamil-palace",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "osm-way246010717": {
+  "name_en": "Serapeum",
+  "name_ar": "السيرابيوم",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 04:00 PM",
+   "Monday: From 08:00 AM To 04:00 PM",
+   "Tuesday: From 08:00 AM To 04:00 PM",
+   "Wednesday: From 08:00 AM To 04:00 PM",
+   "Thursday: From 08:00 AM To 04:00 PM",
+   "Friday: From 08:00 AM To 04:00 PM",
+   "Saturday: From 08:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/serapeum",
+  "read_on": "2026-12-12"
+ },
+ "osm-node5171803975": {
+  "name_en": "Speos of Horemheb",
+  "name_ar": "معبد حورمحب",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 04:00 PM",
+   "Monday: From 07:00 AM To 04:00 PM",
+   "Tuesday: From 07:00 AM To 04:00 PM",
+   "Wednesday: From 07:00 AM To 04:00 PM",
+   "Thursday: From 07:00 AM To 04:00 PM",
+   "Friday: From 07:00 AM To 04:00 PM",
+   "Saturday: From 07:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/speos-of-horemheb",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q6743467": {
+  "name_en": "Sultan al-Ghuri Complex",
+  "name_ar": "مجموعة السلطان الغوري",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/sultan-al-ghuri-complex",
+  "read_on": "2026-12-12"
+ },
+ "osm-way115784211": {
+  "name_en": "Temple of Amenhotep II",
+  "name_ar": "معبد الملك أمنحتب الثاني",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/temple-of-amenhotep-ii",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "osm-way251383458": {
+  "name_en": "Temple of al Derr",
+  "name_ar": "معبد الدر",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 04:00 PM",
+   "Monday: From 07:00 AM To 04:00 PM",
+   "Tuesday: From 07:00 AM To 04:00 PM",
+   "Wednesday: From 07:00 AM To 04:00 PM",
+   "Thursday: From 07:00 AM To 04:00 PM",
+   "Friday: From 07:00 AM To 04:00 PM",
+   "Saturday: From 07:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/temple-of-al-derr",
+  "read_on": "2026-12-12"
+ },
+ "osm-way39918834": {
+  "name_en": "The Bent Pyramid",
+  "name_ar": "الهرم المنحني",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-bent-pyramid",
+  "read_on": "2026-12-12"
+ },
+ "osm-relation7728526": {
+  "name_en": "The Great Sphinx",
+  "name_ar": "أبو الهول",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-great-sphinx",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "osm-way1240729445": {
+  "name_en": "The Hanging Church",
+  "name_ar": "الكنيسة المعلقة بمصر القديمة",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 04:00 PM",
+   "Monday: From 09:00 AM To 04:00 PM",
+   "Tuesday: From 09:00 AM To 04:00 PM",
+   "Wednesday: From 09:00 AM To 04:00 PM",
+   "Thursday: From 09:00 AM To 04:00 PM",
+   "Friday: From 09:00 AM To 04:00 PM",
+   "Saturday: From 09:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-hanging-church",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q1626365": {
+  "name_en": "The Monastery of Anba Simeon in Aswan",
+  "name_ar": "دير الأنبا سمعان بأسوان",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 05:00 PM",
+   "Monday: From 07:00 AM To 05:00 PM",
+   "Tuesday: From 07:00 AM To 05:00 PM",
+   "Wednesday: From 07:00 AM To 05:00 PM",
+   "Thursday: From 07:00 AM To 05:00 PM",
+   "Friday: From 07:00 AM To 05:00 PM",
+   "Saturday: From 07:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/monastery-of-st-simeon",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q13444093": {
+  "name_en": "The Pyramid of Meidum",
+  "name_ar": "هرم ميدوم",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-pyramid-of-meidum",
+  "read_on": "2026-12-12"
+ },
+ "official-the-red-monastery": {
+  "name_en": "The Red Monastery",
+  "name_ar": "الدير الأحمر",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 05:00 PM",
+   "Monday: From 09:00 AM To 05:00 PM",
+   "Tuesday: From 09:00 AM To 05:00 PM",
+   "Wednesday: From 09:00 AM To 05:00 PM",
+   "Thursday: From 09:00 AM To 05:00 PM",
+   "Friday: From 09:00 AM To 05:00 PM",
+   "Saturday: From 09:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-red-monastery",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q135332": {
+  "name_en": "The Red Pyramid",
+  "name_ar": "الهرم الأحمر",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-red-pyramid",
+  "read_on": "2026-12-12"
+ },
+ "osm-way33909574": {
+  "name_en": "The Step Pyramid Complex of Djoser",
+  "name_ar": "مجموعة هرم زوسر المدرج",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-step-pyramid-complex-of-djoser",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q113161584": {
+  "name_en": "The Tomb of Baqet III",
+  "name_ar": "مقبرة باقت الثالث",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-baqet-iii",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q113161501": {
+  "name_en": "The Tomb of Khnumhotep II",
+  "name_ar": "مقبرة خنوم حتب الثاني",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-khnumhotep-ii",
+  "read_on": "2026-12-12"
+ },
+ "official-the-unfinished-obelisk": {
+  "name_en": "The Unfinished Obelisk",
+  "name_ar": "المسلة الناقصة",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 04:00 PM",
+   "Monday: From 07:00 AM To 04:00 PM",
+   "Tuesday: From 07:00 AM To 04:00 PM",
+   "Wednesday: From 07:00 AM To 04:00 PM",
+   "Thursday: From 07:00 AM To 04:00 PM",
+   "Friday: From 07:00 AM To 04:00 PM",
+   "Saturday: From 07:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-unfinished-obelisk",
+  "read_on": "2026-12-12"
+ },
+ "official-the-complex-of-sultan-qayitbay-in-the-mamluk-cemetery": {
+  "name_en": "The complex of Sultan Qayitbay in the Mamluk Cemetery.",
+  "name_ar": "مجموعة السلطان قايتباي بصحراء المماليك",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "09:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 09:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 09:00 AM To 04:00 PM",
+   "Monday: From 09:00 AM To 04:00 PM",
+   "Tuesday: From 09:00 AM To 04:00 PM",
+   "Wednesday: From 09:00 AM To 04:00 PM",
+   "Thursday: From 09:00 AM To 04:00 PM",
+   "Friday: From 09:00 AM To 04:00 PM",
+   "Saturday: From 09:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-complex-of-sultan-qayitbay-in-the-mamluk-cemetery",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q3512450": {
+  "name_en": "The tomb of Amenemhat",
+  "name_ar": "مقبرة أمنمحات",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/the-tomb-of-amenemhat",
+  "read_on": "2026-12-12"
+ },
+ "official-amenhotep-rabuia-and-his-son-samut-tomb": {
+  "name_en": "Tomb of Amenhotep Rabuia (TT 416) (Father) Tomb of Samut (TT 417) (Son) Eighteenth Dynasty",
+  "name_ar": "مقبرة أمنحتب رابويا (الأب) رقم (416 TT) مقبرة ساموت (الإبن) رقم (417 TT) الأسرة الثامنة عشرة",
+  "status": "not_published",
+  "days": [],
+  "lines": [],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/amenhotep-rabuia-and-his-son-samut-tomb",
+  "read_on": "2026-12-12",
+  "note_ar": "الصفحة الرسمية منشورة من غير أي بلوك مواعيد عمل."
+ },
+ "osm-way1246333012": {
+  "name_en": "Tomb of Horemheb",
+  "name_ar": "مقبرة حورمحب",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 05:00 PM",
+   "Monday: From 08:00 AM To 05:00 PM",
+   "Tuesday: From 08:00 AM To 05:00 PM",
+   "Wednesday: From 08:00 AM To 05:00 PM",
+   "Thursday: From 08:00 AM To 05:00 PM",
+   "Friday: From 08:00 AM To 05:00 PM",
+   "Saturday: From 08:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/tomb-of-horemheb",
+  "read_on": "2026-12-12"
+ },
+ "osm-way1247572460": {
+  "name_en": "Tomb of Mereruka",
+  "name_ar": "مقبرة مريروكا",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "08:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 08:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 08:00 AM To 04:00 PM",
+   "Monday: From 08:00 AM To 04:00 PM",
+   "Tuesday: From 08:00 AM To 04:00 PM",
+   "Wednesday: From 08:00 AM To 04:00 PM",
+   "Thursday: From 08:00 AM To 04:00 PM",
+   "Friday: From 08:00 AM To 04:00 PM",
+   "Saturday: From 08:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/tomb-of-mereruka",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q16511646": {
+  "name_en": "Tomb of Paheri",
+  "name_ar": "مقبرة باحري",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 05:00 PM",
+   "Monday: From 07:00 AM To 05:00 PM",
+   "Tuesday: From 07:00 AM To 05:00 PM",
+   "Wednesday: From 07:00 AM To 05:00 PM",
+   "Thursday: From 07:00 AM To 05:00 PM",
+   "Friday: From 07:00 AM To 05:00 PM",
+   "Saturday: From 07:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/tomb-of-paheri",
+  "read_on": "2026-12-12"
+ },
+ "wd-Q47287693": {
+  "name_en": "Tomb of Penniut",
+  "name_ar": "مقبرة بِنيوت",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "04:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 04:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 04:00 PM",
+   "Monday: From 07:00 AM To 04:00 PM",
+   "Tuesday: From 07:00 AM To 04:00 PM",
+   "Wednesday: From 07:00 AM To 04:00 PM",
+   "Thursday: From 07:00 AM To 04:00 PM",
+   "Friday: From 07:00 AM To 04:00 PM",
+   "Saturday: From 07:00 AM To 04:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/tomb-of-penniut",
+  "read_on": "2026-12-12"
+ },
+ "osm-node8354274618": {
+  "name_en": "Tomb of Queen Meresankh III",
+  "name_ar": "مقبرة الملكة مرس عنخ الثالثة",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "07:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 07:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 07:00 AM To 05:00 PM",
+   "Monday: From 07:00 AM To 05:00 PM",
+   "Tuesday: From 07:00 AM To 05:00 PM",
+   "Wednesday: From 07:00 AM To 05:00 PM",
+   "Thursday: From 07:00 AM To 05:00 PM",
+   "Friday: From 07:00 AM To 05:00 PM",
+   "Saturday: From 07:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/tomb-of-queen-meresankh-iii",
+  "read_on": "2026-12-12"
+ },
+ "osm-node1047912183": {
+  "name_en": "Tomb of Sety I (KV17)",
+  "name_ar": "مقبرة سيتي الأول",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 06:00 AM To 05:00 PM",
+   "Monday: From 06:00 AM To 05:00 PM",
+   "Tuesday: From 06:00 AM To 05:00 PM",
+   "Wednesday: From 06:00 AM To 05:00 PM",
+   "Thursday: From 06:00 AM To 05:00 PM",
+   "Friday: From 06:00 AM To 05:00 PM",
+   "Saturday: From 06:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/tomb-of-sety-i-kv17",
+  "read_on": "2026-12-12"
+ },
+ "osm-node13448197095": {
+  "name_en": "Tomb of Tutankhamun",
+  "name_ar": "مقبرة توت عنخ آمون",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 06:00 AM To 05:00 PM",
+   "Monday: From 06:00 AM To 05:00 PM",
+   "Tuesday: From 06:00 AM To 05:00 PM",
+   "Wednesday: From 06:00 AM To 05:00 PM",
+   "Thursday: From 06:00 AM To 05:00 PM",
+   "Friday: From 06:00 AM To 05:00 PM",
+   "Saturday: From 06:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/tomb-of-tutankhamun",
+  "read_on": "2026-12-12"
+ },
+ "osm-way115784209": {
+  "name_en": "khonsu temple",
+  "name_ar": "معبد خونسو",
+  "status": "published",
+  "days": [
+   {
+    "day": "Sunday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Monday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Tuesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Wednesday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Thursday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Friday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   },
+   {
+    "day": "Saturday",
+    "from": "06:00 AM",
+    "to": "05:00 PM",
+    "closed": false,
+    "text": "From 06:00 AM To 05:00 PM"
+   }
+  ],
+  "lines": [
+   "Sunday: From 06:00 AM To 05:00 PM",
+   "Monday: From 06:00 AM To 05:00 PM",
+   "Tuesday: From 06:00 AM To 05:00 PM",
+   "Wednesday: From 06:00 AM To 05:00 PM",
+   "Thursday: From 06:00 AM To 05:00 PM",
+   "Friday: From 06:00 AM To 05:00 PM",
+   "Saturday: From 06:00 AM To 05:00 PM"
+  ],
+  "notes": [],
+  "source": "https://egymonuments.gov.eg/en/monuments/khonsu-temple",
+  "read_on": "2026-12-12"
+ }
+}

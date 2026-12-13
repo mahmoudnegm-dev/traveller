@@ -36,6 +36,14 @@ import secrets
 import urllib.parse
 import uuid
 import smtplib
+
+try:
+
+    from zoneinfo import ZoneInfo
+
+except Exception:
+
+    ZoneInfo = None
 from html.parser import HTMLParser
 import requests
 from flask import g
@@ -31417,6 +31425,175 @@ PLACE_DESCRIPTIONS_FILE = os.path.join(
 PLACE_EXTRAS_CACHE = {}
 
 
+OPENING_HOURS_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), 'data', 'opening_hours.json'
+)
+
+OPENING_HOURS_CACHE = {}
+
+# Egypt's clock, not the reader's: the ministry publishes Cairo times, so
+# "open now" is answered in Cairo whatever device is asking.
+try:
+
+    CAIRO_TZ = ZoneInfo('Africa/Cairo')
+
+except Exception:
+
+    CAIRO_TZ = None
+
+DAY_NAMES_AR = {
+    'Monday': 'الاثنين', 'Tuesday': 'الثلاثاء', 'Wednesday': 'الأربعاء',
+    'Thursday': 'الخميس', 'Friday': 'الجمعة', 'Saturday': 'السبت',
+    'Sunday': 'الأحد'
+}
+
+
+def opening_hours_all():
+    """The published hours, per place id, as the ministry page gave them."""
+    if 'hours' in OPENING_HOURS_CACHE:
+
+        return OPENING_HOURS_CACHE['hours']
+
+    try:
+
+        with open(OPENING_HOURS_FILE, encoding='utf-8') as handle:
+
+            OPENING_HOURS_CACHE['hours'] = json.load(handle) or {}
+
+    except Exception:
+
+        OPENING_HOURS_CACHE['hours'] = {}
+
+    return OPENING_HOURS_CACHE['hours']
+
+
+def clock_minutes(value):
+    """'06:00 AM' as minutes past midnight, or None when it is not that shape."""
+    found = re.match(r'^\s*(\d{1,2}):(\d{2})\s*([AaPp][Mm])\s*$', str(value or ''))
+
+    if not found:
+
+        return None
+
+    hour = int(found.group(1))
+    minute = int(found.group(2))
+    half = found.group(3).upper()
+
+    if hour < 1 or hour > 12 or minute > 59:
+
+        return None
+
+    if half == 'AM':
+
+        hour = 0 if hour == 12 else hour
+
+    else:
+
+        hour = 12 if hour == 12 else hour + 12
+
+    return hour * 60 + minute
+
+
+def hours_now(block):
+    """Open or closed this minute in Cairo, from the published table alone.
+
+    Nothing is inferred: a day the page leaves out, a closed day, or a time that
+    is not a clock reading gives no state at all, and the page shows the
+    published text instead of an answer it cannot support.
+    """
+    if not block or not block.get('days') or CAIRO_TZ is None:
+
+        return None
+
+    try:
+
+        moment = datetime.now(CAIRO_TZ)
+
+    except Exception:
+
+        return None
+
+    today = moment.strftime('%A')
+
+    row = None
+
+    for day in block.get('days') or []:
+
+        if day.get('day') == today:
+
+            row = day
+            break
+
+    if not row:
+
+        return None
+
+    checked = moment.strftime('%Y-%m-%d %H:%M')
+
+    if row.get('closed'):
+
+        return {
+            'state': 'closed',
+            'day': today,
+            'day_ar': DAY_NAMES_AR.get(today),
+            'text': row.get('text'),
+            'checked_at': checked,
+            'timezone': 'Africa/Cairo'
+        }
+
+    start = clock_minutes(row.get('from'))
+    end = clock_minutes(row.get('to'))
+
+    if start is None or end is None or start == end:
+
+        return None
+
+    current = moment.hour * 60 + moment.minute
+
+    if end > start:
+
+        is_open = start <= current < end
+
+    else:
+
+        # A window that ends after midnight.
+        is_open = current >= start or current < end
+
+    return {
+        'state': 'open' if is_open else 'closed',
+        'day': today,
+        'day_ar': DAY_NAMES_AR.get(today),
+        'from': row.get('from'),
+        'to': row.get('to'),
+        'text': row.get('text'),
+        'checked_at': checked,
+        'timezone': 'Africa/Cairo'
+    }
+
+
+def place_hours_block(place_id):
+    """The published opening hours for one place, with their source."""
+    row = opening_hours_all().get(str(place_id or ''))
+
+    if not row:
+
+        return None
+
+    block = {
+        'days': row.get('days') or [],
+        'lines': row.get('lines') or [],
+        'notes': row.get('notes') or [],
+        'source': row.get('source'),
+        'read_on': row.get('read_on'),
+        'status': row.get('status'),
+        'note_ar': row.get('note_ar'),
+    }
+
+    block['now'] = hours_now(block)
+
+    return block
+
+
 def place_extras():
     """The reviewed photo and the longer description, per place id."""
     if 'photos' in PLACE_EXTRAS_CACHE:
@@ -33263,6 +33440,10 @@ def places_one(place_id):
                 'السعر طبقة زيادة من فهرس البلانر الرسمي، مش من الداتا سيت.'
                 if place.get('price') else None
             )
+
+            # Opening hours come from the ministry page, verbatim, with the day
+            # they were read. A place the ministry page does not cover has none.
+            body['hours'] = place_hours_block(place.get('id'))
 
             return jsonify({
                 "ok": True,
