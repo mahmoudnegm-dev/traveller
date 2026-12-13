@@ -31804,7 +31804,17 @@ def place_hours_block(place_id):
         'note_ar': row.get('note_ar'),
     }
 
-    block['now'] = hours_now(block)
+    # A row the source contradicts, or one whose published time is not a
+    # clock reading, gets no open/closed badge at all: the page says the
+    # hours are unconfirmed instead of answering from a figure it cannot
+    # stand behind.
+    if (row.get('status') or '') == 'unconfirmed':
+
+        block['now'] = None
+
+    else:
+
+        block['now'] = hours_now(block)
 
     return block
 

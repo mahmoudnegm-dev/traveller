@@ -919,52 +919,52 @@
   "days": [
    {
     "day": "Sunday",
-    "from": "08:00 AM",
+    "from": "09:00 AM",
     "to": "05:00 PM",
     "closed": false,
-    "text": "From 08:00 AM To 05:00 PM"
+    "text": "From 09:00 AM To 05:00 PM"
    },
    {
     "day": "Monday",
-    "from": "08:00 AM",
+    "from": "09:00 AM",
     "to": "05:00 PM",
     "closed": false,
-    "text": "From 08:00 AM To 05:00 PM"
+    "text": "From 09:00 AM To 05:00 PM"
    },
    {
     "day": "Tuesday",
-    "from": "08:08 AM",
+    "from": "09:00 AM",
     "to": "05:00 PM",
     "closed": false,
-    "text": "From 08:08 AM To 05:00 PM"
+    "text": "From 09:00 AM To 05:00 PM"
    },
    {
     "day": "Wednesday",
-    "from": "08:00 AM",
+    "from": "09:00 AM",
     "to": "05:00 PM",
     "closed": false,
-    "text": "From 08:00 AM To 05:00 PM"
+    "text": "From 09:00 AM To 05:00 PM"
    },
    {
     "day": "Thursday",
-    "from": "08:00 AM",
+    "from": "09:00 AM",
     "to": "05:00 PM",
     "closed": false,
-    "text": "From 08:00 AM To 05:00 PM"
+    "text": "From 09:00 AM To 05:00 PM"
    },
    {
     "day": "Friday",
-    "from": "08:00 AM",
+    "from": "09:00 AM",
     "to": "08:00 PM",
     "closed": false,
-    "text": "From 08:00 AM To 08:00 PM"
+    "text": "From 09:00 AM To 08:00 PM"
    },
    {
     "day": "Saturday",
-    "from": "08:00 AM",
+    "from": "09:00 AM",
     "to": "08:00 PM",
     "closed": false,
-    "text": "From 08:00 AM To 08:00 PM"
+    "text": "From 09:00 AM To 08:00 PM"
    }
   ],
   "lines": [
@@ -978,16 +978,13 @@
   ],
   "notes": [
    {
-    "title": "Visit Hours",
-    "text": "From Sunday to Thursday: 09:00 am – 05:00 pm (ticket window closes at 04:30 pm) sunday&amp; friday: Evening Hours: 9:00 am – 08:00 pm (ticket window closes at 07:00 pm)"
-   },
-   {
-    "title": "Ramadan Visit Hours",
-    "text": "09:00am – 04:00pm Last Ticket The tickets window closes at 3:00 PM"
+    "title": "رمضان",
+    "text": "من 9 ص إلى 4 م"
    }
   ],
-  "source": "https://egymonuments.gov.eg/en/museums/graeco-roman-museum",
-  "read_on": "2026-12-12"
+  "source": "https://mota.gov.eg/ar/الآثار-والمتاحف/المجلس-الأعلى-للآثار/دليل-متاحف-الآثار-المفتوحة-للزيارة-جديد/متحف-اليوناني-الروماني/",
+  "read_on": "2026-12-13",
+  "note_ar": "المصدر الرسمي: الأحد–الخميس ٩ ص–٥ م، الجمعة والسبت ٩ ص–٨ م، ورمضان ٩ ص–٤ م."
  },
  "osm-way99756106": {
   "name_en": "Hurghada Museum",
