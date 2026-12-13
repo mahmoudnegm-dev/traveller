@@ -2506,7 +2506,10 @@ PROTECTED_PREFIXES = (
     '/api/me/',
     # A partner's own door resolves the caller from the token, so it sits behind
     # the same guard; the partner row itself is looked up from that user.
-    '/api/partner/'
+    '/api/partner/',
+    # The assistant's own conversation belongs to the signed-in account and to
+    # nobody else, so reading or clearing it sits behind the same guard.
+    '/api/ai/chat/history'
 )
 
 # Media is fetched by <img>, <audio> and <a> tags, which cannot send a header.
@@ -17519,6 +17522,84 @@ def ai_status():
 
 
 
+# ============================================================
+# 36b. ASSISTANT HISTORY
+# ============================================================
+
+# The assistant keeps the conversation an account already had, so a person can
+# come back to it after signing out. One document per account, capped, and the
+# owner comes from the token: no request body decides whose history is read.
+ASSISTANT_HISTORY_COLLECTION = 'assistant_history'
+ASSISTANT_HISTORY_KEEP = 40
+ASSISTANT_HISTORY_MAX_CHARS = 4000
+
+
+def assistant_history_owner(caller):
+    if not caller:
+        return ''
+    return caller.get('username') or caller.get('email') or ''
+
+
+def assistant_history_load(owner):
+    if not owner:
+        return []
+    doc = mongo.db[ASSISTANT_HISTORY_COLLECTION].find_one({'owner': owner}) or {}
+    rows = doc.get('messages') or []
+    out = []
+    for row in rows:
+        role = row.get('role')
+        text = row.get('content') or ''
+        if role in ('user', 'assistant') and text:
+            out.append({'role': role, 'content': text, 'at': row.get('at')})
+    return out
+
+
+def assistant_history_append(owner, user_text, answer_text):
+    """Keep the pair the model answered, newest last, capped by the collection."""
+    if not owner or not user_text or not answer_text:
+        return
+    now = datetime.utcnow()
+    pair = [
+        {'role': 'user', 'content': user_text[:ASSISTANT_HISTORY_MAX_CHARS], 'at': now},
+        {'role': 'assistant', 'content': answer_text[:ASSISTANT_HISTORY_MAX_CHARS * 2], 'at': now},
+    ]
+    try:
+        mongo.db[ASSISTANT_HISTORY_COLLECTION].update_one(
+            {'owner': owner},
+            {
+                '$push': {'messages': {'$each': pair, '$slice': -ASSISTANT_HISTORY_KEEP}},
+                '$set': {'updated_at': now},
+            },
+            upsert=True,
+        )
+    except Exception as e:
+        # The answer has already been paid for and delivered; a history write
+        # that fails must not turn it into an error for the reader.
+        log.warning('assistant history write failed: %s', type(e).__name__)
+
+
+@app.route('/api/ai/chat/history', methods=['GET', 'DELETE', 'OPTIONS'])
+def assistant_history_route():
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    caller = getattr(g, 'current_user', None)
+    owner = assistant_history_owner(caller)
+
+    if not owner:
+        return jsonify({
+            'status': 'error',
+            'code': 'auth_required',
+            'message': 'Sign in to read your assistant history.',
+        }), 401
+
+    if request.method == 'DELETE':
+        mongo.db[ASSISTANT_HISTORY_COLLECTION].delete_one({'owner': owner})
+        return jsonify({'status': 'success', 'cleared': True})
+
+    return jsonify({'status': 'success', 'messages': assistant_history_load(owner)})
+
+
 @app.route(
     '/api/ai/chat',
     methods=['POST', 'OPTIONS']
@@ -17556,6 +17637,26 @@ def ai_chat():
                 'assistant_messages', ANON_ASSISTANT_DAILY_LIMIT
             )
 
+    # The question as the account asked it, kept for the history beside the
+    # answer. Read before the forward, which consumes the request body.
+    asked = ''
+
+    try:
+
+        payload = request.get_json(silent=True) or {}
+
+        for item in reversed(payload.get('messages') or []):
+
+            if (item or {}).get('role') == 'user':
+
+                asked = (item.get('content') or '').strip()
+
+                break
+
+    except Exception:
+
+        asked = ''
+
     # The day's allowance is spent on an answer, not on an attempt. Counting
     # before the model answered meant a rejected request (a malformed body, an
     # upstream error) still ate one of the twenty, so a visitor could lose the
@@ -17575,6 +17676,24 @@ def ai_chat():
         if caller:
 
             premium_usage_add(caller.get('username'), 'assistant_messages')
+
+            # The account keeps what it asked and what it was told, so the same
+            # conversation is there after signing out and back in.
+            try:
+
+                body = answer.get_json(silent=True) if hasattr(answer, 'get_json') else None
+
+                choices = (body or {}).get('choices') or [{}]
+
+                said = ((choices[0] or {}).get('message') or {}).get('content') or (body or {}).get('answer') or ''
+
+                assistant_history_append(
+                    assistant_history_owner(caller), asked, said
+                )
+
+            except Exception as e:
+
+                log.warning('assistant history append failed: %s', type(e).__name__)
 
         elif ip:
 
