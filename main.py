@@ -2522,6 +2522,32 @@ PUBLIC_COMMUNITY_PREFIXES = (
 )
 
 
+# A visitor with no account may read the public side of the community: the
+# general feed, one public post, its comments, and the hashtag pages. Nothing
+# that belongs to an account is reachable this way -- a room's posts, a private
+# conversation, a member's own record, their notifications or what they marked
+# -- and every write still needs a session and the rules.
+ANONYMOUS_READ_EXACT = frozenset({
+    '/api/community/posts',
+    '/api/community/hashtags',
+})
+
+ANONYMOUS_READ_PATTERNS = (
+    re.compile(r'^/api/community/posts/[0-9a-fA-F]{24}$'),
+    re.compile(r'^/api/community/posts/[0-9a-fA-F]{24}/comments$'),
+    re.compile(r'^/api/community/hashtags/[^/]+/posts$'),
+)
+
+
+def anonymous_read_allowed(path):
+    """Whether this path is public reading, open to a visitor with no session."""
+
+    if path in ANONYMOUS_READ_EXACT:
+        return True
+
+    return any(pattern.match(path) for pattern in ANONYMOUS_READ_PATTERNS)
+
+
 @app.before_request
 def require_signed_in_user():
     """
@@ -2541,6 +2567,12 @@ def require_signed_in_user():
         return None
 
     if path.startswith(PUBLIC_COMMUNITY_PREFIXES):
+        return None
+
+    # Reading the public feed needs no account. The handler then sees no
+    # viewer, so it answers with public content only; every write still
+    # lands on this guard.
+    if request.method == 'GET' and anonymous_read_allowed(path):
         return None
 
     token, source = request_token()
