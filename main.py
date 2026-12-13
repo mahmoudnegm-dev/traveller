@@ -2529,6 +2529,7 @@ PUBLIC_COMMUNITY_PREFIXES = (
 # -- and every write still needs a session and the rules.
 ANONYMOUS_READ_EXACT = frozenset({
     '/api/community/posts',
+    '/api/community/feed',
 })
 
 ANONYMOUS_READ_PATTERNS = (
@@ -13042,6 +13043,12 @@ def community_feed():
         )
 
         scope = (request.args.get('scope') or 'everyone').strip()
+
+        # A visitor with no account reads the public feed and nothing
+        # narrower: the personal scopes are not theirs to ask for.
+        if not me:
+
+            scope = 'everyone'
 
         if scope not in ('everyone', 'following', 'mine', 'saved'):
 
