@@ -27,17 +27,6 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q2583681#P856",
      "source_is_item": true
-    },
-    {
-     "key": "official_website",
-     "label_ar": "الموقع الرسمي",
-     "label_en": "Official website",
-     "value_ar": "https://gem.eg/ar/",
-     "value_en": "https://gem.eg/ar/",
-     "href": "https://gem.eg/ar/",
-     "refs": [],
-     "source_url": "https://www.wikidata.org/wiki/Q2583681#P856",
-     "source_is_item": true
     }
    ]
   },
@@ -128,17 +117,6 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q2586045#P856",
      "source_is_item": true
-    },
-    {
-     "key": "official_website",
-     "label_ar": "الموقع الرسمي",
-     "label_en": "Official website",
-     "value_ar": "https://egymonuments.gov.eg/ar/museums/manial-palace-museum",
-     "value_en": "https://egymonuments.gov.eg/ar/museums/manial-palace-museum",
-     "href": "https://egymonuments.gov.eg/ar/museums/manial-palace-museum",
-     "refs": [],
-     "source_url": "https://www.wikidata.org/wiki/Q2586045#P856",
-     "source_is_item": true
     }
    ]
   },
@@ -166,17 +144,6 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q3330049#P856",
      "source_is_item": true
-    },
-    {
-     "key": "official_website",
-     "label_ar": "الموقع الرسمي",
-     "label_en": "Official website",
-     "value_ar": "https://egymonuments.gov.eg/ar/museums/mummification-museum",
-     "value_en": "https://egymonuments.gov.eg/ar/museums/mummification-museum",
-     "href": "https://egymonuments.gov.eg/ar/museums/mummification-museum",
-     "refs": [],
-     "source_url": "https://www.wikidata.org/wiki/Q3330049#P856",
-     "source_is_item": true
     }
    ]
   },
@@ -201,17 +168,6 @@
      "value_ar": "https://nmec.gov.eg/",
      "value_en": "https://nmec.gov.eg/",
      "href": "https://nmec.gov.eg/",
-     "refs": [],
-     "source_url": "https://www.wikidata.org/wiki/Q29017001#P856",
-     "source_is_item": true
-    },
-    {
-     "key": "official_website",
-     "label_ar": "الموقع الرسمي",
-     "label_en": "Official website",
-     "value_ar": "https://nmec.gov.eg/ar/",
-     "value_en": "https://nmec.gov.eg/ar/",
-     "href": "https://nmec.gov.eg/ar/",
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q29017001#P856",
      "source_is_item": true
@@ -287,31 +243,9 @@
      "key": "official_website",
      "label_ar": "الموقع الرسمي",
      "label_en": "Official website",
-     "value_ar": "https://egymonuments.com/ar/locations/details/EgyptianMuseum",
-     "value_en": "https://egymonuments.com/ar/locations/details/EgyptianMuseum",
-     "href": "https://egymonuments.com/ar/locations/details/EgyptianMuseum",
-     "refs": [],
-     "source_url": "https://www.wikidata.org/wiki/Q201219#P856",
-     "source_is_item": true
-    },
-    {
-     "key": "official_website",
-     "label_ar": "الموقع الرسمي",
-     "label_en": "Official website",
      "value_ar": "https://egyptianmuseumcairo.eg/",
      "value_en": "https://egyptianmuseumcairo.eg/",
      "href": "https://egyptianmuseumcairo.eg/",
-     "refs": [],
-     "source_url": "https://www.wikidata.org/wiki/Q201219#P856",
-     "source_is_item": true
-    },
-    {
-     "key": "official_website",
-     "label_ar": "الموقع الرسمي",
-     "label_en": "Official website",
-     "value_ar": "https://egyptianmuseumcairo.eg/ar/",
-     "value_en": "https://egyptianmuseumcairo.eg/ar/",
-     "href": "https://egyptianmuseumcairo.eg/ar/",
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q201219#P856",
      "source_is_item": true
@@ -512,17 +446,6 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q12238609#P856",
      "source_is_item": true
-    },
-    {
-     "key": "official_website",
-     "label_ar": "الموقع الرسمي",
-     "label_en": "Official website",
-     "value_ar": "https://egymonuments.gov.eg/ar/museums/national-police-museum",
-     "value_en": "https://egymonuments.gov.eg/ar/museums/national-police-museum",
-     "href": "https://egymonuments.gov.eg/ar/museums/national-police-museum",
-     "refs": [],
-     "source_url": "https://www.wikidata.org/wiki/Q12238609#P856",
-     "source_is_item": true
     }
    ]
   },
@@ -547,17 +470,6 @@
      "value_ar": "https://egymonuments.com/locations/details/RoyalJewelleryMuseum",
      "value_en": "https://egymonuments.com/locations/details/RoyalJewelleryMuseum",
      "href": "https://egymonuments.com/locations/details/RoyalJewelleryMuseum",
-     "refs": [],
-     "source_url": "https://www.wikidata.org/wiki/Q1323293#P856",
-     "source_is_item": true
-    },
-    {
-     "key": "official_website",
-     "label_ar": "الموقع الرسمي",
-     "label_en": "Official website",
-     "value_ar": "https://egymonuments.com/ar/locations/details/RoyalJewelleryMuseum",
-     "value_en": "https://egymonuments.com/ar/locations/details/RoyalJewelleryMuseum",
-     "href": "https://egymonuments.com/ar/locations/details/RoyalJewelleryMuseum",
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q1323293#P856",
      "source_is_item": true
