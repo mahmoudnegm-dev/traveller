@@ -16692,7 +16692,11 @@ def place_fact_note(asked):
 
     if hours and hours.get('days'):
 
-        lines.append('Official opening hours, as published by the ministry page (read ' + str(hours.get('read_on') or '') + '):')
+        lines.append(
+            'The published day-by-day table below is the schedule to answer from. '
+            'The notes after it repeat older wording and must not be used as the hours '
+            '(read ' + str(hours.get('read_on') or '') + '):'
+        )
 
         for day in hours.get('days') or []:
 
@@ -16700,7 +16704,10 @@ def place_fact_note(asked):
 
         for note in (hours.get('notes') or [])[:4]:
 
-            lines.append('  note (' + str(note.get('title')) + '): ' + str(note.get('text')))
+            lines.append(
+                '  published note, for context only, not the schedule ('
+                + str(note.get('title')) + '): ' + str(note.get('text'))
+            )
 
         if hours.get('source'):
 
