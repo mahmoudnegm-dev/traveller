@@ -36,6 +36,7 @@ import secrets
 import urllib.parse
 import uuid
 import smtplib
+import html
 
 try:
 
@@ -31579,10 +31580,31 @@ def place_hours_block(place_id):
 
         return None
 
+    # The published block sometimes carries escaped ampersands from the page's
+    # own markup. They are decoded here so a reader sees "&", not "&amp;".
+    def plain(value):
+
+        return html.unescape(str(value)) if value not in (None, '') else value
+
+    days = []
+
+    for day in row.get('days') or []:
+
+        days.append({
+            'day': day.get('day'),
+            'from': day.get('from'),
+            'to': day.get('to'),
+            'closed': bool(day.get('closed')),
+            'text': plain(day.get('text')),
+        })
+
     block = {
-        'days': row.get('days') or [],
-        'lines': row.get('lines') or [],
-        'notes': row.get('notes') or [],
+        'days': days,
+        'lines': [plain(line) for line in (row.get('lines') or [])],
+        'notes': [
+            {'title': plain(note.get('title')), 'text': plain(note.get('text'))}
+            for note in (row.get('notes') or [])
+        ],
         'source': row.get('source'),
         'read_on': row.get('read_on'),
         'status': row.get('status'),
