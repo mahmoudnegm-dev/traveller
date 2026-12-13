@@ -1,7 +1,7 @@
 {
  "read_at": "2026-12-13",
  "source": "Wikidata API wbgetentities (claims+references); mapping for places without an id in the platform index via Wikipedia geosearch (600 m) + name-token match, then verified by coordinates",
- "rule_ar": "كل حقيقة من عنصر Wikidata بتاع المكان، ومصدرها مكتوب جنبها. المساحة والارتفاع مش معروضين لأن الملف مش شايل وحدة القياس.",
+ "rule_ar": "كل حقيقة من عنصر Wikidata بتاع المكان، ومصدرها مكتوب جنبها، والمساحة والارتفاع بوحدتهم زي ما هي في العنصر.",
  "places": {
   "wd-Q2583681": {
    "wikidata_url": "https://www.wikidata.org/wiki/Q2583681",
@@ -56,6 +56,35 @@
      ],
      "source_url": "https://whc.unesco.org/en/list/88/multiple=1&unique_number=94",
      "source_is_item": false
+    },
+    {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "41.7 هكتار",
+     "value_en": "41.7 ha",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q134140#P2046",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q817286": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q817286",
+   "facts": [
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "49 متر",
+     "value_en": "49 m",
+     "href": null,
+     "refs": [
+      "http://www.geonames.org/359243"
+     ],
+     "source_url": "http://www.geonames.org/359243",
+     "source_is_item": false
     }
    ]
   },
@@ -104,6 +133,42 @@
     }
    ]
   },
+  "wd-Q1261930": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q1261930",
+   "facts": [
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "166 متر",
+     "value_en": "166 m",
+     "href": null,
+     "refs": [
+      "http://www.geonames.org/8224897"
+     ],
+     "source_url": "http://www.geonames.org/8224897",
+     "source_is_item": false
+    }
+   ]
+  },
+  "wd-Q189392": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q189392",
+   "facts": [
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "82 متر",
+     "value_en": "82 m",
+     "href": null,
+     "refs": [
+      "http://www.geonames.org/360964"
+     ],
+     "source_url": "http://www.geonames.org/360964",
+     "source_is_item": false
+    }
+   ]
+  },
   "osm-node4903927824": {
    "wikidata_url": "https://www.wikidata.org/wiki/Q1503673",
    "facts": [
@@ -116,6 +181,33 @@
      "href": "http://egymonuments.gov.eg/en/archaeological-sites/philae/",
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q1503673#P856",
+     "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "109 متر",
+     "value_en": "109 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q1503673#P2044",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q192134": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q192134",
+   "facts": [
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "39 متر",
+     "value_en": "39 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q192134#P2044",
      "source_is_item": true
     }
    ]
@@ -167,6 +259,17 @@
      "href": null,
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q1728322#P2614",
+     "source_is_item": true
+    },
+    {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "139.3 هكتار",
+     "value_en": "139.3 ha",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q1728322#P2046",
      "source_is_item": true
     }
    ]
@@ -341,6 +444,28 @@
      "source_is_item": true
     },
     {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "33.5 فدان",
+     "value_en": "33.5 feddan",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q29017001#P2046",
+     "source_is_item": true
+    },
+    {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "14.07 هكتار",
+     "value_en": "14.07 ha",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q29017001#P2046",
+     "source_is_item": true
+    },
+    {
      "key": "official_website",
      "label_ar": "الموقع الرسمي",
      "label_en": "Official website",
@@ -366,6 +491,30 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q2354677#P571",
      "source_is_item": true
+    },
+    {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "50000 متر مربع",
+     "value_en": "50000 m2",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q2354677#P2046",
+     "source_is_item": true
+    },
+    {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "7000 متر مربع",
+     "value_en": "7000 m2",
+     "href": null,
+     "refs": [
+      "http://www.numibia.net/nubia/intro.htm"
+     ],
+     "source_url": "http://www.numibia.net/nubia/intro.htm",
+     "source_is_item": false
     },
     {
      "key": "official_website",
@@ -455,6 +604,17 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q3570251#P1435",
      "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "34 متر",
+     "value_en": "34 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q3570251#P2044",
+     "source_is_item": true
     }
    ]
   },
@@ -503,6 +663,40 @@
     }
    ]
   },
+  "wd-Q613037": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q613037",
+   "facts": [
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "86 متر",
+     "value_en": "86 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q613037#P2044",
+     "source_is_item": true
+    }
+   ]
+  },
+  "osm-way90446374": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q1243401",
+   "facts": [
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "95 متر",
+     "value_en": "95 m",
+     "href": null,
+     "refs": [
+      "http://www.geonames.org/353248"
+     ],
+     "source_url": "http://www.geonames.org/353248",
+     "source_is_item": false
+    }
+   ]
+  },
   "osm-way1079039494": {
    "wikidata_url": "https://www.wikidata.org/wiki/Q319841",
    "facts": [
@@ -527,6 +721,30 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q319841#P1435",
      "source_is_item": true
+    },
+    {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "4.75 هكتار",
+     "value_en": "4.75 ha",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q319841#P2046",
+     "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "77 متر",
+     "value_en": "77 m",
+     "href": null,
+     "refs": [
+      "http://www.geonames.org/8224875"
+     ],
+     "source_url": "http://www.geonames.org/8224875",
+     "source_is_item": false
     }
    ]
   },
@@ -579,6 +797,22 @@
     }
    ]
   },
+  "osm-way89828345": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q932622",
+   "facts": [
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "83 متر",
+     "value_en": "83 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q932622#P2044",
+     "source_is_item": true
+    }
+   ]
+  },
   "wd-Q9278": {
    "wikidata_url": "https://www.wikidata.org/wiki/Q9278",
    "facts": [
@@ -616,6 +850,28 @@
      ],
      "source_url": "http://whc.unesco.org/en/list/90",
      "source_is_item": false
+    },
+    {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "83.63 هكتار",
+     "value_en": "83.63 ha",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q9278#P2046",
+     "source_is_item": true
+    },
+    {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "182.72 هكتار",
+     "value_en": "182.72 ha",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q9278#P2046",
+     "source_is_item": true
     }
    ]
   },
@@ -678,6 +934,17 @@
      "source_is_item": true
     },
     {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "2523 كم²",
+     "value_en": "2523 km2",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q87#P2046",
+     "source_is_item": true
+    },
+    {
      "key": "official_website",
      "label_ar": "الموقع الرسمي",
      "label_en": "Official website",
@@ -687,6 +954,48 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q87#P856",
      "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "-1 متر",
+     "value_en": "-1 m",
+     "href": null,
+     "refs": [
+      "stated in:Q830106"
+     ],
+     "source_url": "stated in:Q830106",
+     "source_is_item": false
+    }
+   ]
+  },
+  "official-aswan": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q29888",
+   "facts": [
+    {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "375 كم²",
+     "value_en": "375 km2",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q29888#P2046",
+     "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "99 متر",
+     "value_en": "99 m",
+     "href": null,
+     "refs": [
+      "http://www.geonames.org/359792"
+     ],
+     "source_url": "http://www.geonames.org/359792",
+     "source_is_item": false
     }
    ]
   },
@@ -703,6 +1012,51 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q373909#P1435",
      "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "112 متر",
+     "value_en": "112 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q373909#P2044",
+     "source_is_item": true
+    }
+   ]
+  },
+  "wd-Q287705": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q287705",
+   "facts": [
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "88 متر",
+     "value_en": "88 m",
+     "href": null,
+     "refs": [
+      "http://www.geonames.org/360986"
+     ],
+     "source_url": "http://www.geonames.org/360986",
+     "source_is_item": false
+    }
+   ]
+  },
+  "wd-Q191687": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q191687",
+   "facts": [
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "22 متر",
+     "value_en": "22 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q191687#P2044",
+     "source_is_item": true
     }
    ]
   },
@@ -718,6 +1072,17 @@
      "href": "http://www.sinaimonastery.com/",
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q185362#P856",
+     "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "1570 متر",
+     "value_en": "1570 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q185362#P2044",
      "source_is_item": true
     }
    ]
@@ -821,6 +1186,19 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q28715507#P571",
      "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "54 متر",
+     "value_en": "54 m",
+     "href": null,
+     "refs": [
+      "http://www.geonames.org/8643404/"
+     ],
+     "source_url": "http://www.geonames.org/8643404/",
+     "source_is_item": false
     }
    ]
   },
@@ -908,6 +1286,30 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q1721920#P1435",
      "source_is_item": true
+    },
+    {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "8.07 هكتار",
+     "value_en": "8.07 ha",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q1721920#P2046",
+     "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "191 متر",
+     "value_en": "191 m",
+     "href": null,
+     "refs": [
+      "stated in:Q830106"
+     ],
+     "source_url": "stated in:Q830106",
+     "source_is_item": false
     }
    ]
   },
@@ -961,6 +1363,17 @@
      "href": "https://www.wikidata.org/wiki/Q43113623",
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q7404512#P1435",
+     "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "33 متر",
+     "value_en": "33 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q7404512#P2044",
      "source_is_item": true
     }
    ]
@@ -1032,6 +1445,62 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q1535255#P571",
      "source_is_item": true
+    },
+    {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "11.000 متر",
+     "value_en": "11.000 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q1535255#P2046",
+     "source_is_item": true
+    }
+   ]
+  },
+  "osm-way115784229": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q13218762",
+   "facts": [
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "78 متر",
+     "value_en": "78 m",
+     "href": null,
+     "refs": [
+      "http://www.geonames.org/9073433"
+     ],
+     "source_url": "http://www.geonames.org/9073433",
+     "source_is_item": false
+    }
+   ]
+  },
+  "osm-way4420396": {
+   "wikidata_url": "https://www.wikidata.org/wiki/Q208358",
+   "facts": [
+    {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "215 متر مربع",
+     "value_en": "215 m2",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q208358#P2046",
+     "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "110 متر",
+     "value_en": "110 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q208358#P2044",
+     "source_is_item": true
     }
    ]
   },
@@ -1064,6 +1533,17 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q1478801#P571",
      "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "58 متر",
+     "value_en": "58 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q1478801#P2044",
+     "source_is_item": true
     }
    ]
   },
@@ -1079,6 +1559,17 @@
      "href": "https://www.wikidata.org/wiki/Q43113623",
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q23976206#P1435",
+     "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "30 متر",
+     "value_en": "30 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q23976206#P2044",
      "source_is_item": true
     }
    ]
@@ -1096,6 +1587,17 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q4116475#P571",
      "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "31 متر",
+     "value_en": "31 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q4116475#P2044",
+     "source_is_item": true
     }
    ]
   },
@@ -1111,6 +1613,17 @@
      "href": "https://www.wikidata.org/wiki/Q43113623",
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q91484042#P1435",
+     "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "26 متر",
+     "value_en": "26 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q91484042#P2044",
      "source_is_item": true
     }
    ]
@@ -1171,6 +1684,17 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q130958#P571",
      "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "23 متر",
+     "value_en": "23 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q130958#P2044",
+     "source_is_item": true
     }
    ]
   },
@@ -1205,6 +1729,17 @@
      ],
      "source_url": "https://whc.unesco.org/en/list/88/multiple=1&unique_number=94",
      "source_is_item": false
+    },
+    {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "2.78 هكتار",
+     "value_en": "2.78 ha",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q1626365#P2046",
+     "source_is_item": true
     }
    ]
   },
@@ -1221,6 +1756,19 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q13444093#P571",
      "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "55 متر",
+     "value_en": "55 m",
+     "href": null,
+     "refs": [
+      "https://www.geonames.org/352587/"
+     ],
+     "source_url": "https://www.geonames.org/352587/",
+     "source_is_item": false
     }
    ]
   },
@@ -1237,6 +1785,19 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q7304611#P571",
      "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "98 متر",
+     "value_en": "98 m",
+     "href": null,
+     "refs": [
+      "http://www.geonames.org/358293"
+     ],
+     "source_url": "http://www.geonames.org/358293",
+     "source_is_item": false
     }
    ]
   },
@@ -1253,6 +1814,17 @@
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q135332#P571",
      "source_is_item": true
+    },
+    {
+     "key": "area",
+     "label_ar": "المساحة",
+     "label_en": "Area",
+     "value_ar": "48400 متر مربع",
+     "value_en": "48400 m2",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q135332#P2046",
+     "source_is_item": true
     }
    ]
   },
@@ -1268,6 +1840,17 @@
      "href": null,
      "refs": [],
      "source_url": "https://www.wikidata.org/wiki/Q192418#P571",
+     "source_is_item": true
+    },
+    {
+     "key": "elevation",
+     "label_ar": "الارتفاع عن سطح البحر",
+     "label_en": "Elevation",
+     "value_ar": "61 متر",
+     "value_en": "61 m",
+     "href": null,
+     "refs": [],
+     "source_url": "https://www.wikidata.org/wiki/Q192418#P2044",
      "source_is_item": true
     }
    ]
