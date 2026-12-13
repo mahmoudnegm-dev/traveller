@@ -1162,6 +1162,58 @@
    "attribution": "Wknight94 talk — CC BY-SA 3.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Pyramid_of_Teti_2010.jpg)",
    "commons_page": "https://commons.wikimedia.org/wiki/File:Pyramid_of_Teti_2010.jpg",
    "date_original": "2010-02-06"
+  },
+  {
+   "place_id": "osm-way98441709",
+   "name_en": "Pyramid of Unas",
+   "name_ar": "هرم أوناس",
+   "page": "/images/places/osm-way98441709-1400.webp",
+   "card": "/images/places/osm-way98441709-480.webp",
+   "author": "User:Roweromaniak",
+   "license": "CC BY-SA 2.5 pl",
+   "license_url": "https://creativecommons.org/licenses/by-sa/2.5/pl/deed.en",
+   "attribution": "User:Roweromaniak — CC BY-SA 2.5 pl — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Sakkara_C02-29.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:Sakkara_C02-29.jpg",
+   "date_original": "2007-04-28"
+  },
+  {
+   "place_id": "osm-way1240729445",
+   "name_en": "Hanging Church",
+   "name_ar": "الكنيسة المعلقة",
+   "page": "/images/places/osm-way1240729445-1400.webp",
+   "card": "/images/places/osm-way1240729445-480.webp",
+   "author": "HEBA MOHAMED",
+   "license": "CC BY-SA 4.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "attribution": "HEBA MOHAMED — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:THE_HANGING_CHURCH.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:THE_HANGING_CHURCH.jpg",
+   "date_original": "2019-09-15 13:34:01"
+  },
+  {
+   "place_id": "official-the-red-monastery",
+   "name_en": "The Red Monastery",
+   "name_ar": "الدير الأحمر",
+   "page": "/images/places/official-the-red-monastery-1400.webp",
+   "card": "/images/places/official-the-red-monastery-480.webp",
+   "author": "Roland Unger",
+   "license": "CC BY-SA 3.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "attribution": "Roland Unger — CC BY-SA 3.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:RedMonasteryOutside.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:RedMonasteryOutside.jpg",
+   "date_original": "2001-08-25"
+  },
+  {
+   "place_id": "wd-Q135332",
+   "name_en": "Red Pyramid",
+   "name_ar": "الهرم الأحمر",
+   "page": "/images/places/wd-Q135332-1400.webp",
+   "card": "/images/places/wd-Q135332-480.webp",
+   "author": "Hajor",
+   "license": "CC BY-SA 3.0",
+   "license_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+   "attribution": "Hajor — CC BY-SA 3.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Egypt.Dashur.RedPyramid.01.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:Egypt.Dashur.RedPyramid.01.jpg",
+   "date_original": "2002-12"
   }
  ]
 }
