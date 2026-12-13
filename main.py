@@ -19412,7 +19412,13 @@ def enforce_bans_and_rules():
             "message": "This member is not taking messages right now.",
             "code": "messages_closed"
         }), 403
-    if path in RULES_REQUIRED_PATHS and not rules_accepted(user):
+    # Only writing asks for the rules. Reading a feed, a post or a review is
+    # open to any signed-in reader: the rules are a promise about what you
+    # post, and asking for one before somebody can look around loses the
+    # reader before they have seen anything worth agreeing to.
+    if (request.method != 'GET'
+            and path in RULES_REQUIRED_PATHS
+            and not rules_accepted(user)):
         return jsonify({
             "status": "error",
             "message": "Accept the community rules to take part.",
