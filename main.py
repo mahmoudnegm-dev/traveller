@@ -2529,13 +2529,11 @@ PUBLIC_COMMUNITY_PREFIXES = (
 # -- and every write still needs a session and the rules.
 ANONYMOUS_READ_EXACT = frozenset({
     '/api/community/posts',
-    '/api/community/hashtags',
 })
 
 ANONYMOUS_READ_PATTERNS = (
     re.compile(r'^/api/community/posts/[0-9a-fA-F]{24}$'),
     re.compile(r'^/api/community/posts/[0-9a-fA-F]{24}/comments$'),
-    re.compile(r'^/api/community/hashtags/[^/]+/posts$'),
 )
 
 
