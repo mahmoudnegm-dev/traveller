@@ -25842,7 +25842,11 @@ def admin_analytics():
             "messages": admin_count('community_messages'),
             "groups": admin_count('custom_rooms'),
             "public_groups": admin_count('custom_rooms', {"is_public": True}),
-            "follows": admin_count('community_follows')
+            "follows": admin_count('community_follows'),
+            # The two numbers section 23 asks for: what the platform holds of
+            # its own work, not just what visitors posted.
+            "plans": admin_count('community_plans'),
+            "reviews": admin_count('community_posts', {"kind": 'review'})
         },
         "games": {
             "rounds_today": admin_count(GAMES_COLLECTION, {"created_at": {"$gte": today}}),
