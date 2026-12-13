@@ -32442,6 +32442,28 @@ def my_suggestions():
 
 
 
+@app.route('/api/emergency-numbers', methods=['GET'])
+def emergency_numbers():
+    """The official emergency numbers, each with the page it came from.
+
+    Nothing here is written from memory: every row carries the source page, the
+    sentence it was read from and the day it was read. A number the official
+    pages did not publish is absent rather than guessed.
+    """
+    try:
+
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               'data', 'emergency_numbers.json'), encoding='utf-8') as handle:
+
+            data = json.load(handle)
+
+    except Exception:
+
+        return jsonify({"status": "error", "message": "The numbers are not available."}), 503
+
+    return jsonify({"status": "success", **data}), 200
+
+
 @app.route('/api/places/governorates', methods=['GET'])
 def places_governorates():
     """Every governorate with how many places it holds, plus the outside group."""

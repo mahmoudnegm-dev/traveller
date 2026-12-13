@@ -1,0 +1,236 @@
+{
+ "numbers": [
+  {
+   "key": "police_emergency",
+   "label_ar": "شرطة النجدة",
+   "label_en": "Police emergency",
+   "number": "122",
+   "source_org": "وزارة الداخلية",
+   "source_url": "https://moi.gov.eg/home/EmergancyNumber",
+   "verbatim": "شرطة النجدة | 122",
+   "read_on": "2026-12-13",
+   "primary": true
+  },
+  {
+   "key": "ambulance",
+   "label_ar": "الإسعاف",
+   "label_en": "Ambulance",
+   "number": "123",
+   "source_org": "محافظة المنيا (بوابة رسمية) + محافظة كفر الشيخ",
+   "source_url": "http://www.minia.gov.eg/New_Tourism/emergency-numbers.aspx",
+   "verbatim": "123 | الإسعاف",
+   "read_on": "2026-12-13",
+   "primary": true
+  },
+  {
+   "key": "fire",
+   "label_ar": "إدارة المطافئ / الحماية المدنية",
+   "label_en": "Fire / Civil protection",
+   "number": "180",
+   "source_org": "وزارة الداخلية",
+   "source_url": "https://moi.gov.eg/home/EmergancyNumber",
+   "verbatim": "الحماية المدنية | 180",
+   "read_on": "2026-12-13",
+   "primary": true
+  },
+  {
+   "key": "general_emergency_112",
+   "label_ar": "الطوارئ",
+   "label_en": "General emergency",
+   "number": "112",
+   "source_org": "محافظة كفر الشيخ (بوابة رسمية)",
+   "source_url": "https://kfs.gov.eg/directory",
+   "verbatim": "الطوارئ 112",
+   "read_on": "2026-12-13",
+   "primary": true
+  },
+  {
+   "key": "tourism_police",
+   "label_ar": "شرطة السياحة",
+   "label_en": "Tourism police",
+   "number": "126",
+   "source_org": "جهاز حماية المستهلك (بوابة رسمية)",
+   "source_url": "https://cpa.gov.eg/ar-eg/%D8%A3%D8%B1%D9%82%D8%A7%D9%85-%D8%AA%D9%87%D9%85%D9%83",
+   "verbatim": "شرطة السياحة 126",
+   "read_on": "2026-12-13",
+   "primary": true
+  },
+  {
+   "key": "tourism_ministry_hotline",
+   "label_ar": "الخط الساخن الموحد لوزارة السياحة والآثار",
+   "label_en": "Ministry of Tourism and Antiquities unified hotline",
+   "number": "19654",
+   "source_org": "وزارة السياحة والآثار",
+   "source_url": "https://trans.hajj.gov.eg/Contact.aspx",
+   "verbatim": "الخط الساخن الموحد للوزارة 19654",
+   "read_on": "2026-12-13",
+   "primary": false
+  },
+  {
+   "key": "critical_care",
+   "label_ar": "الرعاية الحرجة والعاجلة",
+   "label_en": "Critical and emergency care",
+   "number": "16474",
+   "source_org": "محافظة كفر الشيخ (بوابة رسمية)",
+   "source_url": "https://kfs.gov.eg/directory",
+   "verbatim": "الرعاية الحرجة والعاجلة 16474",
+   "read_on": "2026-12-13",
+   "primary": false
+  },
+  {
+   "key": "consumer_protection",
+   "label_ar": "جهاز حماية المستهلك",
+   "label_en": "Consumer Protection Agency",
+   "number": "19588",
+   "source_org": "جهاز حماية المستهلك",
+   "source_url": "https://cpa.gov.eg/ar-eg/%D8%A3%D8%B1%D9%82%D8%A7%D9%85-%D8%AA%D9%87%D9%85%D9%83",
+   "verbatim": "19588 (19588@cpa.gov.eg)",
+   "read_on": "2026-12-13",
+   "primary": false
+  },
+  {
+   "key": "traffic_police",
+   "label_ar": "شرطة المرور",
+   "label_en": "Traffic police",
+   "number": "128",
+   "source_org": "محافظة المنيا (بوابة رسمية)",
+   "source_url": "http://www.minia.gov.eg/New_Tourism/emergency-numbers.aspx",
+   "verbatim": "128 | شرطة المرور",
+   "read_on": "2026-12-13",
+   "primary": false
+  },
+  {
+   "key": "pharmacy_drugs",
+   "label_ar": "شكاوى الصيدليات والأدوية",
+   "label_en": "Pharmacies and medicines complaints",
+   "number": "19562",
+   "source_org": "جهاز حماية المستهلك",
+   "source_url": "https://cpa.gov.eg/ar-eg/%D8%A3%D8%B1%D9%82%D8%A7%D9%85-%D8%AA%D9%87%D9%85%D9%83",
+   "verbatim": "شكاوى الصيدليات والأدوية المهربة والمغشوشة (خط ساخن - 19562)",
+   "read_on": "2026-12-13",
+   "primary": false
+  },
+  {
+   "key": "health_emergency",
+   "label_ar": "طوارئ الصحة",
+   "label_en": "Health emergency line",
+   "number": "105",
+   "source_org": "محافظة كفر الشيخ (بوابة رسمية)",
+   "source_url": "https://kfs.gov.eg/directory",
+   "verbatim": "طوارئ الصحة 105",
+   "read_on": "2026-12-13",
+   "primary": false
+  },
+  {
+   "key": "general_security",
+   "label_ar": "قطاع الأمن العام",
+   "label_en": "Public security",
+   "number": "115",
+   "source_org": "وزارة الداخلية",
+   "source_url": "https://moi.gov.eg/home/EmergancyNumber",
+   "verbatim": "قطاع الأمن العام | 115",
+   "read_on": "2026-12-13",
+   "primary": false
+  },
+  {
+   "key": "tourism_antiquities_police_dept",
+   "label_ar": "قطاع شرطة السياحة والآثار (الديوان)",
+   "label_en": "Tourism and Antiquities Police sector (HQ landline)",
+   "number": "0224100069",
+   "source_org": "وزارة الداخلية - دليل الجهات الشرطية",
+   "source_url": "https://moi.gov.eg/home/directorypolice",
+   "verbatim": "قطاع شرطة السياحة و الآثار | المجمع الأمنى بالقاهرة الجديدة | 0224100069",
+   "read_on": "2026-12-13",
+   "primary": false
+  },
+  {
+   "key": "govt_complaints",
+   "label_ar": "مجلس الوزراء (منظومة الشكاوى)",
+   "label_en": "Cabinet complaints line",
+   "number": "16528",
+   "source_org": "محافظة كفر الشيخ (بوابة رسمية)",
+   "source_url": "https://kfs.gov.eg/directory",
+   "verbatim": "مجلس الوزراء 16528",
+   "read_on": "2026-12-13",
+   "primary": false
+  },
+  {
+   "key": "cybercrime",
+   "label_ar": "مكافحة جرائم تقنية المعلومات",
+   "label_en": "Cybercrime",
+   "number": "108",
+   "source_org": "وزارة الداخلية",
+   "source_url": "https://moi.gov.eg/home/EmergancyNumber",
+   "verbatim": "مكافحة جرائم تقنية المعلومات | 108",
+   "read_on": "2026-12-13",
+   "primary": false
+  },
+  {
+   "key": "road_emergency",
+   "label_ar": "نجدة الطرق السريعة",
+   "label_en": "Highway emergency",
+   "number": "01221110000",
+   "source_org": "وزارة الداخلية + محافظة المنيا",
+   "source_url": "https://moi.gov.eg/home/EmergancyNumber",
+   "verbatim": "حوادث المرور | 01221110000",
+   "read_on": "2026-12-13",
+   "primary": false
+  },
+  {
+   "key": "child_helpline",
+   "label_ar": "نجدة الطفل",
+   "label_en": "Child helpline",
+   "number": "16000",
+   "source_org": "محافظة كفر الشيخ (بوابة رسمية)",
+   "source_url": "https://kfs.gov.eg/directory",
+   "verbatim": "نجدة الطفل 16000",
+   "read_on": "2026-12-13",
+   "primary": false
+  }
+ ],
+ "directories": [
+  {
+   "key": "hospital_directory_uhia",
+   "label_ar": "شبكة الخدمات الطبية - هيئة التأمين الصحي الشامل",
+   "label_en": "Universal Health Insurance Authority medical services network (hospitals by governorate)",
+   "url": "https://uhia.gov.eg/%D8%B4%D8%A8%D9%83%D8%A9-%D8%A7%D9%84%D8%AE%D8%AF%D9%85%D8%A7%D8%AA-%D8%A7%D9%84%D8%B7%D8%A8%D9%8A%D8%A9/",
+   "what_ar": "جداول منشورة بالمستشفيات والمراكز لكل محافظة، لكنها شبكة التأمين الصحي مش قايمة مخصصة للسياح.",
+   "read_on": "2026-12-13"
+  },
+  {
+   "key": "hospital_search_smc",
+   "label_ar": "أمانة المراكز الطبية المتخصصة - البحث عن مستشفى",
+   "label_en": "Specialized Medical Centers - hospital search",
+   "url": "https://smc.gov.eg/search/hospitals",
+   "what_ar": "بحث رسمي بالمحافظة ونوع المستشفى، والأسماء بتظهر بعد اختيار المحافظة.",
+   "read_on": "2026-12-13"
+  },
+  {
+   "key": "hospital_directory_giza",
+   "label_ar": "دليل مستشفيات محافظة الجيزة",
+   "label_en": "Giza governorate hospital directory",
+   "url": "http://www.giza.gov.eg/Daleel/Health/default.aspx",
+   "what_ar": "قايمة مستشفيات حكومية لمحافظة واحدة بس (اتأكدت من وجودها في نتائج البحث الرسمي، مش اتقرأت بالكامل).",
+   "read_on": "2026-12-13"
+  }
+ ],
+ "not_found": [
+  {
+   "key": "tourist_hospitals_list",
+   "reason_ar": "مفيش قايمة رسمية منشورة مخصصة \"مستشفيات السياح\" أو مراكز إسعاف مخصصة للسائحين. اللي موجود دلايل مستشفيات حكومية عامة (فوق)."
+  },
+  {
+   "key": "ambulance_123_on_eao_site",
+   "reason_ar": "موقع هيئة الإسعاف المصرية الرسمي (eao.gov.eg) الصفحات اللي اتقرأت منه (الرئيسية + صفحة الإعفاء من الرسوم) مفيهاش رقم 123 منشور، فمفيش مصدر من الهيئة نفسها للرقم."
+  },
+  {
+   "key": "health_105_on_mohp",
+   "reason_ar": "صفحات وزارة الصحة اللي اتقرأت (الرئيسية، FAQ، صفحة قطاع) مفيهاش بلوك أرقام ساخنة منشور؛ الرقم 105 موجود على بوابة محافظة رسمية بس."
+  },
+  {
+   "key": "emergency_112_national_portal",
+   "reason_ar": "صفحة هيئة تنظيم الاتصالات الرسمية اللي فيها 112 (tra.gov.eg) مش قابلة للقراءة الآلية وقت المحاولة (CRAWL_NOT_FOUND)، فالرقم مسنود على دليل محافظة رسمي."
+  }
+ ],
+ "generated_at": "2026-12-13T00:33:57Z"
+}
