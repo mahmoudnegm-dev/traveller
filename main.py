@@ -16619,6 +16619,136 @@ def serper_search(query, results=SERPER_RESULTS, hint=None):
     return found
 
 
+LIVE_STATE_MARKERS = (
+    'دلوقتي', 'النهاردة', 'اليوم', 'بكرة', 'حالا', 'الآن', 'مفتوح', 'مقفول', 'متاح',
+    'now', 'today', 'tonight', 'tomorrow', 'currently', 'right now', 'open', 'closed'
+)
+
+LIVE_STATE_RULE = (
+    'A question about the present or the near future (open now, available, the '
+    'price today, tomorrow) may not be answered from what you remember. Answer '
+    'it only from the platform data given here. If that data does not settle it, '
+    'say plainly that you have no up-to-date information and send the reader to '
+    'the official source. Never state a status or a price for today from memory.'
+)
+
+
+def asks_live_state(text):
+    """True when the question is about right now rather than about the place."""
+    low = str(text or '').lower()
+
+    return len(low) < 400 and any(marker in low for marker in LIVE_STATE_MARKERS)
+
+
+def place_fact_note(asked):
+    """The place's own record, so the model answers from data instead of memory.
+
+    Hours come from the ministry page and prices from the official list, each
+    with its source and the day it was read. A place with no published hours
+    says so rather than leaving the model to fill the gap.
+    """
+    try:
+
+        index = places_index()
+
+    except Exception:
+
+        return None
+
+    wanted = fold_for_search(asked)
+
+    if len(wanted) < 4:
+
+        return None
+
+    best = None
+
+    for place in (index.get('places') or []):
+
+        for name in (place.get('name'), place.get('name_ar')):
+
+            key = fold_for_search(name)
+
+            if len(key) >= 4 and key in wanted and (best is None or len(key) > best[0]):
+
+                best = (len(key), place)
+
+                break
+
+    if not best:
+
+        return None
+
+    place = best[1]
+    place_id = str(place.get('id') or '')
+
+    lines = [
+        'Platform data for this place. Answer from it, and from nothing you remember:',
+        'Place: ' + str(place.get('name') or '') + ' / ' + str(place.get('name_ar') or ''),
+        'Governorate: ' + str(place.get('governorate') or ''),
+    ]
+
+    hours = place_hours_block(place_id)
+
+    if hours and hours.get('days'):
+
+        lines.append('Official opening hours, as published by the ministry page (read ' + str(hours.get('read_on') or '') + '):')
+
+        for day in hours.get('days') or []:
+
+            lines.append('  ' + str(day.get('day')) + ': ' + str(day.get('text') or ('closed' if day.get('closed') else '')))
+
+        for note in (hours.get('notes') or [])[:4]:
+
+            lines.append('  note (' + str(note.get('title')) + '): ' + str(note.get('text')))
+
+        if hours.get('source'):
+
+            lines.append('Hours source: ' + str(hours.get('source')))
+
+        now_state = hours.get('now') or {}
+
+        if now_state.get('state'):
+
+            lines.append(
+                'Right now in Cairo (' + str(now_state.get('checked_at')) + '): '
+                + ('open' if now_state.get('state') == 'open' else 'closed')
+                + ' for ' + str(now_state.get('day')) + '.'
+            )
+
+    elif hours and hours.get('lines'):
+
+        lines.append('Official hours, as published (read ' + str(hours.get('read_on') or '') + '): ' + ' | '.join(hours.get('lines') or []))
+
+    else:
+
+        lines.append('This place has no published opening hours in our data. Say that plainly instead of giving hours.')
+
+    price_block, price_from = place_price_block(place)
+
+    if price_block:
+
+        parts = []
+
+        for key, label in (('price_egp', 'EGP'), ('price_foreigner', 'foreigner'), ('price_egyptian', 'Egyptian')):
+
+            if price_block.get(key):
+
+                parts.append(str(label) + ' ' + str(price_block.get(key)))
+
+        if parts:
+
+            lines.append(
+                'Official ticket price: ' + ', '.join(parts)
+                + ((' (source ' + str(price_block.get('source')) + ')') if price_block.get('source') else '')
+                + ((' read ' + str(price_from)) if price_from else '')
+            )
+
+    lines.append('If the question asks about now or today and this data does not answer it, say you have no up-to-date information.')
+
+    return '\n'.join(lines)
+
+
 def live_search_note(found):
     """The system turn that carries web results to the model, links included."""
     lines = [
@@ -16923,12 +17053,31 @@ def ai_forward(route):
 
             live_found = serper_search(asked, hint=data.get('search_context'))
 
+        # The assistant answers from the platform's own record first: the place
+        # in the question, its published hours and its official price, each with
+        # its source. A question about right now is never answered from memory.
+        notes = []
+
+        if asks_live_state(asked):
+
+            notes.append(LIVE_STATE_RULE)
+
+        facts = place_fact_note(asked)
+
+        if facts:
+
+            notes.append(facts)
+
         if live_found:
 
             ai_count('searches')
 
+            notes.append(live_search_note(live_found))
+
+        if notes:
+
             body['messages'] = [
-                {'role': 'system', 'content': live_search_note(live_found)}
+                {'role': 'system', 'content': '\n\n'.join(notes)}
             ] + list(messages)
 
 
