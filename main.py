@@ -9299,6 +9299,21 @@ def forum_helpful(post_id):
             {"$set": {"helpful": votes}}
         )
 
+        # A review marked helpful is somebody saying the writing was worth
+        # reading. The writer hears about it the same way a reaction
+        # reaches them, and never for their own vote.
+        if mine and post.get('username') and post.get('username') != me:
+            try:
+                notify(
+                    post.get('username'),
+                    'reaction',
+                    me,
+                    post_id=str(post['_id']),
+                    preview='helpful'
+                )
+            except Exception:
+                pass
+
         return jsonify({
             "status": "success",
             "helpful": mine,
