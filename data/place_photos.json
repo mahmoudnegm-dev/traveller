@@ -2,7 +2,8 @@
  "meta": {
   "reviewed_utc": "2026-12-13",
   "rule": "every image looked at before publishing; an image not clearly of the place is dropped and the place stays without one",
-  "source": "Wikimedia Commons, free licences only"
+  "source": "Wikimedia Commons, free licences only",
+  "alternatives_applied_utc": "2026-12-13"
  },
  "places": [
   {
@@ -63,12 +64,12 @@
    "name_ar": "دهشور",
    "page": "/images/places/wd-Q685414-1400.webp",
    "card": "/images/places/wd-Q685414-480.webp",
-   "author": "lumoplank",
-   "license": "CC0",
-   "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
-   "attribution": "lumoplank — CC0 — via Wikimedia Commons",
-   "commons_page": "https://commons.wikimedia.org/wiki/File:Giza,_Dahshur_and_Saqqara_-_Giza8259.jpg",
-   "date_original": "before 10 May 2026date QS:P,+2026-05-10T00:00:00Z/7,P1326,+2026-05-10T00:00:00Z/11"
+   "author": "MusikAnimal",
+   "license": "CC BY-SA 3.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "attribution": "MusikAnimal — CC BY-SA 3.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Bent_Pyramid_and_Red_Pyramid_from_Saqqarah.JPG)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:Bent_Pyramid_and_Red_Pyramid_from_Saqqarah.JPG",
+   "date_original": "2015-05-17 06:47:29"
   },
   {
    "place_id": "wd-Q1261930",
@@ -89,12 +90,12 @@
    "name_ar": "هضبة الجيزة",
    "page": "/images/places/wd-Q3613336-1400.webp",
    "card": "/images/places/wd-Q3613336-480.webp",
-   "author": "Slyronit",
-   "license": "CC BY-SA 4.0",
-   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
-   "attribution": "Slyronit — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Giza_Plateau_from_Panoramic_ViewPoint.jpg)",
-   "commons_page": "https://commons.wikimedia.org/wiki/File:Giza_Plateau_from_Panoramic_ViewPoint.jpg",
-   "date_original": "2026-08-28 14:55:08"
+   "author": "Voltmetro",
+   "license": "CC BY 3.0",
+   "license_url": "https://creativecommons.org/licenses/by/3.0",
+   "attribution": "Voltmetro — CC BY 3.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:2008-11-10_-_Giza_pyramid_complex_-_Photo_02.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:2008-11-10_-_Giza_pyramid_complex_-_Photo_02.jpg",
+   "date_original": "2008-11-10 10:56:54"
   },
   {
    "place_id": "wd-Q189392",
@@ -128,12 +129,12 @@
    "name_ar": "سقارة",
    "page": "/images/places/wd-Q192134-1400.webp",
    "card": "/images/places/wd-Q192134-480.webp",
-   "author": "Berthold Werner",
-   "license": "CC BY 3.0",
-   "license_url": "https://creativecommons.org/licenses/by/3.0",
-   "attribution": "Berthold Werner — CC BY 3.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Saqqara_BW_5.jpg)",
-   "commons_page": "https://commons.wikimedia.org/wiki/File:Saqqara_BW_5.jpg",
-   "date_original": "2010-11-03"
+   "author": "Panegyrics of Granovetter",
+   "license": "CC BY-SA 2.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "attribution": "Panegyrics of Granovetter — CC BY-SA 2.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:26650-_View_south_to_the_Red_and_Bent_Pyramids_from_Saqqara.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:26650-_View_south_to_the_Red_and_Bent_Pyramids_from_Saqqara.jpg",
+   "date_original": "2020-12-16 09:31:03"
   },
   {
    "place_id": "osm-relation14369417",
@@ -362,12 +363,12 @@
    "name_ar": "كوم الدكة",
    "page": "/images/places/wd-Q12236559-1400.webp",
    "card": "/images/places/wd-Q12236559-480.webp",
-   "author": "isawnyu",
+   "author": "Institute for the Study of the Ancient World from New York, United States of America",
    "license": "CC BY 2.0",
    "license_url": "https://creativecommons.org/licenses/by/2.0",
-   "attribution": "isawnyu — CC BY 2.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Thermae_at_Kom_el_Dikka_(I).jpg)",
-   "commons_page": "https://commons.wikimedia.org/wiki/File:Thermae_at_Kom_el_Dikka_(I).jpg",
-   "date_original": "2009-03-19 00:00:01"
+   "attribution": "Institute for the Study of the Ancient World from New York, United States of America — CC BY 2.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:A_Street_at_Kom_el_Dikka_(II)_(6761952873).jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:A_Street_at_Kom_el_Dikka_(II)_(6761952873).jpg",
+   "date_original": "2009-03-19 00:00"
   },
   {
    "place_id": "wd-Q64744340",
@@ -388,12 +389,12 @@
    "name_ar": "متحف الشرطة",
    "page": "/images/places/wd-Q12238609-1400.webp",
    "card": "/images/places/wd-Q12238609-480.webp",
-   "author": "Zienauto",
-   "license": "CC BY-SA 4.0",
-   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
-   "attribution": "Zienauto — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:متحف_الشرطة_القومي_9.jpg)",
-   "commons_page": "https://commons.wikimedia.org/wiki/File:متحف_الشرطة_القومي_9.jpg",
-   "date_original": "2017-09-29 16:08:17"
+   "author": "Jorge Láscar from Melbourne, Australia",
+   "license": "CC BY 2.0",
+   "license_url": "https://creativecommons.org/licenses/by/2.0",
+   "attribution": "Jorge Láscar from Melbourne, Australia — CC BY 2.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Cairo_Citadel_(14609085160).jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:Cairo_Citadel_(14609085160).jpg",
+   "date_original": "12 September 2012, 09:54 (according to Exif data)"
   },
   {
    "place_id": "osm-node1947175187",
@@ -719,6 +720,123 @@
    "attribution": "Mostafa AlSaghir 76 — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Khonsu_Temple_in_Karnak.jpg)",
    "commons_page": "https://commons.wikimedia.org/wiki/File:Khonsu_Temple_in_Karnak.jpg",
    "date_original": "2013-12-03 08:20:11"
+  },
+  {
+   "place_id": "wd-Q133423",
+   "name_en": "Valley of the Kings",
+   "name_ar": "وادي الملوك",
+   "page": "/images/places/wd-Q133423-1400.webp",
+   "card": "/images/places/wd-Q133423-480.webp",
+   "author": "Holger Uwe Schmitt",
+   "license": "CC BY-SA 4.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "attribution": "Holger Uwe Schmitt — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:1550_bis_1070_v._Chr._ca._diente_das_Tal_der_Könige_als_Begräbnisstätte_für_die_Pharaonen._01.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:1550_bis_1070_v._Chr._ca._diente_das_Tal_der_Könige_als_Begräbnisstätte_für_die_Pharaonen._01.jpg",
+   "date_original": "12.-29.2025"
+  },
+  {
+   "place_id": "wd-Q3330049",
+   "name_en": "Mummification Museum",
+   "name_ar": "متحف التحنيط",
+   "page": "/images/places/wd-Q3330049-1400.webp",
+   "card": "/images/places/wd-Q3330049-480.webp",
+   "author": "Chabe01",
+   "license": "CC BY-SA 4.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "attribution": "Chabe01 — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Musée_Momification_-_Louxor_(EG)_-_2025-12-10_-_1.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:Musée_Momification_-_Louxor_(EG)_-_2025-12-10_-_1.jpg",
+   "date_original": "2025-12-10 17:28:13"
+  },
+  {
+   "place_id": "osm-way46579853",
+   "name_en": "Museum of Islamic Art",
+   "name_ar": "متحف الفنون الأسلامية",
+   "page": "/images/places/osm-way46579853-1400.webp",
+   "card": "/images/places/osm-way46579853-480.webp",
+   "author": "Matthew X Bird",
+   "license": "CC BY-SA 4.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "attribution": "Matthew X Bird — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Nicholas_Godley_and_Simon_Peers_with_the_Golden_Spider_Silk_Cape_at_the_MIA.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:Nicholas_Godley_and_Simon_Peers_with_the_Golden_Spider_Silk_Cape_at_the_MIA.jpg",
+   "date_original": "2024-03-19"
+  },
+  {
+   "place_id": "official-salah-al-din-square",
+   "name_en": "Salah al-Din Square",
+   "name_ar": "ميدان صلاح الدين",
+   "page": "/images/places/official-salah-al-din-square-1400.webp",
+   "card": "/images/places/official-salah-al-din-square-480.webp",
+   "author": "Radosław Botev",
+   "license": "CC BY 3.0 pl",
+   "license_url": "https://creativecommons.org/licenses/by/3.0/pl/deed.en",
+   "attribution": "Radosław Botev — CC BY 3.0 pl — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Cairo_Citadel_-_remote_view_of_Muhammad_Ali_Mosque_from_Al-Qal'a_square_2019.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:Cairo_Citadel_-_remote_view_of_Muhammad_Ali_Mosque_from_Al-Qal'a_square_2019.jpg",
+   "date_original": "2019-07-15 15:30:08"
+  },
+  {
+   "place_id": "wd-Q1323293",
+   "name_en": "Royal Jewelry Museum",
+   "name_ar": "متحف المجوهرات الملكية",
+   "page": "/images/places/wd-Q1323293-1400.webp",
+   "card": "/images/places/wd-Q1323293-480.webp",
+   "author": "Rawan.Ashraf19",
+   "license": "CC BY-SA 4.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "attribution": "Rawan.Ashraf19 — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Beautiful_girl_in_a_beautiful_color_dress_at_the_Royal_Jewelry_Museum_in_Alexandria.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:Beautiful_girl_in_a_beautiful_color_dress_at_the_Royal_Jewelry_Museum_in_Alexandria.jpg",
+   "date_original": "10-12-2021"
+  },
+  {
+   "place_id": "wd-Q28715507",
+   "name_en": "Ali Labib House",
+   "name_ar": "بيت علي لبيب",
+   "page": "/images/places/wd-Q28715507-1400.webp",
+   "card": "/images/places/wd-Q28715507-480.webp",
+   "author": "Hassan Hamdy wahidy",
+   "license": "Public domain",
+   "license_url": null,
+   "attribution": "Hassan Hamdy wahidy — Public domain — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Ali_Labib_House,_Cairo_01.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:Ali_Labib_House,_Cairo_01.jpg",
+   "date_original": "2026-06-22"
+  },
+  {
+   "place_id": "wd-Q16511646",
+   "name_en": "TT139",
+   "name_ar": "مقبرة بايري",
+   "page": "/images/places/wd-Q16511646-1400.webp",
+   "card": "/images/places/wd-Q16511646-480.webp",
+   "author": "Максим Улитин",
+   "license": "CC BY 3.0",
+   "license_url": "https://creativecommons.org/licenses/by/3.0",
+   "attribution": "Максим Улитин — CC BY 3.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Qesm_Al_Wahat_Al_Khargah,_New_Valley_Governorate,_Egypt_-_panoramio_(52).jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:Qesm_Al_Wahat_Al_Khargah,_New_Valley_Governorate,_Egypt_-_panoramio_(52).jpg",
+   "date_original": "12 July 2015 (original upload date)"
+  },
+  {
+   "place_id": "wd-Q47287693",
+   "name_en": "tomb of Pennut",
+   "name_ar": "مقبرة بِنيوت",
+   "page": "/images/places/wd-Q47287693-1400.webp",
+   "card": "/images/places/wd-Q47287693-480.webp",
+   "author": "Roland Unger",
+   "license": "CC BY-SA 4.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "attribution": "Roland Unger — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:AnibaPennut.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:AnibaPennut.jpg",
+   "date_original": "1998-09-02"
+  },
+  {
+   "place_id": "osm-node8354274618",
+   "name_en": "Tomb of Meresankh III",
+   "name_ar": "مقبرة مر اس عنخ",
+   "page": "/images/places/osm-node8354274618-1400.webp",
+   "card": "/images/places/osm-node8354274618-480.webp",
+   "author": "Slyronit",
+   "license": "CC BY-SA 4.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "attribution": "Slyronit — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Inside_the_Tomb_of_Meresankh_III.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:Inside_the_Tomb_of_Meresankh_III.jpg",
+   "date_original": "2026-08-28 15:22:59"
   }
  ]
 }
