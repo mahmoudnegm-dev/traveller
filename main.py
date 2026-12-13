@@ -17681,7 +17681,9 @@ def ai_chat():
             # conversation is there after signing out and back in.
             try:
 
-                body = answer.get_json(silent=True) if hasattr(answer, 'get_json') else None
+                response = answer[0] if isinstance(answer, tuple) else answer
+
+                body = response.get_json(silent=True) if hasattr(response, 'get_json') else None
 
                 choices = (body or {}).get('choices') or [{}]
 
