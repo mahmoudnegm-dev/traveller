@@ -6516,28 +6516,43 @@ def get_room_history():
         # NEW DATA SORTING
         # ----------------------------------------------------
 
-        messages = list(
-            mongo.db.community_messages.find(
-                query
-            ).sort(
-                [
-                    (
-                        "created_at",
-                        1
-                    ),
-                    (
-                        "timestamp",
-                        1
-                    ),
-                    (
-                        "_id",
-                        1
-                    )
-                ]
-            ).limit(
-                limit
+        # A room opens on its newest page, and scrolling up asks for the page
+        # before that: both want the last `limit` rows of their window, handed
+        # back oldest-first so the page can put them above what it holds.
+        # Only the incremental call (after=) wants the earliest rows.
+        if after:
+
+            messages = list(
+                mongo.db.community_messages.find(
+                    query
+                ).sort(
+                    [
+                        ("created_at", 1),
+                        ("timestamp", 1),
+                        ("_id", 1)
+                    ]
+                ).limit(
+                    limit
+                )
             )
-        )
+
+        else:
+
+            messages = list(
+                mongo.db.community_messages.find(
+                    query
+                ).sort(
+                    [
+                        ("created_at", -1),
+                        ("timestamp", -1),
+                        ("_id", -1)
+                    ]
+                ).limit(
+                    limit
+                )
+            )
+
+            messages.reverse()
 
         messages_list = [
             build_message_response(
@@ -14687,6 +14702,47 @@ def create_custom_room():
                 "message": "Missing room info"
             }), 400
 
+        if not isinstance(room_name, str) or len(room_name.strip()) > 60:
+
+            return jsonify({
+                "status": "error",
+                "message": "Give the group a name of 60 characters or fewer.",
+                "field": "room_name"
+            }), 400
+
+        room_name = room_name.strip()
+
+        # A public group is the one kind of room anybody may walk into, so it
+        # has to say what it is for: the name alone is not enough to join by.
+        # Only the account making it can decide this, and it is the owner from
+        # the first second; nobody can turn somebody else's group public.
+        is_public = bool(data.get('is_public'))
+
+        description = data.get('description') or ''
+
+        if not isinstance(description, str):
+            description = ''
+
+        description = description.strip()
+
+        if is_public:
+
+            if not description:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "A public group needs a line saying what it is for.",
+                    "field": "description"
+                }), 400
+
+            if len(description) > 200:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Keep the description under 200 characters.",
+                    "field": "description"
+                }), 400
+
         # A room id is a name, not a clock: counting seconds must not find a
         # room nobody invited you to.
         room_id = "room_%d_%s" % (
@@ -14725,9 +14781,23 @@ def create_custom_room():
 
             "members": members,
 
-            "is_group": len(members) > 1,
+            "is_group": True if is_public else len(members) > 1,
 
-            "kind": ROOM_KIND_DM if len(members) <= 2 else ROOM_KIND_GROUP,
+            "is_public": is_public,
+
+            "closed": False,
+
+            "description": description,
+
+            # A public group is open the moment it is made: there is nothing
+            # to review about a room anybody may read.
+            "status": (
+                GROUP_STATUS_APPROVED if is_public else None
+            ),
+
+            "kind": ROOM_KIND_GROUP if is_public else (
+                ROOM_KIND_DM if len(members) <= 2 else ROOM_KIND_GROUP
+            ),
 
             "created_at": now,
 
@@ -14742,7 +14812,9 @@ def create_custom_room():
             "room_id": room_id,
             "room_name": room_name,
             "members": members,
-            "is_group": len(members) > 1
+            "is_group": True if is_public else len(members) > 1,
+            "is_public": is_public,
+            "description": description
         }), 201
 
     except Exception as e:
@@ -19571,10 +19643,15 @@ def room_is_closed(room):
 
     row = mongo.db.custom_rooms.find_one(
         {"room_id": room},
-        {"is_group": 1, "is_private": 1}
+        {"is_group": 1, "is_private": 1, "is_public": 1, "closed": 1}
     )
 
     if not row:
+        return False
+
+    # A public group keeps its door open on purpose: joining is the point.
+    if row.get('is_public') and not row.get('closed'):
+
         return False
 
     return bool(row.get('is_group') or row.get('is_private'))
