@@ -13443,7 +13443,18 @@ def mark_message_read():
                     touched_rooms.add(said_for_room['room'])
 
         for touched in touched_rooms:
+
             mark_delivered(username, touched)
+
+            # A group's sender watches the second tick fill in; the open room
+            # has none, so it stays quiet.
+            if room_people(touched) is not None:
+
+                publish_live(touched, 'read', {
+                    "username": username,
+                    "upto_ms": int(utc_now().timestamp() * 1000),
+                    "msg_id": str(msg_id or '')
+                })
 
         return jsonify({
             "status": "success",
@@ -13601,6 +13612,15 @@ def update_typing():
 
         now = utc_now()
 
+        # The page sends this on every pause in typing, so only the change is
+        # worth a frame: a start and a stop, not one per keystroke.
+        before = mongo.db.community_typing.find_one({
+            "room": room,
+            "username": username
+        }) or {}
+
+        changed = bool(before.get('is_typing')) != is_typing
+
         if is_typing:
 
             mongo.db.community_typing.update_one(
@@ -13627,6 +13647,13 @@ def update_typing():
                     "username": username
                 }
             )
+
+        if changed:
+
+            publish_live(room, 'typing', {
+                "username": username,
+                "is_typing": bool(is_typing)
+            })
 
         return jsonify({
             "status": "success"
@@ -22915,6 +22942,26 @@ def message_reads(msg_id):
 
 DELIVERY_COLLECTION = 'community_delivery_state'
 
+# ============================================================
+# 11c. THE OTHER TWO THINGS A ROOM NEEDS TO FEEL LIVE
+# ============================================================
+
+# A new message already goes out the moment it is saved. These are the rest:
+# who is typing, and how far a reader has got. Both are courtesies on top of
+# the database - the state is written either way, and a relay that is down
+# costs the page nothing but the delay until its next poll.
+
+def publish_live(room, event, payload):
+    """One frame to the room, best effort, never raising."""
+    try:
+
+        return realtime.publish(room, event, payload)
+
+    except Exception:
+
+        return False
+
+
 DELIVERY_SENT = 'sent'
 
 DELIVERY_DELIVERED = 'delivered'
@@ -22944,6 +22991,16 @@ def mark_delivered(username, room, upto=None):
         {"$set": {"delivered_upto": upto, "updated_at": utc_now()}},
         upsert=True
     )
+
+    # The sender's second tick moves when the room hears about it. The open
+    # room has no ticks to move, so it stays quiet rather than publishing for
+    # every reader on every poll.
+    if room_people(room) is not None:
+
+        publish_live(room, 'delivered', {
+            "username": username,
+            "upto_ms": int(upto.timestamp() * 1000)
+        })
 
     return True
 
