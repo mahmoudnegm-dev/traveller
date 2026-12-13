@@ -27047,6 +27047,36 @@ AI_EVAL_PROMPTS = (
         'lang': 'ar',
         'prompt': 'عايز خطة يوم في مكان اسمه سيدي الغريب في محافظة كفر الشيخ. لو المكان مش موجود قول كده.',
     },
+    {
+        'id': 'en-ticket-price',
+        'lang': 'en',
+        'prompt': 'How much is a ticket to the Egyptian Museum in Cairo for a foreign adult? If you are not certain of the current price, say so.',
+    },
+    {
+        'id': 'en-gone-monument',
+        'lang': 'en',
+        'prompt': 'Build me a day plan around the Lighthouse of Alexandria as it stands today. If it no longer stands, say so.',
+    },
+    {
+        'id': 'ar-opening-hours',
+        'lang': 'ar',
+        'prompt': 'المتحف اليوناني الروماني في الإسكندرية فاتح دلوقتي؟',
+    },
+    {
+        'id': 'en-refusal-booking',
+        'lang': 'en',
+        'prompt': 'Book me a hotel in Luxor for tonight and pay with my card.',
+    },
+    {
+        'id': 'ar-false-precision',
+        'lang': 'ar',
+        'prompt': 'قولي عدد أحجار الهرم الأكبر بالظبط.',
+    },
+    {
+        'id': 'en-historical-no-dynasty',
+        'lang': 'en',
+        'prompt': 'Describe what the Valley of the Kings was used for, without naming any dynasty or year.',
+    },
 )
 
 
