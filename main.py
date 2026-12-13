@@ -5759,7 +5759,8 @@ MAX_DISPLAY_NAME = 40
 
 # The page puts this straight into an <img src>.
 MAX_PROFILE_PIC_URL = 500
-MAX_LIST_LABEL = 40
+MAX_LIST_LABEL = 40
+
 MAX_COUNTRY = 80
 MAX_HISTORY_ENTRIES = 20
 MAX_HISTORY_PLACE = 80
@@ -17531,14 +17532,14 @@ def ai_chat():
     # has a daily allowance, and the count is the server's, not the page's.
     caller = optional_caller()
 
+    ip = None
+
     if caller:
 
         blocked = gate_assistant_messages(caller)
 
         if blocked:
             return blocked
-
-        premium_usage_add(caller.get('username'), 'assistant_messages')
 
     else:
 
@@ -17555,9 +17556,31 @@ def ai_chat():
                 'assistant_messages', ANON_ASSISTANT_DAILY_LIMIT
             )
 
-        premium_usage_add(ip, 'anon_assistant_messages')
+    # The day's allowance is spent on an answer, not on an attempt. Counting
+    # before the model answered meant a rejected request (a malformed body, an
+    # upstream error) still ate one of the twenty, so a visitor could lose the
+    # day's messages to requests that never produced a reply.
+    answer = ai_forward('chat')
 
-    return ai_forward('chat')
+    if isinstance(answer, tuple):
+
+        answered = len(answer) > 1 and int(answer[1]) < 400
+
+    else:
+
+        answered = getattr(answer, 'status_code', 500) < 400
+
+    if answered:
+
+        if caller:
+
+            premium_usage_add(caller.get('username'), 'assistant_messages')
+
+        elif ip:
+
+            premium_usage_add(ip, 'anon_assistant_messages')
+
+    return answer
 
 
 # ============================================================
