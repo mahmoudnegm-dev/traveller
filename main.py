@@ -33688,6 +33688,148 @@ def place_nearby(place_id):
 
 
 # ---------------------------------------------------------------------------
+# One exchange rate for the whole site. The figure the plan, the converter and
+# the PDF show is the same figure, read from one free public source, stored with
+# the moment it was read. A hard-coded rate is never used: when the source
+# cannot be reached the last stored rate is served and says how old it is, so a
+# number is always either current or dated, never invented.
+# ---------------------------------------------------------------------------
+
+FX_COLLECTION = 'fx_rates'
+FX_SOURCE_NAME = 'open.er-api.com'
+FX_SOURCE_URL = 'https://open.er-api.com/v6/latest/USD'
+FX_MAX_AGE_HOURS = 6
+
+
+def fx_read_stored():
+    """The last rate this deployment stored, or None."""
+
+    try:
+
+        return mongo.db[FX_COLLECTION].find_one({"_id": "USD"})
+
+    except Exception:
+
+        return None
+
+
+def fx_store(rates):
+    """Keep the rate with the moment it was read, replacing the old one."""
+
+    row = {"_id": "USD",
+           "rates": rates,
+           "read_at": utc_now(),
+           "source": FX_SOURCE_NAME}
+
+    try:
+
+        mongo.db[FX_COLLECTION].replace_one({"_id": "USD"}, row, upsert=True)
+
+    except Exception:
+
+        pass
+
+    return row
+
+
+def fx_fetch_source():
+    """Read the rate from the public source, or None when it does not answer."""
+
+    try:
+
+        response = requests.get(FX_SOURCE_URL, timeout=8)
+
+        if response.status_code != 200:
+
+            return None
+
+        body = response.json() or {}
+
+        rates = body.get('rates') or {}
+
+        if not isinstance(rates.get('EGP'), (int, float)):
+
+            return None
+
+        return {k: v for k, v in rates.items()
+                if isinstance(v, (int, float)) and v > 0}
+
+    except Exception:
+
+        return None
+
+
+def fx_snapshot(force=False):
+    """The rate to use now, with its date and whether it is a fallback."""
+
+    stored = fx_read_stored()
+
+    if stored and not force:
+
+        try:
+
+            age = utc_now() - stored['read_at']
+
+            if age.total_seconds() < FX_MAX_AGE_HOURS * 3600:
+
+                return fx_block(stored, stale=False)
+
+        except Exception:
+
+            pass
+
+    fresh = fx_fetch_source()
+
+    if fresh:
+
+        return fx_block(fx_store(fresh), stale=False)
+
+    if stored:
+
+        return fx_block(stored, stale=True)
+
+    return None
+
+
+def fx_block(row, stale):
+    """The answer every page reads: one rate, its date, and where it came from."""
+
+    rates = row.get('rates') or {}
+
+    return {
+        'base': 'USD',
+        'egp_per_usd': rates.get('EGP'),
+        'rates': rates,
+        'read_at': forum_time(row.get('read_at')),
+        'read_at_iso': row['read_at'].isoformat() if row.get('read_at') else None,
+        'source': row.get('source') or FX_SOURCE_NAME,
+        'stale': bool(stale)
+    }
+
+
+@app.route('/api/fx/rate', methods=['GET'])
+def fx_rate():
+    """The one rate the whole site converts with."""
+
+    try:
+
+        block = fx_snapshot()
+
+        if not block:
+
+            return jsonify({
+                "ok": False,
+                "message": "No exchange rate is available right now."
+            }), 503
+
+        return jsonify({"ok": True, "fx": block}), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ---------------------------------------------------------------------------
 # What Wikidata holds about a place, kept beside the record rather than in it.
 # Every row names its own source: the reference Wikidata carries when it has
 # one, otherwise the item itself with the property it came from, plus the day
