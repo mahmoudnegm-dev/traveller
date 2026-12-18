@@ -3638,6 +3638,25 @@ def register():
 
         sent = send_verify_mail(new_email, new_username, code)
 
+        # A second message for the same new account: the welcome. It goes
+        # through the same transport as the code, and a failure here never
+        # changes whether the account exists or whether the code went out.
+        try:
+            deliver_mail(
+                new_email,
+                'Welcome to Smart Traveller AI',
+                (
+                    "Hello " + str(new_username) + ",\n\n"
+                    "Welcome to Smart Traveller AI. Your account is ready.\n\n"
+                    "Confirm your email with the 6-digit code in the message "
+                    "we just sent, then you can post in the community and "
+                    "message other travellers.\n\n"
+                    "If you did not sign up, ignore this message.\n"
+                )
+            )
+        except Exception:
+            app.logger.exception('welcome mail failed')
+
         return jsonify({
             "status": "success",
             "message": "Account created successfully!",
@@ -4212,6 +4231,126 @@ def brevo_api_key():
     return os.environ.get('BREVO_API_KEY', '')
 
 
+GMAIL_TOKEN_CACHE = {"token": "", "expires": 0.0}
+
+
+def gmail_settings():
+    """The OAuth client and the account's refresh token, when all are set."""
+    return {
+        "client_id": os.environ.get('GMAIL_CLIENT_ID', ''),
+        "client_secret": os.environ.get('GMAIL_CLIENT_SECRET', ''),
+        "refresh_token": os.environ.get('GMAIL_REFRESH_TOKEN', '')
+    }
+
+
+def gmail_ready():
+    settings = gmail_settings()
+    return bool(
+        settings['client_id']
+        and settings['client_secret']
+        and settings['refresh_token']
+    )
+
+
+def gmail_access_token():
+    """A short-lived access token, reused until it is nearly expired."""
+
+    now = time.time()
+
+    if GMAIL_TOKEN_CACHE["token"] and GMAIL_TOKEN_CACHE["expires"] > now + 60:
+
+        return GMAIL_TOKEN_CACHE["token"]
+
+    settings = gmail_settings()
+
+    answer = requests.post(
+        'https://oauth2.googleapis.com/token',
+        data={
+            "client_id": settings['client_id'],
+            "client_secret": settings['client_secret'],
+            "refresh_token": settings['refresh_token'],
+            "grant_type": "refresh_token"
+        },
+        timeout=20
+    )
+
+    if answer.status_code != 200:
+
+        raise RuntimeError(
+            'gmail token HTTP ' + str(answer.status_code)
+        )
+
+    payload = answer.json()
+
+    GMAIL_TOKEN_CACHE["token"] = payload.get('access_token') or ''
+    GMAIL_TOKEN_CACHE["expires"] = now + float(payload.get('expires_in') or 0)
+
+    return GMAIL_TOKEN_CACHE["token"]
+
+
+def gmail_send(to_address, subject, body):
+    """One plain message through the Gmail API. True when it was taken."""
+
+    token = gmail_access_token()
+
+    mime = (
+        "From: " + MAIL_FROM_NAME + " <" + mail_settings()['sender'] + ">\r\n"
+        "To: " + to_address + "\r\n"
+        "Subject: " + subject + "\r\n"
+        "MIME-Version: 1.0\r\n"
+        "Content-Type: text/plain; charset=utf-8\r\n"
+        "\r\n"
+        + body
+    )
+
+    raw = base64.urlsafe_b64encode(mime.encode('utf-8')).decode('ascii')
+
+    answer = requests.post(
+        'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+        headers={
+            "Authorization": "Bearer " + token,
+            "Content-Type": "application/json"
+        },
+        json={"raw": raw},
+        timeout=20
+    )
+
+    if answer.status_code in (200, 201, 202):
+
+        note_mail_attempt('gmail api accepted the message')
+
+        return True
+
+    note_mail_attempt(
+        'gmail api HTTP ' + str(answer.status_code)
+        + ' ' + str(answer.text or '')[:120]
+    )
+
+    return False
+
+
+def postmark_token():
+    """
+    Postmark's Server API token, sent as its own header on every call.
+    """
+    return os.environ.get('POSTMARK_TOKEN', '')
+
+
+def mailjet_settings():
+    """
+    Mailjet's API key and secret, the pair its v3.1 send endpoint expects.
+    """
+    return {
+        "key": os.environ.get('MAILJET_API_KEY', ''),
+        "secret": os.environ.get('MAILJET_SECRET_KEY', '')
+    }
+
+
+def mailjet_ready():
+    settings = mailjet_settings()
+    return bool(settings['key'] and settings['secret'])
+
+
 def emailjs_settings():
     """
     EmailJS sends through the account the site already uses for its welcome
@@ -4334,7 +4473,109 @@ def deliver_mail(to_address, subject, body):
 
     sent = False
 
-    if brevo_api_key():
+    if gmail_ready():
+
+        try:
+
+            sent = gmail_send(to_address, subject, body)
+
+        except Exception as error:
+
+            note_mail_attempt('gmail api error: ' + str(error))
+
+            app.logger.exception('gmail api mail failed')
+
+    if not sent and postmark_token():
+
+        try:
+            answer = requests.post(
+                'https://api.postmarkapp.com/email',
+                headers={
+                    "X-Postmark-Server-Token": postmark_token(),
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                },
+                json={
+                    "From": MAIL_FROM_NAME + " <" + settings['sender'] + ">",
+                    "To": to_address,
+                    "Subject": subject,
+                    "TextBody": body,
+                    "MessageStream": "outbound"
+                },
+                timeout=20
+            )
+
+            sent = answer.status_code in (200, 201, 202)
+
+            if sent:
+
+                note_mail_attempt('postmark accepted the message')
+
+            else:
+
+                note_mail_attempt(
+                    'postmark HTTP '
+                    + str(answer.status_code)
+                    + ' ' + str(answer.text or '')[:120]
+                )
+
+        except Exception as error:
+
+            note_mail_attempt('postmark error: ' + str(error))
+
+            app.logger.exception('postmark mail failed')
+
+    if not sent and mailjet_ready():
+
+        try:
+            answer = requests.post(
+                'https://api.mailjet.com/v3.1/send',
+                auth=(
+                    mailjet_settings()['key'],
+                    mailjet_settings()['secret']
+                ),
+                json={
+                    "SandboxMode": False,
+                    "Messages": [
+                        {
+                            "From": {
+                                "Email": settings['sender'],
+                                "Name": MAIL_FROM_NAME
+                            },
+                            "To": [
+                                {
+                                    "Email": to_address
+                                }
+                            ],
+                            "Subject": subject,
+                            "TextPart": body
+                        }
+                    ]
+                },
+                timeout=20
+            )
+
+            sent = answer.status_code in (200, 201, 202)
+
+            if sent:
+
+                note_mail_attempt('mailjet accepted the message')
+
+            else:
+
+                note_mail_attempt(
+                    'mailjet HTTP '
+                    + str(answer.status_code)
+                    + ' ' + str(answer.text or '')[:120]
+                )
+
+        except Exception as error:
+
+            note_mail_attempt('mailjet error: ' + str(error))
+
+            app.logger.exception('mailjet mail failed')
+
+    if not sent and brevo_api_key():
 
         try:
             answer = requests.post(
