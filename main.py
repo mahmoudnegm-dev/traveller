@@ -3066,6 +3066,102 @@ def default_avatar():
 
 
 # ============================================================
+# 5b. GMAIL CONSENT LANDING
+# ============================================================
+
+@app.route('/api/oauth/callback', methods=['GET'])
+def gmail_oauth_callback():
+    """The one address Google sends the consent back to.
+
+    It turns the one-time code into a refresh token and keeps it, so the
+    token never has to travel through a chat or a page.
+    """
+
+    code = (request.args.get('code') or '').strip()
+
+    error = (request.args.get('error') or '').strip()
+
+    if error:
+
+        return make_response(
+            'Google said no: ' + error, 400, {'Content-Type': 'text/plain; charset=utf-8'}
+        )
+
+    if not code:
+
+        return make_response(
+            'No code came back. Open the consent link again.',
+            400,
+            {'Content-Type': 'text/plain; charset=utf-8'}
+        )
+
+    settings = gmail_settings()
+
+    if not settings['client_id'] or not settings['client_secret']:
+
+        return make_response(
+            'The server has no OAuth client configured yet.',
+            503,
+            {'Content-Type': 'text/plain; charset=utf-8'}
+        )
+
+    try:
+
+        answer = requests.post(
+            'https://oauth2.googleapis.com/token',
+            data={
+                "code": code,
+                "client_id": settings['client_id'],
+                "client_secret": settings['client_secret'],
+                "redirect_uri": request.base_url,
+                "grant_type": "authorization_code"
+            },
+            timeout=20
+        )
+
+        payload = answer.json() if answer.content else {}
+
+        token = payload.get('refresh_token') or ''
+
+        if answer.status_code != 200 or not token:
+
+            app.logger.warning(
+                'gmail consent exchange failed: %s %s',
+                answer.status_code,
+                str(answer.text or '')[:200]
+            )
+
+            return make_response(
+                'Google did not hand back a refresh token (HTTP '
+                + str(answer.status_code) + '). Try the consent link again.',
+                502,
+                {'Content-Type': 'text/plain; charset=utf-8'}
+            )
+
+        mongo.db.app_settings.update_one(
+            {"_id": "gmail"},
+            {"$set": {
+                "refresh_token": token,
+                "connected_at": utc_now()
+            }},
+            upsert=True
+        )
+
+        GMAIL_TOKEN_CACHE["token"] = ""
+        GMAIL_TOKEN_CACHE["expires"] = 0.0
+
+        return make_response(
+            'Smart Traveller mail is connected. You can close this tab.',
+            200,
+            {'Content-Type': 'text/plain; charset=utf-8'}
+        )
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+# ============================================================
 # 6. STATUS
 # ============================================================
 
@@ -4234,12 +4330,28 @@ def brevo_api_key():
 GMAIL_TOKEN_CACHE = {"token": "", "expires": 0.0}
 
 
+def stored_gmail_refresh_token():
+    """The token the one-time consent step wrote, when the env has none."""
+    try:
+
+        doc = mongo.db.app_settings.find_one({"_id": "gmail"}) or {}
+
+        return doc.get('refresh_token') or ''
+
+    except Exception:
+
+        return ''
+
+
 def gmail_settings():
     """The OAuth client and the account's refresh token, when all are set."""
     return {
         "client_id": os.environ.get('GMAIL_CLIENT_ID', ''),
         "client_secret": os.environ.get('GMAIL_CLIENT_SECRET', ''),
-        "refresh_token": os.environ.get('GMAIL_REFRESH_TOKEN', '')
+        "refresh_token": (
+            os.environ.get('GMAIL_REFRESH_TOKEN', '')
+            or stored_gmail_refresh_token()
+        )
     }
 
 
