@@ -2,62 +2,62 @@
   "cities": [
     {
       "count": 6,
-      "key": "city_alex",
+      "key": "city_alex", "governorate": "Alexandria",
       "name_ar": "الإسكندرية",
       "name_en": "Alexandria",
       "priced": 5
     },
     {
       "count": 9,
-      "key": "city_aswan",
+      "key": "city_aswan", "governorate": "Aswan",
       "name_ar": "أسوان",
       "name_en": "Aswan",
       "priced": 8
     },
     {
       "count": 0,
-      "key": "city_asyut",
+      "key": "city_asyut", "governorate": "Asyut",
       "name_ar": "أسيوط",
       "name_en": "Asyut",
       "priced": 0
     },
     {
       "count": 14,
-      "key": "city_cairo",
+      "key": "city_cairo", "governorate": "Cairo",
       "name_ar": "القاهرة",
       "name_en": "Cairo",
       "priced": 12
     },
     {
       "count": 7,
-      "key": "city_giza",
+      "key": "city_giza", "governorate": "Giza",
       "name_ar": "الجيزة",
       "name_en": "Giza",
       "priced": 7
     },
     {
       "count": 1,
-      "key": "city_hurghada",
+      "key": "city_hurghada", "governorate": "Red Sea",
       "name_ar": "الغردقة",
       "name_en": "Hurghada",
       "priced": 1
     },
     {
       "count": 14,
-      "key": "city_luxor",
+      "key": "city_luxor", "governorate": "Luxor",
       "name_ar": "الأقصر",
       "name_en": "Luxor",
       "priced": 14
     },
     {
       "count": 3,
-      "key": "city_minya",
+      "key": "city_minya", "governorate": "Minya",
       "name_ar": "المنيا",
       "name_en": "Minya",
       "priced": 3
     },
     {
-      "key": "city_qena",
+      "key": "city_qena", "governorate": "Qena",
       "name_en": "Qena",
       "name_ar": "قنا",
       "count": 1,
@@ -65,21 +65,21 @@
     },
     {
       "count": 1,
-      "key": "city_sharm",
+      "key": "city_sharm", "governorate": "South Sinai",
       "name_ar": "شرم الشيخ",
       "name_en": "Sharm El-Sheikh",
       "priced": 1
     },
     {
       "count": 2,
-      "key": "city_siwa",
+      "key": "city_siwa", "governorate": "Matrouh",
       "name_ar": "سيوة",
       "name_en": "Siwa",
       "priced": 2
     },
     {
       "count": 2,
-      "key": "city_sohag",
+      "key": "city_sohag", "governorate": "Sohag",
       "name_ar": "سوهاج",
       "name_en": "Sohag",
       "priced": 2
