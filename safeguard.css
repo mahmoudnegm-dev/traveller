@@ -15,6 +15,7 @@
 body.sg{background:var(--bg);color:var(--ink);font-family:Satoshi,"Segoe UI",system-ui,sans-serif;margin:0;
   -webkit-font-smoothing:antialiased}
 .sg *{box-sizing:border-box}
+.sg [hidden]{display:none!important}
 .sg h1,.sg h2,.sg h3,.sg .display{font-family:Cinzel,Georgia,serif;font-weight:600;margin:0;letter-spacing:.2px}
 .sg a{color:var(--gold-soft)}
 .sg .wrap{max-width:1180px;margin:0 auto;padding:0 18px}
@@ -191,7 +192,7 @@ body.sg{background:var(--bg);color:var(--ink);font-family:Satoshi,"Segoe UI",sys
 
 /* ---------- table ---------- */
 .sg .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:var(--r)}
-.sg table{border-collapse:collapse;width:100%;min-width:560px;font-size:12.5px}
+.sg table{border-collapse:collapse;width:100%;min-width:420px;font-size:12.5px}
 .sg th,.sg td{text-align:start;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
 .sg th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.7px;background:var(--card3)}
 .sg tr:last-child td{border-bottom:0}
