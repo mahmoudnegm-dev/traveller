@@ -6244,6 +6244,85 @@ def my_profile():
     }), 200
 
 
+@app.route('/api/community/directory', methods=['GET', 'OPTIONS'])
+def community_directory():
+    """Every registered member, public fields only.
+
+    This is the list Connect shows under the member's own account header: the
+    name, the handle, the picture, the country, when they joined and whether
+    the account carries a verification badge. Nothing private is read here —
+    no email, no phone, no token, no bio — and the caller must be signed in.
+    """
+    if request.method == 'OPTIONS':
+        return make_response('', 204)
+
+    user = getattr(g, 'current_user', None)
+    if not user:
+        return jsonify({
+            "status": "error",
+            "message": "Sign in to use the community.",
+            "code": "auth_required"
+        }), 401
+
+    q = (request.args.get('q') or '').strip()
+    try:
+        limit = int(request.args.get('limit') or 30)
+    except (TypeError, ValueError):
+        limit = 30
+    limit = max(1, min(limit, 100))
+
+    query = {}
+    if q:
+        pattern = re.escape(q)
+        query['$or'] = [
+            {'username': {'$regex': pattern, '$options': 'i'}},
+            {'display_name': {'$regex': pattern, '$options': 'i'}},
+        ]
+
+    # _id is time-ordered, so newest members come first without needing a
+    # field that older accounts may not carry.
+    cursor = (request.args.get('cursor') or '').strip()
+    if cursor:
+        try:
+            query['_id'] = {'$lt': ObjectId(cursor)}
+        except Exception:
+            return jsonify({
+                "status": "error",
+                "message": "cursor is not a member id",
+                "code": "bad_cursor"
+            }), 400
+
+    rows = []
+    last_id = None
+    projection = {
+        'username': 1, 'display_name': 1, 'profile_pic': 1,
+        'country': 1, 'verified': 1, 'community_joined_at': 1, 'created_at': 1,
+    }
+    for doc in mongo.db.users.find(query, projection).sort('_id', -1).limit(limit + 1):
+        last_id = doc['_id']
+        if len(rows) >= limit:
+            break
+        joined = doc.get('community_joined_at') or doc.get('created_at')
+        rows.append({
+            "user_id": str(doc['_id']),
+            "username": doc.get('username'),
+            "display_name": doc.get('display_name') or doc.get('username'),
+            "profile_pic": doc.get('profile_pic') or '',
+            "country": doc.get('country') or '',
+            "verified": bool(doc.get('verified')),
+            "joined_at": iso_utc(joined) if joined else None,
+            "is_me": str(doc['_id']) == str(user.get('_id')),
+        })
+
+    next_cursor = str(last_id) if len(rows) == limit and last_id else None
+    return jsonify({
+        "status": "success",
+        "members": rows,
+        "count": len(rows),
+        "next_cursor": next_cursor,
+    }), 200
+
+
 @app.route('/api/profile/<username>', methods=['GET', 'OPTIONS'])
 def member_profile(username):
     """Another member's profile. Any signed-in member may read it."""
