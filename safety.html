@@ -2,134 +2,238 @@
 <html lang="en" data-page="safety" dir="ltr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>SafeGuard 360 - Tourist Safety | Smart Traveller AI</title>
-  <meta name="description" content="SafeGuard 360: a safety session for tourists in Egypt - location sharing only with your permission, 24-hour history, check-ins, and a real support team.">
+  <meta name="description" content="SafeGuard 360: a safety session for tourists in Egypt - location sharing only with your permission, a 24-hour history, check-ins, and a real support team.">
   <meta name="robots" content="noindex">
   <link rel="icon" type="image/svg+xml" href="https://smart-ai.runasp.net/favicon.svg">
   <link rel="stylesheet" href="https://smart-ai.runasp.net/fonts/satoshi.css">
   <link rel="stylesheet" href="https://smart-ai.runasp.net/dst2.css">
   <link rel="stylesheet" href="https://smart-ai.runasp.net/site-nav.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&display=swap">
   <link rel="stylesheet" href="/safeguard.css">
 </head>
 <body class="sg">
 <div class="wrap">
-  <header class="hero">
+
+  <header class="page-head">
     <div class="kicker" data-i18n="Tourist safety"></div>
     <h1>SafeGuard 360</h1>
     <p class="sub" data-i18n="Start a safety session, share your location only while you choose to, and ask our support team for help."></p>
   </header>
 
-  <div class="notice" role="alert">
-    <b data-i18n="Phase 1 - platform support only">Phase 1 - platform support only</b><br>
-    <span data-i18n="If you are in immediate danger, call the local emergency services now: police 122, ambulance 123, tourist police 126, fire 180. Then tell us here so our team can follow up.">If you are in immediate danger, call the local emergency services now: police 122, ambulance 123, tourist police 126, fire 180. Then tell us here so our team can follow up.</span>
+  <div class="notice emergency" role="alert">
+    <i class="fa-solid fa-triangle-exclamation ic" aria-hidden="true"></i>
+    <div>
+      <strong data-i18n="Phase 1 - platform support only">Phase 1 - platform support only</strong>
+      <div data-i18n="If you are in immediate danger, call the local emergency services now: police 122, ambulance 123, tourist police 126, fire 180. Then tell us here so our team can follow up.">If you are in immediate danger, call the local emergency services now: police 122, ambulance 123, tourist police 126, fire 180. Then tell us here so our team can follow up.</div>
+    </div>
   </div>
-  <div class="notice phase"><span data-i18n="Phase 1: our own support team handles every request. The platform is not connected to the police, the tourist police, an ambulance service or any government body, and it never sends anything to them.">Phase 1: our own support team handles every request. The platform is not connected to the police, the tourist police, an ambulance service or any government body, and it never sends anything to them.</span></div>
+  <div class="notice phase">
+    <i class="fa-solid fa-circle-info ic" aria-hidden="true"></i>
+    <div data-i18n="Phase 1: our own support team handles every request. The platform is not connected to the police, the tourist police, an ambulance service or any government body, and it never sends anything to them.">Phase 1: our own support team handles every request. The platform is not connected to the police, the tourist police, an ambulance service or any government body, and it never sends anything to them.</div>
+  </div>
 
-  <div id="sg-flash" class="flash"></div>
-  <div id="sg-mount"><div class="loading" data-i18n="Loading..."></div></div>
+  <div id="sg-flash" class="error-box" hidden></div>
+  <div id="sg-mount"><div class="skel tall"></div></div>
 
+  <!-- 1. Safety Overview -->
   <section id="sg-overview-sec" hidden>
-    <div class="sec-head"><h2 data-i18n="Your safety centre">Your safety centre</h2><span id="sg-server-time"></span></div>
-    <div class="grid" id="sg-tiles"></div>
-    <div class="row" style="margin-top:14px" id="sg-session-actions"></div>
+    <div class="hero-status none" id="sg-hero">
+      <div class="hero-top">
+        <div class="hero-state">
+          <span class="state-dot" aria-hidden="true"></span>
+          <div>
+            <div class="label" id="sg-state-label">-</div>
+            <div class="hero-sub" id="sg-state-sub"></div>
+          </div>
+        </div>
+        <div class="spacer"></div>
+        <div class="row" id="sg-session-actions"></div>
+      </div>
+      <div class="hero-facts" id="sg-facts"></div>
+    </div>
   </section>
 
+  <!-- 2. Live Location Map -->
+  <section id="sg-map-sec" hidden>
+    <div class="sec-head">
+      <h2><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i><span data-i18n="Live location">Live location</span></h2>
+      <span class="meta" id="sg-map-meta"></span>
+    </div>
+    <div class="map-wrap">
+      <div id="sg-map"></div>
+      <div class="map-bar">
+        <div class="pills" id="sg-map-pills"></div>
+        <div class="row">
+          <button class="btn quiet sm" id="sg-enable-location" type="button">
+            <i class="fa-solid fa-satellite-dish" aria-hidden="true"></i><span data-i18n="Enable location">Enable location</span>
+          </button>
+          <button class="btn quiet sm" id="sg-refresh" type="button">
+            <i class="fa-solid fa-rotate" aria-hidden="true"></i><span data-i18n="Refresh">Refresh</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <p class="field-hint" data-i18n="Background updates are limited by the browser and the phone: with the tab closed, the screen locked or the app in the background, updates can pause. A website cannot promise continuous background tracking."></p>
+  </section>
+
+  <!-- 3. Safety Check-in -->
   <section id="sg-checkin-sec" hidden>
-    <div class="sec-head"><h2 data-i18n="Check-in schedule">Check-in schedule</h2></div>
-    <div class="split">
+    <div class="sec-head">
+      <h2><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span data-i18n="Safety check-in">Safety check-in</span></h2>
+      <span class="meta" id="sg-checkin-meta"></span>
+    </div>
+    <div class="cols side">
       <div class="card" id="sg-checkin-card"></div>
       <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <strong style="font-size:13px" data-i18n="Check-in schedule"></strong>
+        </div>
         <label for="sg-interval" data-i18n="Check-in schedule"></label>
         <select id="sg-interval"></select>
         <label for="sg-grace" data-i18n="Grace period after a missed check-in"></label>
         <select id="sg-grace"></select>
         <label for="sg-duration" data-i18n="Session length"></label>
         <select id="sg-duration"></select>
-        <div class="check"><input type="checkbox" id="sg-escalate"><label for="sg-escalate" style="margin:0" data-i18n="Escalate to support if a check-in is missed"></label></div>
-        <div class="row" style="margin-top:12px"><button class="btn small" id="sg-save-schedule" data-i18n="Save schedule"></button></div>
-        <p class="hint" data-i18n="A missed check-in is not proof that something happened to you. It only tells our team to check in."></p>
+        <div class="check">
+          <input type="checkbox" id="sg-escalate">
+          <label for="sg-escalate" data-i18n="Escalate to support if a check-in is missed"></label>
+        </div>
+        <button class="btn quiet sm block" id="sg-save-schedule" type="button" data-i18n="Save schedule"></button>
+        <p class="field-hint" data-i18n="A missed check-in is not proof that something happened to you. It only tells our team to check in."></p>
       </div>
     </div>
   </section>
 
-  <section id="sg-location-sec" hidden>
-    <div class="sec-head"><h2 data-i18n="Your location">Your location</h2><span id="sg-geo-state"></span></div>
-    <div class="card">
-      <div class="row">
-        <button class="btn ghost small" id="sg-enable-location" data-i18n="Enable location"></button>
-        <span class="pill" id="sg-queue-pill"></span>
-      </div>
-      <p class="hint" data-i18n="Location is only read while a session is active and sharing is on."></p>
-      <p class="hint" data-i18n="Background updates are limited by the browser and the phone: with the tab closed, the screen locked or the app in the background, updates can pause. A website cannot promise continuous background tracking."></p>
-    </div>
-  </section>
-
-  <section id="sg-history-sec" hidden>
-    <div class="sec-head"><h2 data-i18n="Last 24 hours">Last 24 hours</h2><span id="sg-history-meta"></span></div>
-    <div class="split">
-      <div>
-        <div id="sg-map"></div>
-        <p class="hint" data-i18n="The map draws only the points that were actually recorded. Nothing is filled in between them."></p>
-      </div>
-      <div class="card">
-        <div class="sec-head"><h2 style="font-size:15px" data-i18n="Timeline"></h2></div>
-        <div class="timeline" id="sg-timeline"></div>
-        <div class="sec-head" style="margin-top:14px"><h2 style="font-size:15px" data-i18n="Gaps in the route"></h2></div>
-        <div id="sg-gaps" class="list"></div>
-      </div>
-    </div>
-  </section>
-
+  <!-- 4. Quick Assistance -->
   <section id="sg-help-sec" hidden>
-    <div class="sec-head"><h2 data-i18n="Ask for help">Ask for help</h2></div>
-    <div class="split">
-      <div class="card">
-        <label for="sg-type" data-i18n="What do you need?"></label>
-        <select id="sg-type"></select>
-        <label for="sg-desc" data-i18n="Describe the problem"></label>
-        <textarea id="sg-desc" maxlength="2000"></textarea>
-        <div class="check"><input type="checkbox" id="sg-share-latest"><label for="sg-share-latest" style="margin:0" data-i18n="Share my latest location with the support team"></label></div>
-        <div class="check"><input type="checkbox" id="sg-share-history"><label for="sg-share-history" style="margin:0" data-i18n="Share my 24-hour location history with the support team"></label></div>
-        <div class="row" style="margin-top:12px"><button class="btn" id="sg-send-request" data-i18n="Send request"></button></div>
-        <div id="sg-request-result"></div>
+    <div class="sec-head">
+      <h2><i class="fa-solid fa-hand-holding-heart" aria-hidden="true"></i><span data-i18n="Quick assistance">Quick assistance</span></h2>
+      <span class="meta" data-i18n="Our team answers here."></span>
+    </div>
+    <div class="card">
+      <div class="options" id="sg-type-options" role="group" aria-label="Assistance type"></div>
+      <label for="sg-desc" data-i18n="Describe the problem"></label>
+      <textarea id="sg-desc" maxlength="2000" data-i18n-placeholder="Write what happened, and where you are."></textarea>
+      <div class="check">
+        <input type="checkbox" id="sg-share-latest">
+        <label for="sg-share-latest" data-i18n="Share my latest location with the support team"></label>
       </div>
+      <div class="check">
+        <input type="checkbox" id="sg-share-history">
+        <label for="sg-share-history" data-i18n="Share my 24-hour location history with the support team"></label>
+      </div>
+      <button class="btn" id="sg-send-request" type="button">
+        <i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span data-i18n="Send request">Send request</span>
+      </button>
+      <div id="sg-request-result"></div>
+    </div>
+  </section>
+
+  <!-- 5. Emergency Assistance -->
+  <section id="sg-emergency-sec" hidden>
+    <div class="emergency-block">
+      <h2><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i><span data-i18n="Emergency assistance">Emergency assistance</span></h2>
+      <p data-i18n="If you are in immediate danger, call the local emergency services first. Our team is not an emergency service.">If you are in immediate danger, call the local emergency services first. Our team is not an emergency service.</p>
+      <div class="numbers">
+        <a href="tel:122"><b>122</b><span data-i18n="Police">Police</span></a>
+        <a href="tel:123"><b>123</b><span data-i18n="Ambulance">Ambulance</span></a>
+        <a href="tel:126"><b>126</b><span data-i18n="Tourist police">Tourist police</span></a>
+        <a href="tel:180"><b>180</b><span data-i18n="Fire">Fire</span></a>
+      </div>
+      <button class="btn danger-solid" id="sg-emergency-btn" type="button">
+        <i class="fa-solid fa-bell-exclamation" aria-hidden="true"></i><span data-i18n="Request emergency assistance from support">Request emergency assistance from support</span>
+      </button>
+      <p class="field-hint" data-i18n="A short confirmation comes first so a request is never sent by accident."></p>
+    </div>
+  </section>
+
+  <!-- 6. Location History -->
+  <section id="sg-history-sec" hidden>
+    <div class="sec-head">
+      <h2><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span data-i18n="Location history">Location history</span></h2>
+      <span class="meta" id="sg-history-meta"></span>
+    </div>
+    <div class="cols side">
       <div class="card">
-        <div class="sec-head"><h2 style="font-size:15px" data-i18n="My requests"></h2></div>
-        <div class="list" id="sg-cases"></div>
+        <div class="timeline" id="sg-timeline"></div>
+      </div>
+      <div class="stack">
+        <div class="card tight">
+          <strong style="font-size:13px" data-i18n="Gaps in the route"></strong>
+          <div id="sg-gaps" class="stack" style="margin-top:10px"></div>
+        </div>
+        <div class="card tight">
+          <strong style="font-size:13px" data-i18n="Recorded points"></strong>
+          <div class="table-scroll" style="margin-top:10px">
+            <table>
+              <thead><tr>
+                <th data-i18n="Time"></th><th data-i18n="Coordinates"></th><th data-i18n="Accuracy"></th>
+              </tr></thead>
+              <tbody id="sg-points-table"></tbody>
+            </table>
+          </div>
+          <p class="field-hint" data-i18n="The map draws only the points that were actually recorded. Nothing is filled in between them."></p>
+        </div>
       </div>
     </div>
   </section>
 
-  <section id="sg-contacts-sec" hidden>
-    <div class="sec-head"><h2 data-i18n="Trusted contacts">Trusted contacts</h2></div>
-    <div class="split">
+  <!-- 7. Support Cases -->
+  <section id="sg-cases-sec" hidden>
+    <div class="sec-head">
+      <h2><i class="fa-solid fa-folder-open" aria-hidden="true"></i><span data-i18n="Support cases">Support cases</span></h2>
+      <span class="meta" id="sg-cases-meta"></span>
+    </div>
+    <div class="stack" id="sg-cases"></div>
+  </section>
+
+  <!-- settings & data -->
+  <section id="sg-more-sec" hidden>
+    <div class="cols two">
       <div class="card">
-        <div class="list" id="sg-contacts"></div>
-      </div>
-      <div class="card">
+        <div class="sec-head"><h2 style="font-size:15px"><i class="fa-solid fa-user-shield" aria-hidden="true"></i><span data-i18n="Trusted contacts">Trusted contacts</span></h2></div>
+        <div class="stack" id="sg-contacts"></div>
         <label for="sg-c-name" data-i18n="Name"></label>
         <input type="text" id="sg-c-name" maxlength="60">
-        <label for="sg-c-channel" data-i18n="Email"></label>
-        <select id="sg-c-channel"><option value="email">Email</option><option value="phone">Phone</option></select>
+        <label for="sg-c-channel" data-i18n="Channel"></label>
+        <select id="sg-c-channel"><option value="email" data-i18n="Email">Email</option><option value="phone" data-i18n="Phone">Phone</option></select>
         <label for="sg-c-value" data-i18n="Email"></label>
         <input type="text" id="sg-c-value" maxlength="160">
-        <div class="row" style="margin-top:12px"><button class="btn small" id="sg-add-contact" data-i18n="Add"></button></div>
-        <p class="hint" data-i18n="Nothing is shared with a contact until they confirm by email."></p>
+        <button class="btn quiet sm block" id="sg-add-contact" type="button" data-i18n="Add"></button>
+        <p class="field-hint" data-i18n="Nothing is shared with a contact until they confirm by email."></p>
+      </div>
+      <div class="card">
+        <div class="sec-head"><h2 style="font-size:15px"><i class="fa-solid fa-lock" aria-hidden="true"></i><span data-i18n="Your data">Your data</span></h2></div>
+        <div id="sg-policy" class="field-hint"></div>
+        <button class="btn danger sm block" id="sg-delete-history" type="button" style="margin-top:12px" data-i18n="Delete my location history now"></button>
       </div>
     </div>
   </section>
 
-  <section id="sg-data-sec" hidden>
-    <div class="sec-head"><h2 data-i18n="Your data">Your data</h2></div>
-    <div class="card">
-      <div id="sg-policy" class="hint"></div>
-      <div class="row" style="margin-top:12px"><button class="btn danger small" id="sg-delete-history" data-i18n="Delete my location history now"></button></div>
-    </div>
-  </section>
+  <p class="foot" id="sg-foot">
+    <strong>Smart Traveller AI</strong> · <span data-i18n="Phase 1 - platform support only">Phase 1 - platform support only</span>
+  </p>
+</div>
 
-  <p class="foot" id="sg-foot"></p>
+<nav class="bottom-nav" aria-label="SafeGuard sections">
+  <a href="#sg-overview-sec" data-nav="overview"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span data-i18n="Overview">Overview</span></a>
+  <a href="#sg-map-sec" data-nav="map"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i><span data-i18n="Map">Map</span></a>
+  <a href="#sg-checkin-sec" data-nav="checkin"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span data-i18n="Check-in">Check-in</span></a>
+  <a href="#sg-help-sec" data-nav="help"><i class="fa-solid fa-hand-holding-heart" aria-hidden="true"></i><span data-i18n="Help">Help</span></a>
+  <a href="#sg-cases-sec" data-nav="cases"><i class="fa-solid fa-folder-open" aria-hidden="true"></i><span data-i18n="Cases">Cases</span></a>
+</nav>
+
+<div class="toasts" id="sg-toasts" aria-live="polite"></div>
+
+<div class="modal" id="sg-modal" hidden role="dialog" aria-modal="true" aria-labelledby="sg-modal-title">
+  <div class="sheet">
+    <h2 id="sg-modal-title"></h2>
+    <div class="body" id="sg-modal-body"></div>
+    <div class="foot" id="sg-modal-foot"></div>
+  </div>
 </div>
 
 <script src="https://smart-ai.runasp.net/site-nav.js"></script>
