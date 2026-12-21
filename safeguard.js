@@ -280,6 +280,15 @@
     'missed': ['missed', 'فايت'],
     'cancelled': ['cancelled', 'ملغي'],
     'scheduled': ['scheduled', 'مجدول'],
+    'Not an emergency service: in immediate danger, call the emergency services above first.': [
+      'Not an emergency service: in immediate danger, call the emergency services above first.',
+      'المنصة مش جهة إسعاف أو شرطة: لو انت في خطر فوري اتصل بأرقام الطوارئ اللي فوق الأول.'],
+    'Not an emergency service: in immediate danger, call 122 (police), 123 (ambulance) or 126 (tourist police) first.': [
+      'Not an emergency service: in immediate danger, call 122 (police), 123 (ambulance) or 126 (tourist police) first.',
+      'المنصة مش جهة إسعاف أو شرطة: لو انت في خطر فوري اتصل بـ122 (الشرطة) أو 123 (الإسعاف) أو 126 (شرطة السياحة) الأول.'],
+    'Emergency requests reach the team immediately.': [
+      'Emergency requests reach the team immediately.',
+      'طلبات الطوارئ بتوصل للفريق فورًا.'],
     'ok': ['ok', 'تم']
   };
 
@@ -896,10 +905,9 @@
     kv.appendChild(el('div', null, esc(t(data.case.status.replace(/_/g, ' ')))));
     card.appendChild(kv);
     if (data.emergency) {
-      var warn = el('div', 'notice emergency');
-      warn.style.marginTop = '12px';
-      warn.innerHTML = '<i class="fa-solid fa-triangle-exclamation ic" aria-hidden="true"></i><div>'
-        + esc(LANG === 'ar' ? data.emergency_notice_ar : data.emergency_notice) + '</div>';
+      var warn = el('p', 'field-hint');
+      warn.style.marginTop = '10px';
+      warn.textContent = t('Not an emergency service: in immediate danger, call 122 (police), 123 (ambulance) or 126 (tourist police) first.');
       card.appendChild(warn);
     }
     var link = el('a', 'btn ghost sm', esc(t('Track it')));
@@ -1197,7 +1205,7 @@
         || (LANG === 'ar' ? 'طلب مساعدة طوارئ من مركز الأمان.' : 'Emergency assistance requested from SafeGuard 360.');
       ask(t('Emergency assistance'), [
         t('Emergency requests reach the team immediately.'),
-        t('Smart Traveller AI Support is not an emergency service. If you are in immediate danger, call the local emergency services in Egypt now (police 122, ambulance 123, tourist police 126) and then tell us here.')
+        t('Not an emergency service: in immediate danger, call 122 (police), 123 (ambulance) or 126 (tourist police) first.')
       ], t('Send emergency request'), { danger: true }).then(function (yes) {
         if (!yes) return;
         emergency.disabled = true;
