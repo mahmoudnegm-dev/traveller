@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" data-page="ops" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Safety Operations Center | Smart Traveller AI</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/svg+xml" href="https://smart-ai.runasp.net/favicon.svg">
+  <link rel="stylesheet" href="https://smart-ai.runasp.net/fonts/satoshi.css">
+  <link rel="stylesheet" href="https://smart-ai.runasp.net/dst2.css">
+  <link rel="stylesheet" href="https://smart-ai.runasp.net/site-nav.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&display=swap">
+  <link rel="stylesheet" href="/safeguard.css">
+</head>
+<body class="sg">
+<div class="wrap">
+
+  <div class="ops-bar">
+    <div>
+      <div class="kicker" style="margin-bottom:4px" data-i18n="SafeGuard 360"></div>
+      <h1 data-i18n="Safety Operations Center">Safety Operations Center</h1>
+    </div>
+    <div class="spacer"></div>
+    <div class="sys">
+      <span class="dot" id="sg-sys-dot" aria-hidden="true"></span>
+      <span id="sg-sys-text" data-i18n="Connecting"></span>
+    </div>
+    <button class="btn quiet sm" id="sg-ops-refresh" type="button">
+      <i class="fa-solid fa-rotate" aria-hidden="true"></i><span data-i18n="Refresh">Refresh</span>
+    </button>
+  </div>
+
+  <div id="sg-flash" class="error-box" hidden></div>
+  <div id="sg-mount"><div class="skel tall"></div></div>
+
+  <div class="ops-grid" id="sg-ops-grid" hidden>
+    <div class="stack">
+      <div class="card tight">
+        <div class="filters">
+          <select id="sg-f-status" aria-label="Status"></select>
+          <select id="sg-f-priority" aria-label="Priority"></select>
+          <select id="sg-f-type" class="full" aria-label="Request type"></select>
+          <input type="search" id="sg-f-ref" class="full" placeholder="SG-" aria-label="Case reference">
+          <button class="btn sm full" id="sg-f-apply" type="button" style="grid-column:1/-1" data-i18n="Filter"></button>
+        </div>
+        <div class="sec-head" style="margin:6px 0 8px">
+          <strong style="font-size:12.5px" data-i18n="Cases"></strong>
+          <span class="meta" id="sg-list-meta"></span>
+        </div>
+        <div class="ops-list" id="sg-ops-list"></div>
+      </div>
+    </div>
+    <div class="ops-detail" id="sg-ops-detail">
+      <div class="card">
+        <div class="empty">
+          <i class="fa-solid fa-hand-pointer" aria-hidden="true"></i>
+          <span data-i18n="Select a case from the list.">Select a case from the list.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    <strong>Smart Traveller AI</strong> · <span data-i18n="A missed check-in is not proof that something happened to you. It only tells our team to check in.">A missed check-in is not proof that something happened to you. It only tells our team to check in.</span>
+  </p>
+</div>
+
+<div class="toasts" id="sg-toasts" aria-live="polite"></div>
+
+<div class="modal" id="sg-modal" hidden role="dialog" aria-modal="true" aria-labelledby="sg-modal-title">
+  <div class="sheet">
+    <h2 id="sg-modal-title"></h2>
+    <div class="body" id="sg-modal-body"></div>
+    <div class="foot" id="sg-modal-foot"></div>
+  </div>
+</div>
+
+<script src="https://smart-ai.runasp.net/site-nav.js"></script>
+<script src="https://smart-ai.runasp.net/st-session.js"></script>
+<script src="safeguard.js"></script>
+</body>
+</html>

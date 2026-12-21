@@ -1,0 +1,30 @@
+# SafeGuard 360: the backend scheduler for check-ins and escalation.
+#
+# Vercel's Hobby plan only allows a cron once a day, and a browser timer is
+# not a scheduler. This calls the API's own idempotent sweep every five
+# minutes instead. The endpoint keeps a 45 second floor between runs, so a
+# delayed or doubled run changes nothing.
+#
+# Scheduled workflows only run on the default branch, which is deliberate:
+# nothing here fires until this work is merged.
+name: SafeGuard 360 tick
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: safeguard-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Sweep due check-ins
+        run: |
+          curl -sS --max-time 40 -X POST \
+            'https://traveller-kappa-beige.vercel.app/api/safety/tick' \
+            -H 'Content-Type: application/json' -d '{}'
