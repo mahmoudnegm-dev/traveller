@@ -1901,6 +1901,41 @@ def install_safeguard(main):
             'at': _iso(r.get('at')),
         } for r in rows]})
 
+    @app.route('/api/safety/ops/sessions/<username>/end', methods=['POST', 'OPTIONS'])
+    def sg_ops_end_session(username):
+        """A safety manager stops a session on the tourist's behalf.
+
+        Needed when a session is left running (a lost phone, a browser that
+        never came back): without it the sweep keeps raising check-ins and
+        cases for nobody. The tourist is told, and the stop is on the record.
+        """
+        user, error = staff_or_error(need_manager=True)
+        if error:
+            return error
+        target = db(SESSIONS).find_one(
+            {'username': username, 'status': {'$in': ['active', 'paused']}},
+            sort=[('started_at', -1)])
+        if not target:
+            return jsonify({'status': 'error', 'message': 'No open session for that account.',
+                            'code': 'no_session'}), 404
+        now = _now()
+        db(SESSIONS).update_one({'_id': target['_id']}, {'$set': {
+            'status': 'ended', 'ended_at': now, 'updated_at': now,
+            'ended_by': user.get('username')}})
+        db(CHECKINS).update_many(
+            {'session_id': target['_id'], 'status': {'$in': ['pending', 'reminded']}},
+            {'$set': {'status': 'cancelled'}})
+        try:
+            main.audit(user, 'safety_session_ended_by_staff', {'username': username},
+                       {'session_id': str(target['_id'])})
+        except Exception:
+            pass
+        notify(username, 'safety', 'Your safety session was closed by support',
+               'A safety manager ended the session that was still open on your '
+               'account. Location collection has stopped.', '/safety.html')
+        return jsonify({'status': 'ok', 'ended': username,
+                        'session_id': str(target['_id'])})
+
     @app.route('/api/safety/ops/retention', methods=['POST', 'OPTIONS'])
     def sg_ops_retention():
         user, error = staff_or_error(need_manager=True)
