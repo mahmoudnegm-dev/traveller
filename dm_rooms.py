@@ -28,8 +28,23 @@ PREVIEW_LIMIT = 70
 
 
 def install_dm_rooms(app, mongo, global_room, utc_now, live_message_filter,
-                     get_community_joined_at, room_kind_of, actor_username):
-    """Wrap the room views. Returns the endpoints that were wrapped."""
+                     get_community_joined_at, room_kind_of, actor_username,
+                     main_module=None):
+    """Wrap the room views. Returns the endpoints that were wrapped.
+
+    `main_module` is the module the API lives in. It is used for two things
+    that are decisions about the whole community rather than about one room:
+
+    * the public group is one conversation for every member, so the cutoff
+      that hid what was said before somebody joined is switched off. All
+      three read paths call `get_community_joined_at` for that room only, so
+      switching it off there turns it off in all three and nowhere else;
+    * the member list is every account that finished signing up, not only
+      the ones that happen to have posted something already.
+    """
+
+    if main_module is not None:
+        main_module.get_community_joined_at = lambda username: None
 
     def _members(row):
         return [str(name) for name in ((row or {}).get('members') or []) if name]
@@ -166,17 +181,56 @@ def install_dm_rooms(app, mongo, global_room, utc_now, live_message_filter,
 
         run(rooms)
 
+        # The public group counts from the beginning: every member can read
+        # all of it, so every unread message in it is one they can open.
         if global_room in room_ids:
-            extra = None
-            joined = get_community_joined_at(username)
-            if joined:
-                extra = {'$or': [
-                    {'created_at': {'$gte': joined}},
-                    {'created_at': {'$exists': False}},
-                ]}
-            run([global_room], extra)
+            run([global_room])
 
         return out
+
+    def _users_view(original):
+        """Everybody who is here, not only the people who already posted."""
+
+        def view(*args, **kwargs):
+            username = actor_username()
+            if not username:
+                return original(*args, **kwargs)
+
+            try:
+                default_pic = getattr(main_module, 'DEFAULT_PROFILE_PIC',
+                                      'static/uploads/default.jpg') if main_module else 'static/uploads/default.jpg'
+                rows = mongo.db.users.find(
+                    {
+                        'community_left': {'$ne': True},
+                        'banned': {'$ne': True},
+                    },
+                    {'username': 1, 'profile_pic': 1, 'verified': 1,
+                     'email_verified': 1, '_id': 0}
+                )
+
+                people = []
+                for row in rows:
+                    name = row.get('username')
+                    if not name:
+                        continue
+                    # A sign-up that never confirmed its address is not
+                    # somebody to start a chat with; a confirmed one is,
+                    # whether or not it has written anything yet.
+                    if row.get('email_verified') is False and not row.get('verified'):
+                        continue
+                    people.append({
+                        'username': name,
+                        'profile_pic': row.get('profile_pic') or default_pic,
+                        'verified': bool(row.get('verified')),
+                    })
+
+                people.sort(key=lambda person: person['username'].lower())
+
+                return people[:300], 200
+            except Exception:
+                return original(*args, **kwargs)
+
+        return view
 
     def _body(resp):
         """(json body, status) for whatever a view returned."""
@@ -308,6 +362,7 @@ def install_dm_rooms(app, mongo, global_room, utc_now, live_message_filter,
         ('get_custom_rooms', _rooms_view),
         ('create_custom_room', _create_view),
         ('get_unread_counts', _unread_view),
+        ('get_community_users', _users_view),
     ):
         original = app.view_functions.get(name)
         if original is None:
