@@ -26054,6 +26054,454 @@ def game_attempt(username, game, day):
     })
 
 
+# ============================================================
+# FRIEND DUELS - one member challenges another to the same five
+# questions, and the result stays with both of them.
+# ============================================================
+
+DUELS_COLLECTION = 'community_duels'
+
+
+def duel_questions_for(game, seed):
+    """The five questions a duel uses, the same for both players.
+
+    The seed is the duel id, so the pair is fixed the moment the challenge is
+    made and neither player can change it afterwards.
+    """
+    bank = GAME_BANK[game]['questions']
+    start = sum(ord(ch) for ch in str(seed)) % len(bank)
+
+    return [(start + step) % len(bank)
+            for step in range(game_rules()['questions_per_round'])]
+
+
+def duel_score(doc, username):
+    """How many the member got right, or None when they have not played."""
+    answers = (doc.get('answers') or {}).get(username)
+
+    if answers is None:
+        return None
+
+    bank = GAME_BANK[doc['game']]['questions']
+    right = 0
+
+    for position, index in enumerate(doc.get('questions') or []):
+        if position < len(answers) and answers[position] == bank[index]['answer']:
+            right += 1
+
+    return right
+
+
+def duel_public(doc, me):
+    """One duel, as the signed-in member reads it."""
+    challenger = doc.get('challenger')
+    opponent = doc.get('opponent')
+    other = opponent if me == challenger else challenger
+
+    return {
+        "duel_id": doc.get('duel_id'),
+        "game": doc.get('game'),
+        "game_title": GAME_BANK.get(doc.get('game'), {}).get('title', doc.get('game')),
+        "challenger": challenger,
+        "opponent": opponent,
+        "other": other,
+        "i_am_challenger": me == challenger,
+        "status": doc.get('status'),
+        "questions": game_rules()['questions_per_round'],
+        "my_score": duel_score(doc, me),
+        "other_score": duel_score(doc, other),
+        "i_answered": (doc.get('answers') or {}).get(me) is not None,
+        "they_answered": (doc.get('answers') or {}).get(other) is not None,
+        "winner": doc.get('winner'),
+        "created_at": iso_utc(doc.get('created_at')) if doc.get('created_at') else None,
+        "finished_at": iso_utc(doc.get('finished_at')) if doc.get('finished_at') else None,
+    }
+
+
+def duel_by_id(duel_id):
+    if not duel_id:
+        return None
+
+    return mongo.db[DUELS_COLLECTION].find_one({"duel_id": duel_id})
+
+
+def settle_duel(doc):
+    """Close a duel once both players have answered."""
+    answers = doc.get('answers') or {}
+    challenger = doc.get('challenger')
+    opponent = doc.get('opponent')
+
+    if challenger not in answers or opponent not in answers:
+        return doc
+
+    mine = duel_score(doc, challenger)
+    theirs = duel_score(doc, opponent)
+
+    winner = None
+    if mine > theirs:
+        winner = challenger
+    elif theirs > mine:
+        winner = opponent
+
+    mongo.db[DUELS_COLLECTION].update_one(
+        {"duel_id": doc['duel_id']},
+        {"$set": {"status": "finished", "winner": winner, "finished_at": utc_now()}}
+    )
+
+    doc['status'] = 'finished'
+    doc['winner'] = winner
+    doc['finished_at'] = utc_now()
+
+    return doc
+
+
+@app.route('/api/community/duels', methods=['GET', 'POST', 'OPTIONS'])
+def community_duels():
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        if request.method == 'GET':
+
+            rows = list(mongo.db[DUELS_COLLECTION]
+                        .find({"$or": [{"challenger": me}, {"opponent": me}]})
+                        .sort('created_at', -1).limit(30))
+
+            duels = [duel_public(row, me) for row in rows]
+
+            waiting = [d for d in duels
+                       if d['status'] == 'pending' and d['opponent'] == me]
+            mine_to_play = [d for d in duels
+                            if d['status'] == 'active' and not d['i_answered']]
+
+            return jsonify({
+                "status": "success",
+                "duels": duels,
+                "pending_for_me": len(waiting),
+                "to_play": len(mine_to_play)
+            }), 200
+
+        data = request.get_json(silent=True) or {}
+        opponent = str(data.get('opponent') or '').strip()
+        game = str(data.get('game') or 'guess_the_place').strip()
+
+        if not opponent:
+
+            return jsonify({
+                "status": "error",
+                "message": "Write the username you want to challenge."
+            }), 400
+
+        if opponent.lower() == me.lower():
+
+            return jsonify({
+                "status": "error",
+                "message": "You cannot challenge yourself."
+            }), 400
+
+        if game not in GAME_BANK:
+
+            return jsonify({
+                "status": "error",
+                "message": "That game does not exist."
+            }), 404
+
+        other = mongo.db.users.find_one({"username": opponent})
+
+        if not other:
+
+            return jsonify({
+                "status": "error",
+                "message": "No member with that username."
+            }), 404
+
+        opponent = other.get('username')
+
+        open_duel = mongo.db[DUELS_COLLECTION].find_one({
+            "game": game,
+            "status": {"$in": ["pending", "active"]},
+            "$or": [
+                {"challenger": me, "opponent": opponent},
+                {"challenger": opponent, "opponent": me}
+            ]
+        })
+
+        if open_duel:
+
+            return jsonify({
+                "status": "error",
+                "message": "You already have a duel with this member in play.",
+                "duel": duel_public(open_duel, me)
+            }), 409
+
+        duel_id = 'duel_' + uuid.uuid4().hex
+
+        doc = {
+            "duel_id": duel_id,
+            "game": game,
+            "challenger": me,
+            "opponent": opponent,
+            "questions": duel_questions_for(game, duel_id),
+            "status": "pending",
+            "answers": {},
+            "winner": None,
+            "created_at": utc_now(),
+            "finished_at": None
+        }
+
+        mongo.db[DUELS_COLLECTION].insert_one(doc)
+
+        return jsonify({
+            "status": "success",
+            "duel": duel_public(doc, me)
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route('/api/community/duels/<duel_id>', methods=['GET', 'OPTIONS'])
+def community_duel(duel_id):
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in first."
+            }), 401
+
+        doc = duel_by_id(duel_id)
+
+        if not doc or me not in (doc.get('challenger'), doc.get('opponent')):
+
+            return jsonify({
+                "status": "error",
+                "message": "That duel is not yours."
+            }), 404
+
+        out = duel_public(doc, me)
+
+        # the questions stay hidden until this member has answered, so the
+        # answers cannot be looked up before playing
+        if doc.get('status') == 'active' and not out['i_answered']:
+
+            bank = GAME_BANK[doc['game']]['questions']
+            out['round'] = [{
+                "question": bank[index]['question'],
+                "options": list(bank[index]['options'])
+            } for index in (doc.get('questions') or [])]
+
+        return jsonify({"status": "success", "duel": out}), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route('/api/community/duels/<duel_id>/accept', methods=['POST', 'OPTIONS'])
+def accept_duel(duel_id):
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({"status": "error", "message": "Sign in first."}), 401
+
+        doc = duel_by_id(duel_id)
+
+        if not doc or doc.get('opponent') != me:
+
+            return jsonify({
+                "status": "error",
+                "message": "This challenge is not waiting for you."
+            }), 404
+
+        if doc.get('status') != 'pending':
+
+            return jsonify({
+                "status": "error",
+                "message": "This duel already moved on.",
+                "duel": duel_public(doc, me)
+            }), 409
+
+        mongo.db[DUELS_COLLECTION].update_one(
+            {"duel_id": duel_id},
+            {"$set": {"status": "active", "accepted_at": utc_now()}}
+        )
+
+        doc['status'] = 'active'
+
+        return jsonify({"status": "success", "duel": duel_public(doc, me)}), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route('/api/community/duels/<duel_id>/decline', methods=['POST', 'OPTIONS'])
+def decline_duel(duel_id):
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({"status": "error", "message": "Sign in first."}), 401
+
+        doc = duel_by_id(duel_id)
+
+        if not doc or me not in (doc.get('challenger'), doc.get('opponent')):
+
+            return jsonify({
+                "status": "error",
+                "message": "That duel is not yours."
+            }), 404
+
+        if doc.get('status') not in ('pending', 'active'):
+
+            return jsonify({
+                "status": "error",
+                "message": "This duel already moved on."
+            }), 409
+
+        mongo.db[DUELS_COLLECTION].update_one(
+            {"duel_id": duel_id},
+            {"$set": {"status": "declined", "declined_by": me, "finished_at": utc_now()}}
+        )
+
+        doc['status'] = 'declined'
+
+        return jsonify({"status": "success", "duel": duel_public(doc, me)}), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
+@app.route('/api/community/duels/<duel_id>/answer', methods=['POST', 'OPTIONS'])
+def answer_duel(duel_id):
+
+    try:
+
+        if request.method == 'OPTIONS':
+
+            return ('', 204)
+
+        me = actor_username()
+
+        if not me:
+
+            return jsonify({"status": "error", "message": "Sign in first."}), 401
+
+        doc = duel_by_id(duel_id)
+
+        if not doc or me not in (doc.get('challenger'), doc.get('opponent')):
+
+            return jsonify({
+                "status": "error",
+                "message": "That duel is not yours."
+            }), 404
+
+        if doc.get('status') != 'active':
+
+            return jsonify({
+                "status": "error",
+                "message": "This duel is not open for answers."
+            }), 409
+
+        if (doc.get('answers') or {}).get(me) is not None:
+
+            return jsonify({
+                "status": "error",
+                "message": "You already answered this duel.",
+                "duel": duel_public(doc, me)
+            }), 409
+
+        data = request.get_json(silent=True) or {}
+        answers = data.get('answers')
+        bank = GAME_BANK[doc['game']]['questions']
+        round_indexes = doc.get('questions') or []
+
+        if not isinstance(answers, list) or len(answers) != len(round_indexes):
+
+            return jsonify({
+                "status": "error",
+                "message": "Send one answer for each question."
+            }), 400
+
+        picked = []
+
+        for position, raw in enumerate(answers):
+
+            if isinstance(raw, bool) or not isinstance(raw, int):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Each answer is the number of an option."
+                }), 400
+
+            if raw < 0 or raw >= len(bank[round_indexes[position]]['options']):
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Each answer is the number of an option."
+                }), 400
+
+            picked.append(raw)
+
+        answers_now = dict(doc.get('answers') or {})
+        answers_now[me] = picked
+
+        mongo.db[DUELS_COLLECTION].update_one(
+            {"duel_id": duel_id},
+            {"$set": {"answers": answers_now}}
+        )
+
+        doc = duel_by_id(duel_id) or doc
+        doc = settle_duel(doc)
+
+        return jsonify({
+            "status": "success",
+            "duel": duel_public(doc, me)
+        }), 200
+
+    except Exception as e:
+
+        return server_error(e)
+
+
 @app.route(
     '/api/community/games',
     methods=['GET', 'OPTIONS']
