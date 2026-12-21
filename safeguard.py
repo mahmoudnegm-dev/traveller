@@ -234,7 +234,10 @@ def install_safeguard(main):
         caller on g.current_user exactly as the rest of the API expects.
         """
         if request.method == 'OPTIONS':
-            return None, None
+            # A browser asks before it sends the real call. The answer has to
+            # be a 2xx or the browser refuses the request outright, so this
+            # returns an empty 200 and the CORS layer adds its headers.
+            return None, ('', 200)
         token, source = main.request_token()
         payload = main.read_auth_token(token)
         if not payload:
