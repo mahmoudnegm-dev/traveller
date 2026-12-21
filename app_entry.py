@@ -20,6 +20,7 @@ install_dm_rooms(
     main.get_community_joined_at,
     main.room_kind_of,
     main.actor_username,
+    main,
 )
 
 app = main.app
