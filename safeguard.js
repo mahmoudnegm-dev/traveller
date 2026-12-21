@@ -562,8 +562,11 @@
       loc.last_update_at ? fmtDate(loc.last_update_at) : t('No location received yet'),
       loc.stale ? t('Stale - current location unavailable') : null,
       loc.stale ? 'warn' : ''));
-    box.appendChild(tile('Next check-in',
-      overview.checkin && overview.checkin.due_at ? fmtDate(overview.checkin.due_at) : t('None yet'),
+    // The schedule is on the session; a check-in row only exists once one is
+    // due. Showing "None yet" while a check-in is scheduled would be wrong.
+    var nextCheckin = (overview.checkin && overview.checkin.due_at)
+      || (session && session.next_checkin_at) || null;
+    box.appendChild(tile('Next check-in', nextCheckin ? fmtDate(nextCheckin) : t('None yet'),
       overview.checkin ? overview.checkin.status : null));
     box.appendChild(tile('Trusted contacts',
       (overview.trusted_contacts.total || 0) + ' / ' + (overview.trusted_contacts.verified || 0),
@@ -586,7 +589,9 @@
       return;
     }
     if (!checkin) {
-      card.appendChild(el('p', 'empty', esc(t('None yet'))));
+      card.appendChild(el('p', 'empty', esc(session && session.next_checkin_at
+        ? t('Next check-in') + ': ' + fmtDate(session.next_checkin_at)
+        : t('None yet'))));
       return;
     }
     var label = { pending: 'Check-in due', reminded: 'Check-in due', confirmed: 'Confirmed',
