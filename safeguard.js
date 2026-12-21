@@ -6,7 +6,18 @@
 (function () {
   'use strict';
 
-  var API = 'https://traveller-kappa-beige.vercel.app';
+  // The API base. On the live site the pages are static files on the site's
+  // host and the API is the traveller deployment; on a preview deployment the
+  // pages and the API are the same origin, so the preview tests itself
+  // instead of calling production.
+  var API = (function () {
+    var host = (location.hostname || '').toLowerCase();
+    if (host.indexOf('smart-ai.runasp.net') >= 0) {
+      return 'https://traveller-kappa-beige.vercel.app';
+    }
+    if (host.indexOf('vercel.app') >= 0) return location.origin;
+    return 'https://traveller-kappa-beige.vercel.app';
+  })();
   var TOKEN_KEY = 'st_token';
   var LANG_KEY = 'st_lang';
   var QUEUE_KEY = 'sg_location_queue';
