@@ -232,7 +232,14 @@ def test_the_following_feed_is_only_the_people_you_follow(client):
 
     assert client.get('/api/community/feed?scope=nope',
                       headers=auth(me)).status_code == 400
-    assert client.get('/api/community/feed').status_code == 401
+
+    # A guest still reads the public feed - that is what the Community page asks
+    # for before anyone signs in - but a personal scope is refused rather than
+    # answered with everybody's posts.
+    assert client.get('/api/community/feed').status_code == 200
+    assert client.get('/api/community/feed?scope=following').status_code == 401
+    assert client.get('/api/community/feed?scope=saved').status_code == 401
+    assert client.get('/api/community/feed?scope=mine').status_code == 401
 
 
 # ------------------------------------------------------------------ notifications
@@ -536,12 +543,29 @@ def test_the_feed_can_be_narrowed_to_one_kind(client):
 def test_every_composer_kind_is_accepted_and_story_is_not_a_feed_kind(client):
     writer = make_user('composer')
 
-    for kind in ('experience', 'recommendation', 'itinerary', 'review'):
+    for kind in ('experience', 'recommendation', 'itinerary'):
 
         made = post(client, writer, body='written as ' + kind, kind=kind)
 
         assert made.status_code == 201, kind
         assert made.get_json()['data']['kind'] == kind
+
+    # A review is about a place the site holds, with a rating: that is the whole
+    # point of the kind, so it is written with one rather than as free text.
+    place_id = main.places_index()['places'][0]['id']
+
+    bare = post(client, writer, body='no place, no stars', kind='review')
+
+    assert bare.status_code == 400
+    assert bare.get_json()['field'] == 'place_id'
+
+    reviewed = client.post('/api/community/posts', headers=auth(writer), json={
+        'kind': 'review', 'body': 'a proper review', 'title': 'Aswan',
+        'place_id': place_id, 'rating': 5
+    })
+
+    assert reviewed.status_code == 201
+    assert reviewed.get_json()['data']['kind'] == 'review'
 
     # A tip is advice other people act on, so it stays verified-only.
     assert post(client, writer, body='a tip', kind='tip').status_code == 403

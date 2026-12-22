@@ -284,16 +284,12 @@ def test_an_upstream_error_never_carries_a_key(client, monkeypatch, caplog):
 # ------------------------------------------------------ every guarded route
 
 @pytest.mark.parametrize('method,path', [
-    ('get', '/api/community/posts'),
     ('post', '/api/community/posts'),
-    ('get', '/api/community/posts/' + POST_ID),
     ('delete', '/api/community/posts/' + POST_ID),
-    ('get', '/api/community/posts/' + POST_ID + '/comments'),
     ('post', '/api/community/posts/' + POST_ID + '/comments'),
     ('delete', '/api/community/posts/' + POST_ID + '/comments/' + POST_ID),
     ('post', '/api/community/posts/' + POST_ID + '/react'),
     ('get', '/api/community/stories'),
-    ('get', '/api/community/feed'),
     ('get', '/api/community/notifications'),
     ('post', '/api/community/notifications/read'),
     ('post', '/api/community/follow/mona'),
@@ -327,6 +323,23 @@ def test_a_guarded_route_refuses_an_anonymous_caller(client, method, path):
 
     assert response.status_code == 401, (path, response.status_code)
     assert response.get_json()['code'] == 'auth_required'
+
+
+# The public reads in the same area answer a guest on purpose: the Community
+# page renders for visitors before anyone signs in (checked against the live
+# API, which answers 200 to a guest on /api/community/feed). What a guest may
+# not do is ask for somebody's own view of it.
+def test_a_guest_reads_the_public_forum_but_not_a_personal_scope(client):
+    for path in ('/api/community/posts', '/api/community/feed',
+                 '/api/community/posts/' + POST_ID,
+                 '/api/community/posts/' + POST_ID + '/comments'):
+        answer = client.get(path)
+        assert answer.status_code != 401, (path, answer.status_code)
+
+    for scope in ('following', 'saved', 'mine'):
+        answer = client.get('/api/community/feed?scope=' + scope)
+        assert answer.status_code == 401, (scope, answer.status_code)
+        assert answer.get_json()['code'] == 'auth_required'
 
 
 # ---------------------------------------------------------------- indexes

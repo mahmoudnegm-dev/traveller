@@ -208,6 +208,16 @@ try:
 except Exception:
     fs = None
 
+# Retrying a write must not write twice. A client that sends Idempotency-Key on a
+# POST/PUT/PATCH/DELETE gets the first answer back instead of a second record, and
+# a key reused with a different body is refused. Requests without the header
+# behave exactly as before, so no existing page changes.
+try:
+    import idempotency as _idempotency
+    _idempotency.install(app, mongo)
+except Exception as _idem_error:  # a broken reservation table must not stop the API
+    app.logger.warning('idempotency not installed: %s', _idem_error)
+
 
 # ============================================================
 # 4. AI CONFIGURATION
@@ -2634,6 +2644,11 @@ def require_signed_in_user():
 def actor_username():
     """
     Username of the signed-in user, set by the guard above.
+
+    A public read does not run that guard, so g.current_user is empty there even
+    when a valid token came with the request. Falling back to optional_viewer()
+    means "saved posts", "my posts" and "who wrote this" answer for the reader
+    who is signed in, instead of quietly answering as a stranger.
     """
     user = getattr(
         g,
@@ -2642,7 +2657,13 @@ def actor_username():
     )
 
     if not user:
-        return None
+        try:
+            return optional_viewer() or None
+        except Exception:
+            return None
+
+    if not isinstance(user, dict):
+        return str(user) or None
 
     return user.get('username')
 
@@ -9103,7 +9124,11 @@ def visible_post_query():
     # Room posts live in their room, not in the public feed.
     query = {"room": None}
 
-    viewer = getattr(g, 'current_user', None)
+    # optional_viewer() answers with the reader's name when a valid token came
+    # with this public request, and an empty string otherwise.
+    viewer_name = optional_viewer()
+
+    viewer = mongo.db.users.find_one({'username': viewer_name}) if viewer_name else None
 
     if not viewer:
 
@@ -9117,29 +9142,35 @@ def visible_post_query():
 
     query["$or"] = [
         {"hidden": {"$ne": True}},
-        {"username": viewer.get('username')}
+        {"username": viewer_name}
     ]
 
     return query
 
 
 def hidden_from_viewer(post):
-    """True when this post has to look missing to whoever is reading."""
+    """True when this post has to look missing to whoever is reading.
+
+    The reader is resolved the same way the listing resolves them, so a post
+    hidden by a moderator stays readable to its author on its own page too.
+    """
     if not post.get('hidden'):
 
         return False
 
-    viewer = getattr(g, 'current_user', None)
+    name = actor_username()
 
-    if not viewer:
+    if not name:
 
         return True
 
-    if is_admin(viewer):
+    viewer = mongo.db.users.find_one({'username': name})
+
+    if viewer and is_admin(viewer):
 
         return False
 
-    return post.get('username') != viewer.get('username')
+    return post.get('username') != name
 
 
 @app.route(
@@ -10589,6 +10620,52 @@ NOTIFICATION_KINDS = (
 
 NOTIFICATION_ALWAYS = ('announcement',)
 
+# The four switches the app shows. Each one is a group of the kinds above, so a
+# person can turn off "community activity" without muting fifteen things one at
+# a time. Every kind belongs to exactly one group, and the group a kind lives in
+# is the switch that silences it - which is why the groups are checked against
+# the kind list by the suite.
+#
+# Trips has no server kind yet: a trip reminder is scheduled on the phone, not
+# written here. It stays in the list so the screen and the API agree, and the
+# day a trip notification exists it is added to that group.
+NOTIFICATION_CATEGORIES = (
+    ('messages', (
+        'message',
+        'group_added',
+        'group_joined',
+        'group_removed',
+        'group_role',
+        'group_invite',
+        'group_join_approved',
+        'game_invite'
+    )),
+    ('community', (
+        'follow',
+        'reaction',
+        'comment',
+        'reply',
+        'mention',
+        'repost',
+        'story_reaction',
+        'group_review',
+        'friend_request',
+        'friend_accepted',
+        'contest_result',
+        'contest_announcement',
+        'challenge_complete',
+        'challenge_new',
+        'challenge_ending',
+        'achievement'
+    )),
+    ('safety', (
+        'appeal_result',
+    )),
+    ('trips', ())
+)
+
+CATEGORY_KINDS = dict(NOTIFICATION_CATEGORIES)
+
 # A saved post is private to the account that saved it. One row per person per
 # post, enforced by a unique index rather than by hoping the page asks once.
 SAVED_COLLECTION = 'community_saved_posts'
@@ -10709,6 +10786,47 @@ def notification_prefs(username):
         kind: (stored.get(kind) is not False)
         for kind in NOTIFICATION_KINDS
     }
+
+
+def category_prefs(username):
+    """The four switches, worked out from the kinds they stand for.
+
+    A switch is on when anything inside it is on, so turning one kind off by
+    hand never makes its switch lie.
+    """
+
+    kinds = notification_prefs(username)
+
+    return {
+        name: (all(kinds.get(kind, True) for kind in group) if group else True)
+        for name, group in NOTIFICATION_CATEGORIES
+    }
+
+
+def category_changes(wanted):
+    """The per-kind writes one category change means.
+
+    An announcement is the platform speaking and is never touched, even when
+    the group it would belong to is switched off.
+    """
+
+    changes = {}
+
+    for name, group in NOTIFICATION_CATEGORIES:
+
+        if name not in wanted:
+            continue
+
+        value = bool(wanted[name])
+
+        for kind in group:
+
+            if kind in NOTIFICATION_ALWAYS:
+                continue
+
+            changes['notification_prefs.' + kind] = value
+
+    return changes
 
 
 def notification_allowed(username, kind):
@@ -13039,10 +13157,19 @@ def saved_plan(plan_id):
 
         if request.method == 'GET':
 
-            return jsonify({
+            answer = jsonify({
                 "status": "success",
                 "data": build_plan_response(plan)
-            }), 200
+            })
+
+            # The tag names this revision, so a page that edits the plan can say
+            # which one it started from.
+            tag = _idempotency.etag_of(plan)
+
+            if tag:
+                answer.headers['ETag'] = tag
+
+            return answer, 200
 
         if request.method == 'DELETE':
 
@@ -13056,6 +13183,13 @@ def saved_plan(plan_id):
                 }
             }), 200
 
+        # A page that sends If-Match is telling us which revision it edited. If
+        # the row moved on, the edit is refused instead of overwriting the newer
+        # one. A page that sends nothing keeps working exactly as before.
+        if not _idempotency.version_ok(plan, request.headers.get('If-Match')):
+
+            return _idempotency.version_error()
+
         fields, error = read_plan_body()
 
         if error:
@@ -13066,22 +13200,33 @@ def saved_plan(plan_id):
         if blocked:
             return blocked
 
+        changes = {
+            "title": fields['title'],
+            "request": fields['request'],
+            "plan": fields['plan'],
+            "updated_at": utc_now()
+        }
+
+        changes.update(_idempotency.bump(plan))
+
         mongo.db.community_plans.update_one(
             {"_id": plan['_id']},
-            {"$set": {
-                "title": fields['title'],
-                "request": fields['request'],
-                "plan": fields['plan'],
-                "updated_at": utc_now()
-            }}
+            {"$set": changes}
         )
 
         updated = mongo.db.community_plans.find_one({"_id": plan['_id']})
 
-        return jsonify({
+        answer = jsonify({
             "status": "success",
             "data": build_plan_response(updated)
-        }), 200
+        })
+
+        new_tag = _idempotency.etag_of(updated)
+
+        if new_tag:
+            answer.headers['ETag'] = new_tag
+
+        return answer, 200
 
     except Exception as e:
 
@@ -13495,11 +13640,21 @@ def community_feed():
 
         scope = (request.args.get('scope') or 'everyone').strip()
 
-        # A visitor with no account reads the public feed and nothing
-        # narrower: the personal scopes are not theirs to ask for.
-        if not me:
+        # A visitor with no account reads the public feed and nothing narrower.
+        # Asking for a personal scope is answered, not quietly swapped for the
+        # public one: a page that thinks it is showing "following" must not be
+        # handed everybody's posts.
+        if not me and scope != 'everyone':
 
-            scope = 'everyone'
+            # A guest reads the public feed, which is what the Community page
+            # asks for before anyone signs in. A personal scope is refused
+            # rather than quietly swapped for the public one: a page that thinks
+            # it is showing "following" must not be handed everybody's posts.
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to read this feed.",
+                "code": "auth_required"
+            }), 401
 
         if scope not in ('everyone', 'following', 'mine', 'saved'):
 
@@ -13601,7 +13756,16 @@ def community_feed():
         # page by name still works: that is a choice, not a surprise.
         if scope != 'mine' and not author:
 
-            muted = muted_usernames(getattr(g, 'current_user', None))
+            reader = getattr(g, 'current_user', None)
+
+            if not reader:
+
+                # Public read: the mute list belongs to whoever the token names.
+                who = actor_username()
+
+                reader = mongo.db.users.find_one({'username': who}) if who else None
+
+            muted = muted_usernames(reader)
 
             if muted:
                 query = {"$and": [query, {"username": {"$nin": muted}}]}
@@ -19288,6 +19452,15 @@ def follow_closed_to(follower, target):
 def profile_closed_to(name, target=None):
     """True when the reader may only see the name and the picture."""
     viewer = getattr(g, 'current_user', None)
+
+    if not viewer:
+
+        # A public read carries no guard, so the reader is resolved from the
+        # token here. Without it a follower would be treated as a stranger.
+        reader = actor_username()
+
+        viewer = mongo.db.users.find_one({'username': reader}) if reader else None
+
     viewer_name = (viewer or {}).get('username')
 
     if target is None:
@@ -29602,12 +29775,52 @@ def notification_prefs_route():
             "status": "success",
             "kinds": list(NOTIFICATION_KINDS),
             "always": list(NOTIFICATION_ALWAYS),
+            "categories": category_prefs(me),
+            "category_kinds": {
+                name: list(group) for name, group in NOTIFICATION_CATEGORIES
+            },
             "prefs": notification_prefs(me)
         }), 200
 
     data = request.get_json(silent=True) or {}
 
     wanted = data.get('prefs')
+    wanted_categories = data.get('categories')
+
+    if wanted_categories is not None:
+
+        if not isinstance(wanted_categories, dict) or not wanted_categories:
+
+            return jsonify({
+                "status": "error",
+                "message": "Send the switches you want to change.",
+                "field": "categories"
+            }), 400
+
+        names = dict(NOTIFICATION_CATEGORIES)
+
+        for name in wanted_categories:
+
+            if name not in names:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "Unknown switch: " + str(name),
+                    "field": "categories"
+                }), 400
+
+        changes = category_changes(wanted_categories)
+
+        mongo.db.users.update_one(
+            {"username": me},
+            {"$set": changes}
+        )
+
+        return jsonify({
+            "status": "success",
+            "categories": category_prefs(me),
+            "prefs": notification_prefs(me)
+        }), 200
 
     if not isinstance(wanted, dict) or not wanted:
 
@@ -29646,6 +29859,7 @@ def notification_prefs_route():
 
     return jsonify({
         "status": "success",
+        "categories": category_prefs(me),
         "prefs": notification_prefs(me)
     }), 200
 
@@ -32710,6 +32924,28 @@ def official_extra_places():
     except Exception:
 
         rows = []
+
+    # A row with no governorate cannot be served: every listing is asked for one
+    # governorate, so such a row would be in the index and reachable by nothing.
+    # It is kept out of the merge instead of sitting there invisible.
+    rows = [row for row in rows if str(row.get('governorate') or '').strip()]
+
+    # A row without a category is still a real place: the ministry list carries
+    # the type, not our category vocabulary. It is filled from the type so the
+    # counts and every reader see one field rather than a KeyError.
+    for row in rows:
+
+        if not row.get('category'):
+
+            row['category'] = row.get('type') or ''
+
+        if not row.get('verification'):
+
+            row['verification'] = 'official'
+
+        if not row.get('also_types'):
+
+            row['also_types'] = []
 
     OFFICIAL_PLACES_CACHE['rows'] = rows
 

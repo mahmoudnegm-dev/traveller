@@ -29,7 +29,8 @@ PLACE_FIELDS = {
     'type_source', 'offshore', 'governorate', 'nearest_governorate',
     'boundary_attached', 'lat', 'lon', 'nearest_city', 'nearest_city_ar',
     'nearest_city_km', 'boundary_km', 'source', 'source_id', 'license',
-    'verification', 'description', 'price',
+    'verification', 'description', 'description_en', 'description_ar',
+    'photo', 'price',
 }
 
 
@@ -100,7 +101,9 @@ def test_a_governorate_comes_back_by_key_by_english_name_and_by_arabic_name(clie
     by_english = listing(client, governorate='South Sinai')
     by_arabic = listing(client, governorate='جنوب سيناء')
 
-    assert by_key['total'] == by_english['total'] == by_arabic['total'] == 360
+    # The counts below include the official places merged from
+    # data/official_places_added.json; the base index alone is smaller.
+    assert by_key['total'] == by_english['total'] == by_arabic['total'] == 361
     assert by_key['governorate']['name_ar'] == 'جنوب سيناء'
 
 
@@ -119,14 +122,16 @@ def test_the_governorate_is_required_and_must_be_known(client):
 def test_luxor_returns_every_type_it_holds_not_only_its_tombs(client):
     body = listing(client, governorate='EG-LX')
 
-    assert body['total'] == 877
-    assert body['counts']['in_governorate'] == 877
-    assert body['counts']['layers'] == {'places': 875, 'natural': 2}
+    # The counts below include the official places merged from
+    # data/official_places_added.json; the base index alone is smaller.
+    assert body['total'] == 879
+    assert body['counts']['in_governorate'] == 879
+    assert body['counts']['layers'] == {'places': 877, 'natural': 2}
 
     types = body['counts']['types']
     assert types['heritage'] == 800
     assert types['attraction'] == 63
-    assert types['museum'] == 11
+    assert types['museum'] == 13  # two of the merged official rows are Luxor museums
     assert types['religious'] == 7
     assert types['camping'] == 2
     assert types['beach'] == 1
@@ -136,11 +141,13 @@ def test_luxor_returns_every_type_it_holds_not_only_its_tombs(client):
 def test_the_category_counts_of_a_governorate_add_up_to_its_total(client):
     body = listing(client, governorate='EG-C')
 
-    assert body['total'] == 347
-    assert sum(body['counts']['categories'].values()) == 347
+    # The counts below include the official places merged from
+    # data/official_places_added.json; the base index alone is smaller.
+    assert body['total'] == 366
+    assert sum(body['counts']['categories'].values()) == 366
     assert body['counts']['categories']['attraction'] == 86
-    assert body['counts']['categories']['museum'] == 69
-    assert body['counts']['layers'] == {'places': 312, 'natural': 35}
+    assert body['counts']['categories']['museum'] == 81
+    assert body['counts']['layers'] == {'places': 331, 'natural': 35}
 
 
 def test_a_type_filter_returns_only_places_of_that_type(client):
@@ -210,19 +217,19 @@ def test_search_runs_inside_the_governorate_and_folds_the_arabic(client):
 def test_paging_walks_the_whole_governorate_without_hiding_anyone(client):
     first = listing(client, governorate='EG-C', per_page=10)
 
-    assert first['total'] == 347
-    assert first['pages'] == 35
+    assert first['total'] == 366
+    assert first['pages'] == 37
     assert len(first['places']) == 10
 
-    last = listing(client, governorate='EG-C', per_page=10, page=35)
+    last = listing(client, governorate='EG-C', per_page=10, page=37)
 
-    assert len(last['places']) == 7
-    assert last['total'] == 347
+    assert len(last['places']) == 6
+    assert last['total'] == 366
 
     beyond = listing(client, governorate='EG-C', per_page=10, page=99)
 
     assert beyond['places'] == []
-    assert beyond['total'] == 347
+    assert beyond['total'] == 366
 
 
 def test_a_huge_page_size_is_capped_and_says_so(client):
@@ -231,7 +238,7 @@ def test_a_huge_page_size_is_capped_and_says_so(client):
     assert body['per_page'] == 200
     assert body['per_page_capped'] is True
     assert len(body['places']) == 200
-    assert body['total'] == 347
+    assert body['total'] == 366
 
 
 def test_a_page_number_below_one_is_refused(client):
@@ -286,10 +293,13 @@ def test_every_place_carries_its_source_and_its_licence(client):
     body = listing(client, governorate='EG-LX', per_page=200)
 
     for place in body['places']:
-        assert place['source'] in ('OpenStreetMap', 'Wikidata')
+        # The official additions carry the ministry site as their source, so a
+        # place is traceable whether it came from the index or from the merge.
+        assert place['source'] in ('OpenStreetMap', 'Wikidata', 'egymonuments.gov.eg')
         assert place['source_id']
         assert place['license']
-        assert place['verification'] == 'unverified'
+        # The official additions are verified by the ministry list itself.
+        assert place['verification'] in ('unverified', 'official')
 
 
 def test_the_old_prices_are_an_extra_layer_not_the_index(client):
@@ -365,7 +375,10 @@ def test_the_index_itself_is_sound():
     index = main.places_index()
 
     ids = [place['id'] for place in index['places']]
-    assert len(ids) == len(set(ids)) == 4382
+    # 4382 rows in the index file plus the official places that carry a
+    # governorate (61 of the 98 in the ministry list do not, and a row no
+    # governorate listing can reach is kept out of the index).
+    assert len(ids) == len(set(ids)) == 4419
 
     known = {row['key'] for row in index['governorates']}
     types = {row['key'] for row in index['types']}
@@ -431,10 +444,10 @@ def test_the_layer_filter_narrows_and_the_two_layers_add_up(client):
     natural = listing(client, governorate='EG-JS', layer='natural')
     both = listing(client, governorate='EG-JS', layer='places,natural')
 
-    assert whole['total'] == 360
-    assert places['total'] == 179
+    assert whole['total'] == 361
+    assert places['total'] == 180
     assert natural['total'] == 181
-    assert both['total'] == 360
+    assert both['total'] == 361
     assert places['total'] + natural['total'] == whole['total']
 
     for place in places['places']:
