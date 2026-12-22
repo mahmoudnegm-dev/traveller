@@ -25832,42 +25832,56 @@ QUIZ_QUESTIONS = [
     {
         "question": "Which sea does Alexandria sit on?",
         "options": ["The Red Sea", "The Mediterranean", "The Dead Sea", "The Black Sea"],
+        "question_ar": "الإسكندرية على أنهي بحر؟",
+        "options_ar": ["البحر الأحمر", "البحر المتوسط", "البحر الميت", "البحر الأسود"],
         "answer": 1,
         "place": "Alexandria"
     },
     {
         "question": "Which Egyptian city holds the temples of Karnak?",
         "options": ["Aswan", "Luxor", "Cairo", "Hurghada"],
+        "question_ar": "أنهي مدينة مصرية فيها معابد الكرنك؟",
+        "options_ar": ["أسوان", "الأقصر", "القاهرة", "الغردقة"],
         "answer": 1,
         "place": "Luxor"
     },
     {
         "question": "Which is the highest mountain in Africa?",
         "options": ["Kilimanjaro", "Mount Kenya", "Toubkal", "Ras Dashen"],
+        "question_ar": "إيه أعلى جبل في أفريقيا؟",
+        "options_ar": ["كليمنجارو", "جبل كينيا", "توبقال", "راس داشن"],
         "answer": 0,
         "place": "Tanzania"
     },
     {
         "question": "Marrakesh is in which country?",
         "options": ["Morocco", "Tunisia", "Algeria", "Egypt"],
+        "question_ar": "مراكش في أنهي بلد؟",
+        "options_ar": ["المغرب", "تونس", "الجزائر", "مصر"],
         "answer": 0,
         "place": "Morocco"
     },
     {
         "question": "What is the currency of Turkey?",
         "options": ["The lira", "The dirham", "The dinar", "The shekel"],
+        "question_ar": "إيه عملة تركيا؟",
+        "options_ar": ["الليرة", "الدرهم", "الدينار", "الشيكل"],
         "answer": 0,
         "place": "Turkey"
     },
     {
         "question": "Which Egyptian oasis lies in the Western Desert?",
         "options": ["Siwa", "Dahab", "Hurghada", "Rosetta"],
+        "question_ar": "أنهي واحة مصرية في الصحرا الغربية؟",
+        "options_ar": ["سيوة", "دهب", "الغردقة", "رشيد"],
         "answer": 0,
         "place": "Siwa"
     },
     {
         "question": "What is the capital of Jordan?",
         "options": ["Amman", "Aqaba", "Irbid", "Madaba"],
+        "question_ar": "إيه عاصمة الأردن؟",
+        "options_ar": ["عمّان", "العقبة", "إربد", "مادبا"],
         "answer": 0,
         "place": "Jordan"
     }
@@ -25914,11 +25928,18 @@ def today_quiz():
                 "day": day
             })
 
+        # The question is written in both languages; the screen asks for the
+        # one it is showing. A question without Arabic falls back to English
+        # rather than showing nothing.
+        want_arabic = (request.args.get('lang') or '').lower().startswith('ar')
+        words = question.get('question_ar') if want_arabic else None
+        choices = question.get('options_ar') if want_arabic else None
+
         return jsonify({
             "status": "success",
             "day": day,
-            "question": question["question"],
-            "options": question["options"],
+            "question": words or question["question"],
+            "options": choices or question["options"],
             "place": question["place"],
             "points": QUIZ_POINTS,
             # The answer stays on the server until this person has answered.
