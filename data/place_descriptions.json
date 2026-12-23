@@ -2214,6 +2214,76 @@
    ],
    "official_page_url": null,
    "official_page_url_en": "https://en.wikipedia.org/wiki/KV55"
+  },
+  {
+   "place_id": "wd-Q101583",
+   "name_en": "Thebes",
+   "name_ar": "طيبة",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_en_2lines": "Waset, the ancient Egyptian capital on the Nile, whose ruins lie inside modern Luxor; it was the main city of the fourth Upper Egyptian nome and the capital for long periods.",
+   "description_ar_2lines": "واسِت، عاصمة مصر القديمة على النيل، وتقع أطلالها داخل مدينة الأقصر الحديثة، وكانت المدينة الرئيسية للإقليم الرابع بالصعيد وعاصمة البلاد فترات طويلة.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Thebes,_Egypt"
+  },
+  {
+   "place_id": "wd-Q3512385",
+   "name_en": "Tomb TT13",
+   "name_ar": "مقبرة شوروي",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_en_2lines": "The tomb of Shuroy, head of the brazier-bearers of Amun, at Dra' Abu el-Naga in the Theban Necropolis.",
+   "description_ar_2lines": "مقبرة شوروي، رئيس حاملي المجامر لآمون، في دراع أبو النجا بجبانة طيبة.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/TT13"
+  },
+  {
+   "place_id": "wd-Q3512393",
+   "name_en": "Tomb TT15",
+   "name_ar": "مقبرة تيتيكي",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_en_2lines": "The tomb of Tetiky, mayor of Thebes in the reign of Ahmose I, at Dra' Abu el-Naga.",
+   "description_ar_2lines": "مقبرة تيتيكي، عمدة طيبة في عهد أحمس الأول، في دراع أبو النجا.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/TT15"
+  },
+  {
+   "place_id": "wd-Q3512414",
+   "name_en": "Tomb TT26",
+   "name_ar": "مقبرة خنوم إم حب",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_en_2lines": "The tomb of the official Khnumemhab at El-Assasif in the Theban Necropolis.",
+   "description_ar_2lines": "مقبرة الموظف خنوم إم حب في العساسيف بجبانة طيبة.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/TT26"
+  },
+  {
+   "place_id": "wd-Q1485518",
+   "name_en": "Tomb TT39",
+   "name_ar": "مقبرة بويم رع",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_en_2lines": "The tomb of the official Puimre at El-Khokha in the Theban Necropolis.",
+   "description_ar_2lines": "مقبرة الموظف بويم رع في الخوخة بجبانة طيبة.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/TT39"
   }
  ]
 }
