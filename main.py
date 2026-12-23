@@ -17720,7 +17720,11 @@ LIVE_QUESTION_MARKERS = (
     'سعر', 'أسعار', 'اسعار', 'تذكرة', 'تذاكر', 'مواعيد', 'مفتوح', 'مقفول',
     'بكرة', 'النهاردة', 'حجز', 'متاح', 'شغال', 'مقفولة',
     'price', 'ticket', 'opening', 'hours', 'open', 'closed', 'today',
-    'tomorrow', 'available', 'book', 'schedule'
+    'tomorrow', 'available', 'book', 'schedule',
+    # a price, a phone number or a booking channel is never answered from memory
+    'رقم', 'تليفون', 'هاتف', 'اتصال', 'حجز فندق', 'فندق', 'ليلة', 'ينام',
+    'phone', 'telephone', 'contact', 'call', 'hotel', 'nightly', 'per night',
+    'booking', 'reservation', 'reserve', 'stay'
 )
 
 
@@ -17802,7 +17806,22 @@ ASSISTANT_SCOPE_RULE = (
     'as an approximation, not as a range, not paraphrased into "around" or "about". '
     'A rating without its source link is a rumour, not data. If the reader needs '
     'that figure, say the platform has no verified figure for it and send them to '
-    'the official page.'
+    'the official page. '
+    'A price or a contact detail may only come from the official source itself: the '
+    "place's own official site, the Ministry of Tourism or Antiquities, or the "
+    'official ticket portal. Never take a price, a phone number or any contact '
+    'detail from social media or a forum - Facebook, Instagram, TikTok, X, Reddit, '
+    'Telegram, a group post, a comment - and never present one as a booking number. '
+    'Never answer a price in a currency other than the one the reader chose; if a '
+    'conversion is shown, use the platform rate and say it is indicative. '
+    'Search before you refuse. When the platform data does not hold the fact, answer '
+    'from the search results you were given, name the source of each fact and link '
+    'it. Do not say that something is unavailable, unknown or unverified as a first '
+    'answer: only after a real search came back empty may you say so, and then name '
+    'what you searched and point to the official source. A hotel price or a booking '
+    'number is exactly the case where a real, named answer with its link is expected: '
+    'name the hotel or the official booking channel and give the price you found with '
+    'the link it came from, in the currency the reader chose.'
 )
 
 
@@ -18246,6 +18265,17 @@ def ai_forward(route):
         # in the question, its published hours and its official price, each with
         # its source. A question about right now is never answered from memory.
         notes = [ASSISTANT_SCOPE_RULE]
+
+        # The money the reader is looking at. A price in another currency is a
+        # price he cannot use, so the answer is pinned to his own.
+        _currency = str(data.get('currency') or 'EGP').strip().upper()[:6] or 'EGP'
+
+        notes.append(
+            'The reader\'s currency is %s. Every price you state must be in %s. If the '
+            'figure you found is in another currency, convert it with the platform rate '
+            'and say the converted figure is indicative, never hand back the foreign '
+            'number on its own.' % (_currency, _currency)
+        )
 
         if asks_live_state(asked):
 
@@ -35933,6 +35963,66 @@ def plan_cities_in_governorate(row):
             or str(city.get('governorate') or '').strip() in names]
 
 
+def plan_names_across_governorates():
+    """Name -> the set of governorates the index puts it in.
+
+    A name that appears in more than one governorate is not a place a plan can
+    stand behind: it is either a disambiguation or a name several places share.
+    """
+    try:
+
+        index = places_index()
+
+    except PlacesIndexMissing:
+
+        return {}
+
+    table = index.get('_plan_name_governorates')
+
+    if table is not None:
+
+        return table
+
+    table = {}
+
+    for place in index.get('places') or []:
+
+        for candidate in (place.get('name'), place.get('name_ar')):
+
+            folded = plan_fold(candidate)
+
+            if folded:
+
+                table.setdefault(folded, set()).add(place.get('governorate'))
+
+    index['_plan_name_governorates'] = table
+
+    return table
+
+
+PLAN_DISAMBIGUATION_WORDS = ('may refer to', 'can refer to', 'disambiguation',
+                             'قد يشير', 'قد تعني', 'توضيح')
+
+
+def plan_place_is_ambiguous(place):
+    """A record that names several places rather than one."""
+    text = ' '.join(str(place.get(key) or '') for key in ('name', 'name_ar', 'description'))
+
+    lowered = text.lower()
+
+    if any(word in lowered for word in PLAN_DISAMBIGUATION_WORDS):
+
+        return True
+
+    folded = plan_fold(place.get('name')) or plan_fold(place.get('name_ar'))
+
+    if not folded:
+
+        return True
+
+    return len(plan_names_across_governorates().get(folded) or ()) > 1
+
+
 def plan_index_places(governorate_row, limit=400):
     """Real places the index holds for one governorate, with no price claim.
 
@@ -35994,6 +36084,12 @@ def plan_index_places(governorate_row, limit=400):
             continue
 
         if place.get('lat') is None or place.get('lon') is None:
+
+            continue
+
+        # A disambiguation page, or a name the index puts in several governorates,
+        # is not one place and never becomes a stop.
+        if plan_place_is_ambiguous(place):
 
             continue
 
@@ -36103,6 +36199,87 @@ def plan_place_name(title):
     return text[:120]
 
 
+PLAN_AI_CURATE_SYSTEM = (
+    'You read search results and keep only the ones that name ONE real place a '
+    'visitor can go to. A list article, a guide, a tour-seller page, a city or '
+    'region page, a social media post, a forum thread or a booking aggregator is '
+    'not a place: drop it. When you are not sure, drop it. Answer with JSON only, '
+    'shaped like {"places":[{"name":"...","url":"..."}]}, and return an empty list '
+    'when nothing qualifies. Never write a place that is not in the results given '
+    'to you.'
+)
+
+
+def plan_ai_curate_places(governorate_row, rows, need):
+    """The names of real places inside one governorate, chosen by the model.
+
+    The model reads the results and says which of them name a place; the code
+    then proves each name against the index (coordinates inside the governorate).
+    A model assertion is never taken on its own.
+    """
+    if not rows or need <= 0:
+
+        return []
+
+    name = str((governorate_row or {}).get('name_en') or '')
+
+    listing = '\n'.join(
+        '%d. %s | %s | %s' % (index + 1, row.get('title') or '', row.get('link') or '',
+                              row.get('snippet') or '')
+        for index, row in enumerate(rows[:12])
+    )
+
+    question = ('Governorate: %s, Egypt.\n\nSearch results:\n%s\n\n'
+                'Return at most %d places.' % (name, listing, need))
+
+    try:
+
+        answer, _model = community_ai_text(PLAN_AI_CURATE_SYSTEM, question, max_tokens=700)
+
+    except Exception:
+
+        return []
+
+    if not answer:
+
+        return []
+
+    text = str(answer).strip()
+
+    start = text.find('{')
+
+    end = text.rfind('}')
+
+    if start < 0 or end <= start:
+
+        return []
+
+    try:
+
+        payload = json.loads(text[start:end + 1])
+
+    except ValueError:
+
+        return []
+
+    out = []
+
+    for item in (payload.get('places') or [])[:need]:
+
+        if not isinstance(item, dict):
+
+            continue
+
+        place_name = str(item.get('name') or '').strip()
+        url = str(item.get('url') or '').strip()
+
+        if place_name and url.startswith('http'):
+
+            out.append({'name': place_name, 'link': url, 'title': place_name, 'snippet': ''})
+
+    return out
+
+
 def plan_live_places(governorate_row, need, exclude=None):
     """Real places the live search finds, kept only when they check out.
 
@@ -36140,6 +36317,14 @@ def plan_live_places(governorate_row, need, exclude=None):
 
     out = []
 
+    # The model reads the results and keeps the ones that name a place; the checks
+    # below then prove each name against the index.
+    curated = plan_ai_curate_places(governorate_row, found, max(need * 2, 6))
+
+    if curated:
+
+        found = curated
+
     for row in found or []:
 
         if len(out) >= need:
@@ -36169,29 +36354,80 @@ def plan_live_places(governorate_row, need, exclude=None):
 
         folded = plan_fold(name)
 
+        # A page named after the governorate itself names no place.
+        if folded in [plan_fold(part) for part in names]:
+
+            continue
+
         if not folded or folded in taken:
 
             continue
 
         taken.add(folded)
 
+        # A search result is only a lead. It becomes a stop only when the verified
+        # index holds that place inside this governorate, with coordinates: the
+        # coordinates are what prove the place is really there.
+        resolved = None
+
+        for place in (places_index().get('_by_governorate') or {}).get(code) or []:
+
+            if place.get('governorate') != code or place.get('lat') is None:
+
+                continue
+
+            for candidate in (place.get('name'), place.get('name_ar')):
+
+                candidate_fold = plan_fold(candidate)
+
+                if not candidate_fold:
+
+                    continue
+
+                # The name has to match the index place, not merely overlap with it:
+                # a loose match is how a destination page becomes the wrong museum.
+                if candidate_fold == folded or (
+                        len(folded) >= 5 and (folded in candidate_fold or candidate_fold in folded)):
+
+                    resolved = place
+
+                    break
+
+                # Every significant word of the name appears in the index place:
+                # "red monastery" finds "Red Monastery of Sohag".
+                words = [word for word in folded.split() if len(word) >= 3]
+
+                if len(words) >= 2 and all(word in candidate_fold for word in words):
+
+                    resolved = place
+
+                    break
+
+            if resolved:
+
+                break
+
+        if not resolved:
+
+            continue
+
         out.append({
-            'key': 'live:' + folded,
-            'name': name,
-            'name_en': name,
-            'id': 'live:' + folded,
+            'key': resolved.get('id'),
+            'name': resolved.get('name_ar') or resolved.get('name'),
+            'name_en': resolved.get('name') or resolved.get('name_ar'),
+            'id': resolved.get('id'),
             'price_egp': None,
             'price_egyptian_egp': None,
             'price_foreigner_student_egp': None,
             'price_egyptian_student_egp': None,
             'free_entry': False,
-            'source': 'Live web search',
+            'source': resolved.get('source') or 'OpenStreetMap',
             'source_url': link,
             'read_on': plan_today_iso(),
             'verified_on': plan_today_iso(),
             'governorate': code,
-            'lat': None,
-            'lon': None,
+            'lat': resolved.get('lat'),
+            'lon': resolved.get('lon'),
             'price_note_en': 'Price not published',
             'price_note_ar': 'السعر مش منشور',
             'from_index': True,
@@ -36214,9 +36450,130 @@ def plan_cities():
     return cities
 
 
-def plan_stop(row):
+PLAN_TYPE_WORDS = {
+    'museum': ('museum', 'متحف'),
+    'gallery': ('gallery', 'جاليري'),
+    'archaeological_site': ('archaeological site', 'موقع أثري'),
+    'ruins': ('ruins', 'أطلال'),
+    'memorial': ('memorial', 'نصب تذكاري'),
+    'monument': ('monument', 'أثر'),
+    'attraction': ('place to visit', 'مكان للزيارة'),
+    'aquarium': ('aquarium', 'أكواريوم'),
+    'theme_park': ('theme park', 'مدينة ملاهي'),
+    'protected_area': ('protected area', 'محمية'),
+    'viewpoint': ('viewpoint', 'مطل'),
+    'beach': ('beach', 'شاطئ'),
+    'bay': ('bay', 'خليج'),
+    'spring': ('spring', 'عين ماء'),
+    'cave_entrance': ('cave', 'كهف'),
+    'heritage': ('heritage site', 'موقع تراثي'),
+    'religious': ('religious site', 'موقع ديني'),
+    'family': ('family attraction', 'مكان عائلي'),
+    'nature': ('natural site', 'موقع طبيعي'),
+}
+
+
+def plan_stop_summary(row, governorate_name):
+    """One sentence about the place, built only from what the index holds.
+
+    Nothing is written about a place the platform knows nothing about: the
+    sentence says its type, where it is and where the record came from.
+    """
+    kind = str(row.get('type') or '')
+
+    if kind not in PLAN_TYPE_WORDS:
+
+        kind = str(row.get('category') or '')
+
+    # A priced row carries a name and a price, not a type. The index knows the same
+    # place by name, so its type and description are read from there instead of
+    # writing a sentence that says nothing.
+    if kind not in PLAN_TYPE_WORDS:
+
+        try:
+
+            index = places_index()
+
+        except PlacesIndexMissing:
+
+            index = None
+
+        if index:
+
+            wanted = plan_fold(row.get('name')) or plan_fold(row.get('name_en'))
+
+            for place in index.get('places') or []:
+
+                if wanted and wanted in (plan_fold(place.get('name')), plan_fold(place.get('name_ar'))):
+
+                    kind = str(place.get('type') or place.get('category') or kind)
+
+                    if not row.get('description') and place.get('description'):
+
+                        row = dict(row, description=place.get('description'))
+
+                    break
+
+    words = PLAN_TYPE_WORDS.get(kind) or ('place to visit', 'مكان للزيارة')
+    city = str(row.get('nearest_city') or '').strip()
+    place_area = city or governorate_name or ''
+
+    source = str(row.get('source') or '').strip()
+
+    # What the record actually says about it, when it says anything: the type it
+    # carries, the layer it sits in, and how the index describes it.
+    detail_en = str(row.get('description') or row.get('description_en') or '').strip()
+    detail_ar = str(row.get('description_ar') or row.get('description') or '').strip()
+    kind_word_en = str(row.get('type') or kind or '').replace('_', ' ')
+    kind_word_ar = words[1]
+
+    en = 'A %s%s.' % (words[0], (' in ' + place_area) if place_area else '')
+    ar = '%s%s.' % (words[1], (' في ' + place_area) if place_area else '')
+
+    if detail_en:
+
+        en += ' ' + detail_en
+
+    elif kind_word_en and kind_word_en not in words[0] and words[0] not in kind_word_en:
+
+        en += ' The record lists it as a %s.' % kind_word_en
+
+    if detail_ar:
+
+        ar += ' ' + detail_ar
+
+    elif kind_word_ar and detail_ar == '':
+
+        ar += ' مصنّف في السجل كـ%s.' % kind_word_ar
+
+    if source:
+
+        # A URL is named by its site, not pasted whole into a sentence.
+        shown = source
+
+        if source.startswith('http'):
+
+            shown = source.split('//', 1)[-1].split('/', 1)[0]
+
+        en += ' Source: %s.' % shown
+        ar += ' المصدر: %s.' % shown
+
+    lat, lon = row.get('lat'), row.get('lon')
+
+    if lat is not None and lon is not None:
+
+        en += ' At %.4f, %.4f.' % (float(lat), float(lon))
+        ar += ' عند %.4f، %.4f.' % (float(lat), float(lon))
+
+    return en, ar
+
+
+def plan_stop(row, governorate_name=None):
     """One stop, with both audiences' prices kept apart."""
+    summary_en, summary_ar = plan_stop_summary(row, governorate_name)
     return {
+        'summary_en': summary_en,
+        'summary_ar': summary_ar,
         'key': row.get('key'),
         'name': row.get('name_ar') or row.get('name_en'),
         'name_en': row.get('name_en'),
@@ -36481,6 +36838,8 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
     cap = prefs.get('places_per_day') or prefs['stops_a_day']
     capacity = days * cap if cap else len(ordered)
 
+    _gov_name = str((governorate or {}).get('name_en') or '') or None
+
     chosen = []
     left_out = []
     spent = 0
@@ -36505,7 +36864,7 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
             continue
 
         spent += cost
-        chosen.append(plan_stop(row))
+        chosen.append(plan_stop(row, _gov_name))
 
     # A day the visitor asked for is a day in the plan. When the priced list
     # does not reach the count, the rest of the day is filled with real places
@@ -36528,7 +36887,7 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
             if plan_fold(place.get('name')) in seen or plan_fold(place.get('name_en')) in seen:
                 continue
 
-            unpriced.append(plan_stop(place) | {
+            unpriced.append(plan_stop(place, _gov_name) | {
                 'price_note_en': place.get('price_note_en'),
                 'price_note_ar': place.get('price_note_ar'),
                 'from_index': True,
@@ -36550,7 +36909,7 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
 
         for place in live:
 
-            stop = plan_stop(place)
+            stop = plan_stop(place, _gov_name)
             stop['price_note_en'] = place.get('price_note_en')
             stop['price_note_ar'] = place.get('price_note_ar')
             stop['from_index'] = True
