@@ -20072,7 +20072,113 @@ def ai_places():
     if request.method == 'OPTIONS':
         return make_response('', 204)
 
-    return ai_forward('places')
+    response = ai_forward('places')
+
+    # A place card is a claim about a real place, so the model's answer is checked
+    # against the verified index before it reaches the page. The model still writes
+    # the day's itinerary; it no longer decides which place that itinerary is about.
+    try:
+
+        return ai_places_verified(response)
+
+    except Exception:
+
+        return response
+
+
+def ai_places_identity(name):
+    """The index row this name means, or None. One match only, never a guess."""
+    wanted = plan_fold(name)
+
+    if not wanted:
+
+        return None
+
+    matches = []
+
+    for place in (places_index().get('places') or []):
+
+        if wanted in (plan_fold(place.get('name')), plan_fold(place.get('name_ar'))):
+
+            matches.append(place)
+
+    return matches[0] if len(matches) == 1 else None
+
+
+def ai_places_verified(response):
+    """Rewrite a places answer so its place is the verified one, or none at all."""
+    payload = response.get_json()
+
+    if not isinstance(payload, dict) or payload.get('error'):
+
+        return response
+
+    choice = (payload.get('choices') or [{}])[0]
+
+    content = (choice.get('message') or {}).get('content') or ''
+
+    start = content.find('{')
+
+    end = content.rfind('}')
+
+    if start < 0 or end < start:
+
+        return response
+
+    try:
+
+        card = json.loads(content[start:end + 1])
+
+    except Exception:
+
+        return response
+
+    if not isinstance(card, dict) or card.get('found') is False:
+
+        return response
+
+    place = ai_places_identity(card.get('name_en') or card.get('name_ar') or card.get('name') or '')
+
+    if not place:
+
+        payload['choices'][0]['message']['content'] = json.dumps({
+            'found': False,
+            'reason': 'unknown_place',
+            'message': 'This name does not match a place in the platform index, so nothing is shown.',
+        }, ensure_ascii=False)
+
+        return jsonify(payload)
+
+    row = {
+        'id': place.get('id'),
+        'name': place.get('name'),
+        'name_en': place.get('name'),
+        'name_ar': place.get('name_ar'),
+        'governorate': place.get('governorate'),
+        'category': place.get('category'),
+        'type': place.get('type'),
+    }
+
+    detail_en, detail_ar = plan_stop_description(row)
+
+    # The identity, the coordinates and the record's own words come from the index.
+    # The itinerary prose stays the model's, and it is labelled as such.
+    card['found'] = True
+    card['verified'] = True
+    card['place_id'] = place.get('id')
+    card['name_en'] = place.get('name') or card.get('name_en') or ''
+    card['name_ar'] = place.get('name_ar') or card.get('name_ar') or ''
+    card['city'] = place.get('nearest_city') or card.get('city') or ''
+    card['governorate'] = place.get('governorate') or ''
+    card['category'] = plan_stop_category(row)
+    card['lat'] = place.get('lat')
+    card['lon'] = place.get('lon')
+    card['index_description_en'] = detail_en
+    card['index_description_ar'] = detail_ar
+
+    payload['choices'][0]['message']['content'] = json.dumps(card, ensure_ascii=False)
+
+    return jsonify(payload)
 
 # ============================================================
 # 38. MODERATION
@@ -38138,6 +38244,107 @@ def plan_stop_description(row):
         return text, text
 
     return '', ''
+
+
+@app.route('/api/places/lookup', methods=['GET', 'OPTIONS'])
+def places_lookup():
+    """The verified place a name means, or nothing.
+
+    Every surface that shows a place by name reads this instead of asking an
+    outside source: search, chat and the plan extras. A name that matches no
+    place, or more than one, answers found: false, because a wrong place is
+    worse than no place.
+    """
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    name = (request.args.get('name') or '').strip()
+
+    wanted = plan_fold(name)
+
+    if not wanted:
+
+        return jsonify({'found': False, 'reason': 'no_name', 'matches': 0}), 400
+
+    wanted_governorate = ''
+
+    named = (request.args.get('governorate') or '').strip()
+
+    if named:
+
+        governorate_row = plan_governorate_row(named)
+
+        if governorate_row:
+
+            wanted_governorate = str(governorate_row.get('key') or governorate_row.get('code') or '').upper()
+
+    matches = []
+
+    for place in (places_index().get('places') or []):
+
+        if wanted not in (plan_fold(place.get('name')), plan_fold(place.get('name_ar'))):
+
+            continue
+
+        if wanted_governorate and str(place.get('governorate') or '').upper() != wanted_governorate:
+
+            continue
+
+        matches.append(place)
+
+    if len(matches) != 1:
+
+        return jsonify({
+            'found': False,
+            'reason': 'ambiguous' if matches else 'unknown',
+            'matches': len(matches),
+        })
+
+    place = matches[0]
+
+    row = {
+        'id': place.get('id'),
+        'name': place.get('name'),
+        'name_en': place.get('name'),
+        'name_ar': place.get('name_ar'),
+        'governorate': place.get('governorate'),
+        'category': place.get('category'),
+        'type': place.get('type'),
+    }
+
+    detail_en, detail_ar = plan_stop_description(row)
+
+    source = str(place.get('source') or '')
+
+    source_url = None
+
+    if source.lower().startswith('openstreetmap') and place.get('source_id'):
+
+        source_url = 'https://www.openstreetmap.org/' + str(place.get('source_id'))
+
+    governorate_row = plan_governorate_row(place.get('governorate') or '') or {}
+
+    return jsonify({
+        'found': True,
+        'place': {
+            'id': place.get('id'),
+            'name': place.get('name') or place.get('name_ar') or '',
+            'name_ar': place.get('name_ar') or '',
+            'governorate': place.get('governorate') or '',
+            'governorate_name': governorate_row.get('name') or '',
+            'governorate_name_ar': governorate_row.get('name_ar') or '',
+            'category': plan_stop_category(place),
+            'description_en': detail_en,
+            'description_ar': detail_ar,
+            'photo': plan_stop_photo(row),
+            'lat': place.get('lat'),
+            'lon': place.get('lon'),
+            'source': source,
+            'source_url': source_url,
+            'wikidata': place.get('id') if str(place.get('id') or '').startswith('wd-') else '',
+        },
+    })
 
 
 def plan_stop_category(row):
