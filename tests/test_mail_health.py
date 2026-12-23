@@ -19,8 +19,8 @@ def stored():
 def mail_ok(monkeypatch):
     calls = []
 
-    monkeypatch.setattr(main, 'gmail_profile_probe',
-                        lambda: (True, 'token ok for sender@example.test'))
+    monkeypatch.setattr(main, 'gmail_token_probe',
+                        lambda: (True, 'token alive (access token issued)'))
 
     def deliver(to_address, subject, body):
         calls.append({'to': to_address, 'subject': subject})
@@ -38,7 +38,7 @@ def test_first_run_probes_and_sends_once(client, mail_ok):
     body = answer.get_json()
     assert body['ran'] is True
     assert body['mail']['ok'] is True
-    assert 'token ok' in body['mail']['detail']
+    assert 'token alive' in body['mail']['detail']
 
     # The real message went to the site's own fixed address, not a caller's.
     assert len(mail_ok) == 1
@@ -73,7 +73,7 @@ def test_a_dead_token_goes_red_and_says_why(client, monkeypatch):
     def dead():
         raise RuntimeError('gmail token HTTP 400 invalid_grant')
 
-    monkeypatch.setattr(main, 'gmail_profile_probe', dead)
+    monkeypatch.setattr(main, 'gmail_token_probe', dead)
 
     answer = client.post('/api/mail/health', json={})
 
@@ -86,7 +86,7 @@ def test_a_dead_token_goes_red_and_says_why(client, monkeypatch):
 
 
 def test_a_refused_send_is_not_a_success(client, monkeypatch):
-    monkeypatch.setattr(main, 'gmail_profile_probe', lambda: (True, 'token ok'))
+    monkeypatch.setattr(main, 'gmail_token_probe', lambda: (True, 'token alive'))
 
     def refused(to_address, subject, body):
         main.note_mail_attempt('gmail api HTTP 401 unauthorized')
@@ -99,8 +99,10 @@ def test_a_refused_send_is_not_a_success(client, monkeypatch):
     assert answer.status_code == 503
     body = answer.get_json()
     assert body['mail']['ok'] is False
-    assert 'refused' in body['mail']['detail']
+    assert 'send failed' in body['mail']['detail']
     assert '401' in body['mail']['detail']
+    # The token was alive; only the send went wrong, and the detail says so.
+    assert 'token alive' in body['mail']['detail']
 
 
 def test_health_carries_the_mail_flag(client, mail_ok):
@@ -116,3 +118,13 @@ def test_the_admin_route_needs_an_admin(client):
     answer = client.get('/api/admin/mail-health')
 
     assert answer.status_code == 401
+
+
+def test_the_probe_never_reads_the_mailbox(client):
+    """The site asks for gmail.send and nothing wider.
+
+    Reading the profile needs a read scope, so the probe must not be built on
+    it: a token that cannot read is still a token that can send.
+    """
+    assert not hasattr(main, 'gmail_profile_probe')
+    assert hasattr(main, 'gmail_token_probe')

@@ -4868,33 +4868,21 @@ def mail_health_address():
     )
 
 
-def gmail_profile_probe():
+def gmail_token_probe():
     """(ok, detail) for the refresh token itself.
 
-    A live refresh token buys an access token, and that token can read the
-    sender's own profile. Neither step sends mail, so the daily check costs
-    nothing and cannot be mistaken for a delivery problem.
+    The exchange is the whole test: a refresh token that still buys an access
+    token is a live token, and that is what dies when the account's password
+    changes. Nothing here reads the mailbox or the profile: both need a wider
+    scope than gmail.send, and the site asks for no more than it sends with.
     """
     token = gmail_access_token()
 
-    answer = requests.get(
-        'https://gmail.googleapis.com/gmail/v1/users/me/profile',
-        headers={"Authorization": "Bearer " + token},
-        timeout=20
-    )
+    if not token:
 
-    if answer.status_code != 200:
+        return False, 'the token exchange returned no access token'
 
-        return False, (
-            'gmail profile HTTP ' + str(answer.status_code)
-            + ' ' + str(answer.text or '')[:120]
-        )
-
-    payload = answer.json() if answer.content else {}
-
-    return True, 'token ok for ' + str(
-        payload.get('emailAddress') or 'the sender'
-    )
+    return True, 'token alive (access token issued)'
 
 
 def mail_health_state():
@@ -4954,7 +4942,7 @@ def run_mail_health_check(force=False):
 
     try:
 
-        token_ok, detail = gmail_profile_probe()
+        token_ok, detail = gmail_token_probe()
 
     except Exception as error:
 
@@ -4991,7 +4979,9 @@ def run_mail_health_check(force=False):
 
         else:
 
-            note = 'test message refused: ' + mail_failure_reason()
+            # The token was fine a moment ago, so a refusal here is the send
+            # path itself: scope, quota or the provider saying no.
+            note = 'send failed: ' + mail_failure_reason()
 
         detail = (str(detail) + '; ' + note).strip('; ')
 
