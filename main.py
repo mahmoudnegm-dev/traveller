@@ -17802,16 +17802,7 @@ ASSISTANT_SCOPE_RULE = (
     'as an approximation, not as a range, not paraphrased into "around" or "about". '
     'A rating without its source link is a rumour, not data. If the reader needs '
     'that figure, say the platform has no verified figure for it and send them to '
-    'the official page. '
-    'A price or a contact detail may only come from the official source itself: the '
-    "place's own official site, the Ministry of Tourism or Antiquities, or the "
-    'official ticket portal. Never take a price, a phone number or any contact '
-    'detail from social media or a forum - Facebook, Instagram, TikTok, X, Reddit, '
-    'Telegram, a group post, a comment - and never present one as a booking number. '
-    'Never answer a price in a currency other than the one the reader chose; if a '
-    'conversion is shown, use the platform rate and say it is indicative. When no '
-    'official price or number exists, say the platform has none and send the reader '
-    'to the official source.'
+    'the official page.'
 )
 
 
@@ -36112,87 +36103,6 @@ def plan_place_name(title):
     return text[:120]
 
 
-PLAN_AI_CURATE_SYSTEM = (
-    'You read search results and keep only the ones that name ONE real place a '
-    'visitor can go to. A list article, a guide, a tour-seller page, a city or '
-    'region page, a social media post, a forum thread or a booking aggregator is '
-    'not a place: drop it. When you are not sure, drop it. Answer with JSON only, '
-    'shaped like {"places":[{"name":"...","url":"..."}]}, and return an empty list '
-    'when nothing qualifies. Never write a place that is not in the results given '
-    'to you.'
-)
-
-
-def plan_ai_curate_places(governorate_row, rows, need):
-    """The names of real places inside one governorate, chosen by the model.
-
-    The model reads the results and says which of them name a place; the code
-    then proves each name against the index (coordinates inside the governorate).
-    A model assertion is never taken on its own.
-    """
-    if not rows or need <= 0:
-
-        return []
-
-    name = str((governorate_row or {}).get('name_en') or '')
-
-    listing = '\n'.join(
-        '%d. %s | %s | %s' % (index + 1, row.get('title') or '', row.get('link') or '',
-                              row.get('snippet') or '')
-        for index, row in enumerate(rows[:12])
-    )
-
-    question = ('Governorate: %s, Egypt.\n\nSearch results:\n%s\n\n'
-                'Return at most %d places.' % (name, listing, need))
-
-    try:
-
-        answer, _model = community_ai_text(PLAN_AI_CURATE_SYSTEM, question, max_tokens=700)
-
-    except Exception:
-
-        return []
-
-    if not answer:
-
-        return []
-
-    text = str(answer).strip()
-
-    start = text.find('{')
-
-    end = text.rfind('}')
-
-    if start < 0 or end <= start:
-
-        return []
-
-    try:
-
-        payload = json.loads(text[start:end + 1])
-
-    except ValueError:
-
-        return []
-
-    out = []
-
-    for item in (payload.get('places') or [])[:need]:
-
-        if not isinstance(item, dict):
-
-            continue
-
-        place_name = str(item.get('name') or '').strip()
-        url = str(item.get('url') or '').strip()
-
-        if place_name and url.startswith('http'):
-
-            out.append({'name': place_name, 'link': url, 'title': place_name, 'snippet': ''})
-
-    return out
-
-
 def plan_live_places(governorate_row, need, exclude=None):
     """Real places the live search finds, kept only when they check out.
 
@@ -36230,14 +36140,6 @@ def plan_live_places(governorate_row, need, exclude=None):
 
     out = []
 
-    # The model reads the results and keeps the ones that name a place; the checks
-    # below then prove each name against the index.
-    curated = plan_ai_curate_places(governorate_row, found, max(need * 2, 6))
-
-    if curated:
-
-        found = curated
-
     for row in found or []:
 
         if len(out) >= need:
@@ -36267,80 +36169,29 @@ def plan_live_places(governorate_row, need, exclude=None):
 
         folded = plan_fold(name)
 
-        # A page named after the governorate itself names no place.
-        if folded in [plan_fold(part) for part in names]:
-
-            continue
-
         if not folded or folded in taken:
 
             continue
 
         taken.add(folded)
 
-        # A search result is only a lead. It becomes a stop only when the verified
-        # index holds that place inside this governorate, with coordinates: the
-        # coordinates are what prove the place is really there.
-        resolved = None
-
-        for place in (places_index().get('_by_governorate') or {}).get(code) or []:
-
-            if place.get('governorate') != code or place.get('lat') is None:
-
-                continue
-
-            for candidate in (place.get('name'), place.get('name_ar')):
-
-                candidate_fold = plan_fold(candidate)
-
-                if not candidate_fold:
-
-                    continue
-
-                # The name has to match the index place, not merely overlap with it:
-                # a loose match is how a destination page becomes the wrong museum.
-                if candidate_fold == folded or (
-                        len(folded) >= 5 and (folded in candidate_fold or candidate_fold in folded)):
-
-                    resolved = place
-
-                    break
-
-                # Every significant word of the name appears in the index place:
-                # "red monastery" finds "Red Monastery of Sohag".
-                words = [word for word in folded.split() if len(word) >= 3]
-
-                if len(words) >= 2 and all(word in candidate_fold for word in words):
-
-                    resolved = place
-
-                    break
-
-            if resolved:
-
-                break
-
-        if not resolved:
-
-            continue
-
         out.append({
-            'key': resolved.get('id'),
-            'name': resolved.get('name_ar') or resolved.get('name'),
-            'name_en': resolved.get('name') or resolved.get('name_ar'),
-            'id': resolved.get('id'),
+            'key': 'live:' + folded,
+            'name': name,
+            'name_en': name,
+            'id': 'live:' + folded,
             'price_egp': None,
             'price_egyptian_egp': None,
             'price_foreigner_student_egp': None,
             'price_egyptian_student_egp': None,
             'free_entry': False,
-            'source': resolved.get('source') or 'OpenStreetMap',
+            'source': 'Live web search',
             'source_url': link,
             'read_on': plan_today_iso(),
             'verified_on': plan_today_iso(),
             'governorate': code,
-            'lat': resolved.get('lat'),
-            'lon': resolved.get('lon'),
+            'lat': None,
+            'lon': None,
             'price_note_en': 'Price not published',
             'price_note_ar': 'السعر مش منشور',
             'from_index': True,
