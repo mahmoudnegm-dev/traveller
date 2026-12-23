@@ -56,3 +56,25 @@ def test_a_bare_designation_is_written_as_what_it_is():
     offenders = [place for place in _places() if bare.match(str(place.get('name') or '').strip())]
 
     assert offenders == [], [place['name'] for place in offenders][:20]
+
+
+MONUMENT_NAME = re.compile(r'\b(temple|tomb|pyramid|obelisk|citadel|fortress|mosque|church|monastery|synagogue)\b', re.I)
+
+
+def test_a_monument_is_not_filed_as_a_museum():
+    """A temple listed under a museum heading on a ministry page is still a temple.
+
+    The official rows copied the page's section into the type field, so the Isis
+    Temple and the Unfinished Obelisk were typed "museum" and a card read
+    "Isis Temple: museum in Aswan Governorate".
+    """
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           'data', 'official_places_added.json'), encoding='utf-8') as handle:
+        data = json.load(handle)
+    rows = data if isinstance(data, list) else (data.get('places') or [])
+
+    offenders = [row for row in rows
+                 if str(row.get('type') or '').lower() in ('museum', 'gallery')
+                 and MONUMENT_NAME.search(str(row.get('name') or ''))]
+
+    assert offenders == [], [(row.get('name'), row.get('type')) for row in offenders][:20]

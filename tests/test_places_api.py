@@ -129,9 +129,9 @@ def test_luxor_returns_every_type_it_holds_not_only_its_tombs(client):
     assert body['counts']['layers'] == {'places': 844, 'natural': 1}
 
     types = body['counts']['types']
-    assert types['heritage'] == 771
+    assert types['heritage'] == 772
     assert types['attraction'] == 59
-    assert types['museum'] == 13  # two of the merged official rows are Luxor museums
+    assert types['museum'] == 12  # one of the merged official rows is a Luxor museum
     assert types['religious'] == 7
     assert types['camping'] == 1
     assert types['beach'] == 1
@@ -146,14 +146,14 @@ def test_the_category_counts_of_a_governorate_add_up_to_its_total(client):
     assert body['total'] == 343
     assert sum(body['counts']['categories'].values()) == 343
     assert body['counts']['categories']['attraction'] == 86
-    assert body['counts']['categories']['museum'] == 75
+    assert body['counts']['categories']['museum'] == 72
     assert body['counts']['layers'] == {'places': 324, 'natural': 19}
 
 
 def test_a_type_filter_returns_only_places_of_that_type(client):
     body = listing(client, governorate='EG-C', type='religious')
 
-    assert body['total'] == 30
+    assert body['total'] == 33
     assert body['total'] == body['counts']['types']['religious']
 
     for place in body['places']:
