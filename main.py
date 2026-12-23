@@ -38932,6 +38932,41 @@ def plan_preferences(value):
             'party': party}
 
 
+PLAN_THIN_DESCRIPTION = re.compile(
+    r'^(ancient egyptian tomb|archaeological site( in [^.]*)?|tomb in egypt'
+    r'|building in [^.]*|museum in [^.]*|watercourse'
+    r'|قبر في مصر|موقع أثري( في .*)?)$', re.I)
+
+
+def plan_description_carries_itself(text):
+    """A category label is not a description.
+
+    "Ancient Egyptian tomb." tells the reader the type of the thing and nothing
+    about the place, so it does not count as the stop carrying itself.
+    """
+    value = str(text or '').strip()
+
+    return bool(value) and not PLAN_THIN_DESCRIPTION.match(value)
+
+
+def plan_row_carries_itself(row):
+    """Whether a row may become a stop.
+
+    A stop has to carry itself: a photograph, or a description of its own. A row
+    with neither stays in the index for lookup and search but is never used to
+    fill a day, because a plan padded with "TT137 / Ancient Egyptian tomb." is
+    thinner than a shorter plan. Rows that carry a published price are not
+    filtered here: those are the famous sites, and they are not index rows.
+    """
+    if plan_stop_photo(row):
+        return True
+
+    detail_en, detail_ar = plan_stop_description(row)
+
+    return (plan_description_carries_itself(detail_en)
+            or plan_description_carries_itself(detail_ar))
+
+
 def plan_order(rows, picked_names):
     """The places the visitor picked first, then nearest neighbour so a day does not zigzag."""
     ordered = []
@@ -39116,6 +39151,11 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
 
             if len(chosen) + len(unpriced) >= capacity:
                 break
+
+            # A row with no photograph and nothing but a category label to say
+            # about itself does not become a stop.
+            if not plan_row_carries_itself(place):
+                continue
 
             if plan_fold(place.get('name')) in seen or plan_fold(place.get('name_en')) in seen:
                 continue

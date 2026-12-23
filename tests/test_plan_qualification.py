@@ -1,0 +1,54 @@
+"""A stop has to carry itself.
+
+The plan used to fill a day with any index row, which is how a Luxor card came
+to read "TT137 / Ancient Egyptian tomb." - a code and a category. A row now
+becomes a stop only if it has a photograph or a description of its own. The
+rows that cannot carry themselves stay in the index for lookup and search.
+
+The second test is the guard the rule needs: filtering thin rows must not empty
+the plan. Luxor, Cairo and Aswan all still fill their days.
+"""
+import sys
+import os
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import main  # noqa: E402
+
+
+@pytest.fixture(scope='module')
+def client():
+    main.app.config['TESTING'] = True
+    return main.app.test_client()
+
+
+def _plan(client, governorate, days=3, per_day=6):
+    resp = client.post('/api/plan', json={
+        'governorate': governorate, 'days': days, 'places_per_day': per_day,
+        'currency': 'EGP'})
+    assert resp.status_code == 200, resp.data[:400]
+    return [stop for day in resp.get_json()['plan'] for stop in day.get('stops') or []]
+
+
+@pytest.mark.parametrize('governorate', ['EG-LX', 'EG-C', 'EG-ASN'])
+def test_no_stop_is_a_thin_index_row(client, governorate):
+    for stop in _plan(client, governorate):
+        if not stop.get('from_index'):
+            continue
+        carries = bool(stop.get('photo')) or main.plan_description_carries_itself(
+            stop.get('detail_en')) or main.plan_description_carries_itself(stop.get('detail_ar'))
+        assert carries, (governorate, stop.get('name_en'), stop.get('detail_en'))
+
+
+@pytest.mark.parametrize('governorate', ['EG-LX', 'EG-C', 'EG-ASN'])
+def test_the_rule_does_not_empty_the_plan(client, governorate):
+    stops = _plan(client, governorate, days=3, per_day=6)
+
+    assert len(stops) == 18, (governorate, len(stops))
+
+
+def test_the_famous_priced_sites_are_not_filtered_out(client):
+    names = {str(stop.get('name_en') or '') for stop in _plan(client, 'EG-LX')}
+
+    assert 'Karnak' in names or 'Karnak Temple' in names, sorted(names)
