@@ -108,3 +108,39 @@ def test_an_ai_answer_that_is_not_a_card_is_left_alone():
         resp = main.ai_places_verified(main.jsonify({'choices': [{'message': {'content': content}}]}))
 
     assert resp.get_json()['choices'][0]['message']['content'] == content
+
+
+def test_transliterations_of_one_name_resolve_to_one_place(client):
+    """Wadi El Hitan / Wadi Al-Hitan / وادي الحيتان / Valley of the Whales."""
+    ids = set()
+
+    for name in ('Wadi El Hitan', 'Wadi Al-Hitan', 'Wadi Al Hitan', 'وادي الحيتان',
+                 'Wadi El-Hitan', 'Valley of the Whales'):
+        body = client.get('/api/places/lookup?name=' + name).get_json()
+        assert body['found'] is True, name
+        ids.add(body['place']['governorate'])
+
+    assert ids == {'EG-GZ'}, ids
+
+
+def test_a_name_we_do_not_hold_is_never_invented(client):
+    body = client.get('/api/places/lookup?name=Nowhere At All').get_json()
+
+    assert body['found'] is False
+    assert 'place' not in body
+
+
+def test_a_generic_word_stays_ambiguous_across_governorates(client):
+    body = client.get('/api/places/lookup?name=ruins').get_json()
+
+    assert body['found'] is False
+    assert body['reason'] == 'ambiguous'
+
+
+def test_a_description_reads_as_a_sentence(client):
+    body = client.get('/api/places/lookup?name=Karnak').get_json()
+    text = body['place']['description_en']
+
+    if text:
+        assert text[0].isupper(), text
+        assert text.endswith('.'), text

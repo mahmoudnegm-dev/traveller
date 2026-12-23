@@ -20094,15 +20094,7 @@ def ai_places_identity(name):
 
         return None
 
-    matches = []
-
-    for place in (places_index().get('places') or []):
-
-        if wanted in (plan_fold(place.get('name')), plan_fold(place.get('name_ar'))):
-
-            matches.append(place)
-
-    return matches[0] if len(matches) == 1 else None
+    return plan_single_place(plan_name_matches(name))
 
 
 def ai_places_verified(response):
@@ -37930,6 +37922,31 @@ PLAN_TYPE_WORDS = {
 }
 
 
+def plan_sentence(text):
+    """A line a traveller can read: capitalised, and closed like a sentence.
+
+    The index holds descriptions as fragments ("ancient town of Egypt"), which
+    read as clipped when printed under a place name.
+    """
+    value = str(text or '').strip()
+
+    if not value:
+
+        return ''
+
+    first = value[0]
+
+    if first.isalpha() and first.lower() == first and first.isascii():
+
+        value = first.upper() + value[1:]
+
+    if value[-1] not in '.!?؟':
+
+        value += '.'
+
+    return value
+
+
 def plan_stop_summary(row, governorate_name):
     """One sentence about the place, built only from what the index holds.
 
@@ -38053,7 +38070,7 @@ def plan_stop_summary(row, governorate_name):
 
             detail_ar = 'على بعد نحو %d كم من %s.' % (int(round(away)), city_ar)
 
-    return detail_en, detail_ar
+    return plan_sentence(detail_en), plan_sentence(detail_ar)
 
 
 PLACE_IMAGES_FILE = os.path.join(
@@ -38265,14 +38282,14 @@ def plan_stop_description(row):
 
     if reviewed.get('en') or reviewed.get('ar'):
 
-        return reviewed.get('en') or '', reviewed.get('ar') or ''
+        return plan_sentence(reviewed.get('en')), plan_sentence(reviewed.get('ar'))
 
     # the index's own line, when it says something
     text = str(row.get('description') or '').strip()
 
     if text and not GENERIC_DESCRIPTION.match(text):
 
-        return text, text
+        return plan_sentence(text), plan_sentence(text)
 
     return '', ''
 
@@ -38310,29 +38327,17 @@ def places_lookup():
 
             wanted_governorate = str(governorate_row.get('key') or governorate_row.get('code') or '').upper()
 
-    matches = []
+    matches = plan_name_matches(name, wanted_governorate)
 
-    for place in (places_index().get('places') or []):
+    place = plan_single_place(matches)
 
-        if wanted not in (plan_fold(place.get('name')), plan_fold(place.get('name_ar'))):
-
-            continue
-
-        if wanted_governorate and str(place.get('governorate') or '').upper() != wanted_governorate:
-
-            continue
-
-        matches.append(place)
-
-    if len(matches) != 1:
+    if place is None:
 
         return jsonify({
             'found': False,
             'reason': 'ambiguous' if matches else 'unknown',
             'matches': len(matches),
         })
-
-    place = matches[0]
 
     row = {
         'id': place.get('id'),
@@ -38517,6 +38522,184 @@ def plan_fold(text):
         value = value.replace(a, b)
 
     return ''.join(ch for ch in value.lower() if ch.isalnum() or ch.isspace()).strip()
+
+
+NAME_ARTICLES = {'el', 'al', 'the', 'of', 'de', 'la', 'ال'}
+
+
+def _fold_token(token):
+    """One word reduced: the article off the front, the plural off the end."""
+    token = _strip_article(token)
+
+    if len(token) > 3 and token.endswith('s'):
+
+        token = token[:-1]
+
+    return token
+
+
+def _strip_article(token):
+    """The article is often welded to the next word: Al-Hitan folds to alhitan."""
+    if len(token) > 4 and token[:2] in ('al', 'el'):
+
+        return token[2:]
+
+    if len(token) > 3 and token.startswith('ال'):
+
+        return token[2:]
+
+    return token
+
+
+def plan_name_key(text):
+    """The name as a traveller types it, reduced to what identifies the place.
+
+    Names arrive transliterated in more than one way - Wadi El Hitan, Wadi
+    Al-Hitan, Wadi Al Hitan - and a comparison on the literal string misses the
+    place we hold. This drops the parenthetical gloss, the articles (standalone
+    or welded to the next word) and the spacing, and folds the usual
+    transliteration pairs, so those spellings meet. It never widens to a
+    different name: the result is still compared for equality, not similarity.
+    """
+    value = re.sub(r'\([^)]*\)', ' ', str(text or ''))
+
+    value = plan_fold(value)
+
+    tokens = [_fold_token(t) for t in value.split() if t and t not in NAME_ARTICLES]
+
+    joined = ''.join(tokens)
+
+    joined = joined.replace('ee', 'i').replace('y', 'i').replace('ou', 'u')
+
+    return re.sub(r'(.)\1+', r'\1', joined)
+
+
+def _sorted_name_key(text):
+    """The same words in any order: "Whale Valley" and "Valley of the Whales"."""
+    value = re.sub(r'\([^)]*\)', ' ', str(text or ''))
+
+    value = plan_fold(value)
+
+    tokens = sorted(
+        _fold_token(t) for t in value.split() if t and t not in NAME_ARTICLES
+    )
+
+    joined = ''.join(tokens)
+
+    joined = joined.replace('ee', 'i').replace('y', 'i').replace('ou', 'u')
+
+    return re.sub(r'(.)\1+', r'\1', joined)
+
+
+def plan_name_aliases(text):
+    """The keys a name answers to: its own, its word order, and its gloss.
+
+    "Wadi Al-Hitan (Whale Valley)" is the same place as "Valley of the Whales".
+    """
+    keys = set()
+
+    raw = str(text or '')
+
+    keys.add(plan_name_key(raw))
+    keys.add(_sorted_name_key(raw))
+
+    for gloss in re.findall(r'\(([^)]*)\)', raw):
+
+        keys.add(plan_name_key(gloss))
+        keys.add(_sorted_name_key(gloss))
+
+    keys.discard('')
+
+    return keys
+
+
+def plan_place_keys(place):
+    """Every key the index row answers to, in both languages."""
+    keys = set()
+
+    for field in ('name', 'name_ar'):
+
+        keys |= plan_name_aliases(place.get(field))
+
+    return keys
+
+
+def plan_name_matches(name, governorate=''):
+    """The index rows a typed name can mean, exact spelling first, then the key.
+
+    Exact comparison stays first so a name we hold literally is never widened.
+    The key pass only runs when the literal comparison found nothing.
+    """
+    rows = places_index().get('places') or []
+
+    wanted = plan_fold(name)
+
+    keys = plan_name_aliases(name)
+
+    code = str(governorate or '').upper()
+
+    def in_governorate(place):
+
+        return not code or str(place.get('governorate') or '').upper() == code
+
+    exact = [
+        place for place in rows
+        if in_governorate(place) and wanted
+        and wanted in (plan_fold(place.get('name')), plan_fold(place.get('name_ar')))
+    ]
+
+    if exact:
+
+        return exact
+
+    if not keys:
+
+        return []
+
+    return [
+        place for place in rows
+        if in_governorate(place) and keys & plan_place_keys(place)
+    ]
+
+
+def plan_single_place(matches):
+    """One place from the matches, or None when the name does not settle it.
+
+    Several records can describe the same place - an OSM node and the Wikidata
+    item for it - so when every match carries the same name key in the same
+    governorate, the richest record is the one that answers. Anything else is
+    ambiguous and answers nothing.
+    """
+    matches = list(matches or [])
+
+    if not matches:
+
+        return None
+
+    if len(matches) == 1:
+
+        return matches[0]
+
+    keys = [plan_place_keys(place) for place in matches]
+
+    shared = set.intersection(*keys) if keys else set()
+
+    governorates = {str(place.get('governorate') or '').upper() for place in matches}
+
+    if not shared or len(governorates) != 1:
+
+        return None
+
+    def rank(place):
+
+        return (
+            0 if str(place.get('description') or '').strip() else 1,
+            0 if place.get('lat') is not None and place.get('lon') is not None else 1,
+            0 if str(place.get('id') or '').startswith('wd-') else 1,
+            str(place.get('id') or ''),
+        )
+
+    return sorted(matches, key=rank)[0]
 
 
 def plan_preferences(value):
