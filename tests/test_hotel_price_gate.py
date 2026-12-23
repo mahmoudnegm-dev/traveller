@@ -96,3 +96,15 @@ def test_thousands_written_with_commas_still_match():
 
     assert dropped is False
     assert kept == answer
+
+
+def test_only_the_first_cited_link_is_opened():
+    """Six seconds is the budget, not eighteen: one page, then answer."""
+    two = ('Sofitel Winter Palace: about USD 50 a night '
+           '(https://www.nusatrip.com/en/hotel/eg/sofitel-winter-palace) '
+           '(https://www.booking.com/hotel/eg/sofitel.html).')
+    fetch = _fetch_with(None)
+
+    main.hotel_price_gate(two, fetch=fetch)
+
+    assert len(fetch.calls) == 1, fetch.calls

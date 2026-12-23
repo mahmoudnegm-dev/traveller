@@ -19016,7 +19016,10 @@ def hotel_price_gate(answer, results=None, fetch=None, arabic=False):
     does not carry the figure, is removed rather than shown: a labelled estimate
     printed beside a source that does not support it is a lie about money. The
     refusal keeps the links the answer already cited, so the reader can open one
-    and see the live price; it never builds a link of its own.
+    and see the live price; it never builds a link of its own. Only the first
+    cited link is opened: a second page almost never changes the answer when the
+    first could not state the figure, and a chat answer may not spend eighteen
+    seconds to say it cannot verify a price.
     """
     text = str(answer or '')
 
@@ -19030,7 +19033,7 @@ def hotel_price_gate(answer, results=None, fetch=None, arabic=False):
 
     links = [link.rstrip('.,;:') for link in URL_IN_TEXT.findall(text)]
 
-    for url in links[:3]:
+    for url in links[:1]:
 
         try:
 
