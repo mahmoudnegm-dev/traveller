@@ -43,6 +43,14 @@ def test_no_stop_is_a_thin_index_row(client, governorate):
 
 @pytest.mark.parametrize('governorate', ['EG-LX', 'EG-C', 'EG-ASN'])
 def test_the_rule_does_not_empty_the_plan(client, governorate):
+    """A plan that asks for six stops a day shows six stops a day.
+
+    The separation rule skips a candidate within 100 m of one already in the
+    plan and the next candidate takes its place, so the day fills anyway.
+    Measured after the backfill: 3x6 fills 18 in Luxor, Cairo and Aswan, 4x8
+    fills 32 and 5x6 fills 30. The candidate list went from four times the plan
+    to eight because at four the pool ran out before the day did.
+    """
     stops = _plan(client, governorate, days=3, per_day=6)
 
     assert len(stops) == 18, (governorate, len(stops))
@@ -116,3 +124,21 @@ def test_a_rendered_card_carries_no_label_in_arabic_either(client, governorate):
 
         assert main.plan_description_carries_itself(line), (governorate, stop.get('name_en'), line)
         assert 'على بعد نحو 0 كم' not in line, (governorate, stop.get('name_en'), line)
+
+
+@pytest.mark.parametrize('governorate', ['EG-LX', 'EG-C', 'EG-ASN'])
+def test_no_two_stops_are_within_a_hundred_metres(client, governorate):
+    """A plan that sends a traveller 25 m between two stops is one visit, not two."""
+    stops = _plan(client, governorate, days=3, per_day=6)
+
+    for index, first in enumerate(stops):
+        for second in stops[index + 1:]:
+            apart = main.place_distance_km(first, second)
+            assert apart is None or apart >= main.PLAN_MIN_STOP_GAP_KM, (
+                governorate, first.get('name_en'), second.get('name_en'), apart)
+
+
+@pytest.mark.parametrize('governorate', ['EG-LX', 'EG-C', 'EG-ASN'])
+def test_no_leg_prints_as_zero_kilometres(client, governorate):
+    for stop in _plan(client, governorate, days=3, per_day=6):
+        assert stop.get('km_from_prev') != 0, (governorate, stop.get('name_en'))

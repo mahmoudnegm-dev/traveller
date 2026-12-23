@@ -38989,6 +38989,9 @@ def plan_description_carries_itself(text):
 
 PLAN_PLACEHOLDER_MIN_ROWS = 5
 
+# Two stops closer than this are one visit, not two.
+PLAN_MIN_STOP_GAP_KM = 0.1
+
 
 def plan_placeholder_points():
     """Coordinates that many rows share, which makes them a placeholder.
@@ -39236,7 +39239,7 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
             seen.add(plan_fold(stop.get('name')))
             seen.add(plan_fold(stop.get('name_en')))
 
-        for place in plan_index_places(governorate, limit=capacity * 4):
+        for place in plan_index_places(governorate, limit=capacity * 8):
 
             if len(chosen) + len(unpriced) >= capacity:
                 break
@@ -39247,6 +39250,24 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
                 continue
 
             if plan_fold(place.get('name')) in seen or plan_fold(place.get('name_en')) in seen:
+                continue
+
+            # A stop within 100 m of one already in the plan is the same visit,
+            # so the next candidate is tried instead: the day still fills, it
+            # fills with another place rather than with a pair of neighbours.
+            too_close = False
+
+            for stop in chosen + unpriced:
+
+                apart = place_distance_km(stop, place)
+
+                if apart is not None and apart < PLAN_MIN_STOP_GAP_KM:
+
+                    too_close = True
+                    break
+
+            if too_close:
+
                 continue
 
             unpriced.append(plan_stop(place, _gov_name) | {
