@@ -4934,9 +4934,12 @@ def mail_health_public(doc=None):
 def emailjs_probe(to_address=None):
     """(ok, detail): one real message through the fallback sender.
 
-    It goes through the same call the site makes when Gmail refuses a reset,
-    so a green result means the fallback itself works and not merely that its
-    keys are set.
+    It goes through the call a new member's confirmation code takes, so a
+    green result means the fallback itself works and not merely that its keys
+    are set. The reset template is deliberately not used: the reset mail is
+    off, and that template belongs to the account the fallback was moved off,
+    so a check built on it would fail on the template and say nothing about
+    the account that actually sends now.
     """
     if not emailjs_ready():
 
@@ -4944,11 +4947,10 @@ def emailjs_probe(to_address=None):
 
     del MAIL_LAST_ATTEMPTS[:]
 
-    taken = send_reset_via_emailjs(
+    taken = send_verify_via_emailjs(
         to_address or mail_health_address(),
         'mail check',
-        'probe',
-        'This is the site\'s own check of the fallback sender. Nothing to do.\n'
+        '000000'
     )
 
     if taken:

@@ -174,3 +174,49 @@ def test_an_unknown_transport_is_refused(client, mail_ok):
 
     assert answer.status_code == 400
     assert answer.get_json()['code'] == 'bad_value'
+
+
+@pytest.fixture()
+def emailjs_env(monkeypatch):
+    """Enough configuration for the fallback to look ready."""
+    monkeypatch.setenv('EMAILJS_SERVICE_ID', 'service_test')
+    monkeypatch.setenv('EMAILJS_PUBLIC_KEY', 'public_test')
+    monkeypatch.setenv('EMAILJS_PRIVATE_KEY', 'private_test')
+
+
+def test_the_fallback_check_rides_the_verify_mail(emailjs_env, monkeypatch):
+    """The fallback is the account the confirmation code goes through.
+
+    Its reset template belongs to the account it replaced, so a check built on
+    that template fails on the template and says nothing about the account
+    that actually sends now.
+    """
+    seen = []
+
+    def verify(to_address, username, code):
+        seen.append({'to': to_address, 'username': username, 'code': code})
+        main.note_mail_attempt('emailjs accepted the verify code')
+        return True
+
+    monkeypatch.setattr(main, 'send_verify_via_emailjs', verify)
+
+    ok, detail = main.emailjs_probe()
+
+    assert ok is True
+    assert 'emailjs accepted' in detail
+    # It went to the site's own address, never a caller's.
+    assert [item['to'] for item in seen] == [main.mail_health_address()]
+
+
+def test_the_fallback_check_names_the_refusal(emailjs_env, monkeypatch):
+    def verify(to_address, username, code):
+        main.note_mail_attempt('emailjs verify HTTP 400 The template ID not found')
+        return False
+
+    monkeypatch.setattr(main, 'send_verify_via_emailjs', verify)
+
+    ok, detail = main.emailjs_probe()
+
+    assert ok is False
+    assert '400' in detail
+    assert 'template' in detail
