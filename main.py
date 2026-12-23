@@ -37913,6 +37913,171 @@ def plan_stop_summary(row, governorate_name):
     return en, ar
 
 
+PLACE_IMAGES_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), 'data', 'place_images.json'
+)
+
+_PLACE_IMAGES_CACHE = {}
+
+
+def place_images():
+    """{place_id: commons file name} for the items that carry a Wikidata image.
+
+    Read once. The image belongs to the exact item the place is, so it is a
+    photograph of that place and not of something with a similar name.
+    """
+    if 'images' in _PLACE_IMAGES_CACHE:
+
+        return _PLACE_IMAGES_CACHE['images']
+
+    try:
+
+        with open(PLACE_IMAGES_FILE, encoding='utf-8') as handle:
+
+            data = json.load(handle).get('images') or {}
+
+    except Exception:
+
+        data = {}
+
+    _PLACE_IMAGES_CACHE['images'] = data
+
+    return data
+
+
+def place_image_url(file_name, width=800):
+    """A Commons thumbnail of that file at the width the card needs."""
+
+    name = str(file_name or '').strip()
+
+    if not name:
+
+        return None
+
+    return ('https://commons.wikimedia.org/wiki/Special:FilePath/'
+            + urllib.parse.quote(name.replace(' ', '_')) + '?width=%d' % width)
+
+
+def index_place_by_name():
+    """{folded name: place id} for names the index holds exactly once."""
+    if 'names' in _PLACE_IMAGES_CACHE:
+
+        return _PLACE_IMAGES_CACHE['names']
+
+    names = {}
+
+    try:
+
+        for place in places_index().get('places') or []:
+
+            for key in ('name', 'name_ar'):
+
+                folded = plan_fold(place.get(key))
+
+                if not folded:
+
+                    continue
+
+                names.setdefault(folded, set()).add(str(place.get('id') or ''))
+
+    except Exception:
+
+        names = {}
+
+    _PLACE_IMAGES_CACHE['names'] = {
+        key: next(iter(value)) for key, value in names.items() if len(value) == 1
+    }
+
+    return _PLACE_IMAGES_CACHE['names']
+
+
+def plan_stop_photo(row):
+    """The reviewed photograph of this exact place, or nothing.
+
+    Only the set in data/place_photos.json is used: every image in it was looked
+    at and kept because it shows that place. An image taken from a search result
+    or from an article's lead picture can be a different monument under a similar
+    name - the Karnak article leads with a Luxor Temple photograph - and a wrong
+    picture is worse than no picture. A name that matches more than one row is
+    not resolved either.
+    """
+    photos = (place_extras().get('photos') or {})
+
+    if not photos:
+
+        return None
+
+    wanted = set()
+
+    for key in ('name_en', 'name_ar', 'name'):
+
+        folded = plan_fold(row.get(key))
+
+        if folded:
+
+            wanted.add(folded)
+
+    if not wanted:
+
+        return None
+
+    matches = {}
+
+    for place_id, item in photos.items():
+
+        for key in ('name_en', 'name_ar'):
+
+            folded = plan_fold(item.get(key))
+
+            if folded and folded in wanted:
+
+                matches[place_id] = item
+
+                break
+
+    if len(matches) != 1:
+
+        # No reviewed photograph. The place's own Wikidata item may still carry
+        # its image: that is the same rule - the picture of that exact entity -
+        # and it is used only when the name resolves to one index place.
+        images = place_images()
+
+        place_id = str(row.get('id') or row.get('place_id') or '')
+
+        if not place_id or place_id not in images:
+
+            place_id = index_place_by_name().get(plan_fold(row.get('name_en')) or plan_fold(row.get('name')) or '')
+
+        file_name = images.get(place_id) if place_id else None
+
+        url = place_image_url(file_name)
+
+        if not url:
+
+            return None
+
+        return {
+            'card': url,
+            'page': place_image_url(file_name, 1400),
+            'author': None,
+            'license': None,
+            'attribution': 'Wikimedia Commons (Wikidata image of this item)',
+            'commons_page': 'https://commons.wikimedia.org/wiki/File:' + urllib.parse.quote(str(file_name).replace(' ', '_')),
+            'source': 'wikidata-p18',
+        }
+
+    item = list(matches.values())[0]
+
+    return {
+        'card': item.get('card'),
+        'page': item.get('page'),
+        'author': item.get('author'),
+        'license': item.get('license'),
+        'attribution': item.get('attribution'),
+        'commons_page': item.get('commons_page'),
+    }
+
+
 def plan_stop(row, governorate_name=None):
     """One stop, with both audiences' prices kept apart."""
     summary_en, summary_ar = plan_stop_summary(row, governorate_name)
@@ -37936,6 +38101,7 @@ def plan_stop(row, governorate_name=None):
         'read_on': row.get('snapshot_at') or row.get('read_on'),
         'lat': row.get('lat'),
         'lon': row.get('lon'),
+        'photo': plan_stop_photo(row),
     }
 
 
