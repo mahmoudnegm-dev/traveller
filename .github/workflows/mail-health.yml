@@ -1,0 +1,40 @@
+# Smart Traveller: the daily mail check.
+#
+# A refresh token can die without a sound. Google revokes it when the account's
+# password changes, and the site goes on telling people a code is on its way
+# while nothing leaves. This asks the API's own check once a day and goes red
+# the moment the answer says mail is down.
+#
+# Scheduled workflows only run on the default branch, which is deliberate:
+# nothing here fires until this work is merged.
+name: Mail health check
+
+on:
+  schedule:
+    - cron: '0 5 * * *'   # 05:00 UTC, 07:00 in Cairo
+  workflow_dispatch:
+
+concurrency:
+  group: mail-health
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask the site whether its mail still works
+        run: |
+          body=$(curl -sS --max-time 60 -X POST \
+            'https://traveller-kappa-beige.vercel.app/api/mail/health' \
+            -H 'Content-Type: application/json' -d '{}')
+          echo "$body"
+          echo "$body" | python3 -c 'import json,sys
+d = json.load(sys.stdin)
+mail = d.get("mail") or {}
+print("checked_at:", mail.get("checked_at"), "| ok:", mail.get("ok"))
+print("detail:", mail.get("detail"))
+sys.exit(0 if mail.get("ok") is True else 1)' || {
+            echo "::error::Site mail is down - the detail is above."
+            exit 1
+          }
