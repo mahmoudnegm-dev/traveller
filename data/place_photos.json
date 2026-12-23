@@ -3,7 +3,25 @@
   "reviewed_utc": "2026-12-13",
   "rule": "every image looked at before publishing; an image not clearly of the place is dropped and the place stays without one",
   "source": "Wikimedia Commons, free licences only",
-  "alternatives_applied_utc": "2026-12-13"
+  "alternatives_applied_utc": "2026-12-13",
+  "dropped_utc": "2026-12-23",
+  "dropped": [
+   {
+    "place_id": "wd-Q91484042",
+    "name_en": "Sabil-Kuttab of Muhammad Ali Pasha",
+    "why": "the reviewed file is \"Sabil-Kuttab of Tusun Pasha (upstairs kuttab)\"; this row is the separate Sabil-Kuttab of Muhammad Ali Pasha (the index also holds Tusun Pasha as wd-Q91483793). Not this building, so no photo."
+   },
+   {
+    "place_id": "osm-way246010717",
+    "name_en": "Serapeum",
+    "why": "the reviewed file (Commons \"Serapeum, Alexandria 4.jpg\") is the rock-cut gallery under the Serapeum of Alexandria; this index row is the Saqqara Serapeum in Giza, a different site. Not the place, so no photo."
+   },
+   {
+    "place_id": "osm-way46579853",
+    "name_en": "Museum of Islamic Art",
+    "why": "the reviewed file is \"Nicholas Godley and Simon Peers with the Golden Spider Silk Cape at the MIA\" and its Commons description places it at the Museum of Islamic Art, Qatar, 2024. This row is the Museum of Islamic Art in Cairo. Same name, different museum, so no photo."
+   }
+  ]
  },
  "places": [
   {
@@ -579,32 +597,6 @@
    "date_original": "2014-02-03 13:52:53"
   },
   {
-   "place_id": "wd-Q91484042",
-   "name_en": "Sabil-Kuttab of Muhammad Ali Pasha",
-   "name_ar": "سبيل وكتاب محمد علي باشا",
-   "page": "/images/places/wd-Q91484042-1400.webp",
-   "card": "/images/places/wd-Q91484042-480.webp",
-   "author": "R Prazeres",
-   "license": "CC BY-SA 4.0",
-   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
-   "attribution": "R Prazeres — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Sabil-Kuttab_of_Tusun_Pasha_(upstairs_kuttab)_DSCF0828.jpg)",
-   "commons_page": "https://commons.wikimedia.org/wiki/File:Sabil-Kuttab_of_Tusun_Pasha_(upstairs_kuttab)_DSCF0828.jpg",
-   "date_original": "2012-10-09 09:06:47"
-  },
-  {
-   "place_id": "osm-way246010717",
-   "name_en": "Serapeum",
-   "name_ar": "السيرابيوم",
-   "page": "/images/places/osm-way246010717-1400.webp",
-   "card": "/images/places/osm-way246010717-480.webp",
-   "author": "Leon petrosyan",
-   "license": "CC BY-SA 4.0",
-   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
-   "attribution": "Leon petrosyan — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Serapeum,_Alexandria_4.jpg)",
-   "commons_page": "https://commons.wikimedia.org/wiki/File:Serapeum,_Alexandria_4.jpg",
-   "date_original": "2021-02-01"
-  },
-  {
    "place_id": "wd-Q6743467",
    "name_en": "Sultan Al-Ghuri Complex",
    "name_ar": "مجموعة السلطان الأشرف الغوري",
@@ -746,19 +738,6 @@
    "attribution": "Chabe01 — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Musée_Momification_-_Louxor_(EG)_-_2025-12-10_-_1.jpg)",
    "commons_page": "https://commons.wikimedia.org/wiki/File:Musée_Momification_-_Louxor_(EG)_-_2025-12-10_-_1.jpg",
    "date_original": "2025-12-10 17:28:13"
-  },
-  {
-   "place_id": "osm-way46579853",
-   "name_en": "Museum of Islamic Art",
-   "name_ar": "متحف الفنون الأسلامية",
-   "page": "/images/places/osm-way46579853-1400.webp",
-   "card": "/images/places/osm-way46579853-480.webp",
-   "author": "Matthew X Bird",
-   "license": "CC BY-SA 4.0",
-   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
-   "attribution": "Matthew X Bird — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Nicholas_Godley_and_Simon_Peers_with_the_Golden_Spider_Silk_Cape_at_the_MIA.jpg)",
-   "commons_page": "https://commons.wikimedia.org/wiki/File:Nicholas_Godley_and_Simon_Peers_with_the_Golden_Spider_Silk_Cape_at_the_MIA.jpg",
-   "date_original": "2024-03-19"
   },
   {
    "place_id": "official-salah-al-din-square",
