@@ -16127,6 +16127,159 @@ def upload_community_file():
 # 28. SERVE GRIDFS MEDIA
 # ============================================================
 
+AVATAR_MAX_BYTES = 10 * 1024 * 1024
+
+
+@app.route(
+    '/api/profile/avatar',
+    methods=['POST', 'OPTIONS']
+)
+def upload_profile_avatar():
+    """The account's picture: one file, replaced when it changes.
+
+    An avatar is not a chat file. It has its own route so it never spends the
+    account's 25 MB of chat media, and the file it replaces is deleted, so
+    changing the picture ten times leaves one file behind, not ten. The bytes
+    are checked exactly as a chat picture is: the size cap and the type read
+    from the first bytes, never from what the uploader says it is.
+    """
+
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    try:
+
+        username = actor_username()
+
+        if not username:
+
+            return jsonify({
+                "status": "error",
+                "message": "Sign in to change your picture.",
+                "code": "auth_required"
+            }), 401
+
+        if fs is None:
+
+            return jsonify({
+                "status": "error",
+                "message": "Picture storage is not available."
+            }), 500
+
+        if rate_limited(UPLOAD_BUCKETS, client_ip() + '|avatar|' + str(username), 10, 3600):
+
+            return jsonify({
+                "status": "error",
+                "message": "Too many picture changes. Try again later.",
+                "code": "rate_limited"
+            }), 429
+
+        file = request.files.get('file') or request.files.get('photo')
+
+        if not file:
+
+            return jsonify({
+                "status": "error",
+                "message": "No picture uploaded."
+            }), 400
+
+        if request.content_length and request.content_length > AVATAR_MAX_BYTES:
+
+            return jsonify({
+                "status": "error",
+                "message": "That picture is too large. The limit is %s."
+                           % upload_size_label(AVATAR_MAX_BYTES),
+                "code": "file_too_large"
+            }), 413
+
+        buffer = io.BytesIO()
+
+        total = 0
+
+        while True:
+
+            chunk = file.stream.read(64 * 1024)
+
+            if not chunk:
+
+                break
+
+            total += len(chunk)
+
+            if total > AVATAR_MAX_BYTES:
+
+                return jsonify({
+                    "status": "error",
+                    "message": "That picture is too large. The limit is %s."
+                               % upload_size_label(AVATAR_MAX_BYTES),
+                    "code": "file_too_large"
+                }), 413
+
+            buffer.write(chunk)
+
+        data = buffer.getvalue()
+
+        if not data:
+
+            return jsonify({
+                "status": "error",
+                "message": "That picture is empty."
+            }), 400
+
+        content_type, extension = sniff_upload(data[:4096])
+
+        if not content_type or not content_type.startswith('image/'):
+
+            return jsonify({
+                "status": "error",
+                "message": "That is not a picture. Use JPG, PNG, WebP or GIF.",
+                "code": "unsupported_file_type"
+            }), 400
+
+        file_id = fs.put(
+            io.BytesIO(data),
+            filename=('avatar' + extension),
+            content_type=content_type,
+            metadata={
+                "username": username,
+                "file_type": "avatar",
+                "kind": "avatar",
+                "uploaded_at": utc_now()
+            }
+        )
+
+        file_url = '/api/community/media/%s' % file_id
+
+        previous = mongo.db.users.find_one({"username": username}) or {}
+
+        mongo.db.users.update_one(
+            {"username": username},
+            {"$set": {"profile_pic": file_url, "avatar_file_id": str(file_id)}}
+        )
+
+        # The picture it replaces goes, whichever way it was stored: the file
+        # this route wrote last time, and a picture that was uploaded as a chat
+        # file before this route existed.
+        for old_url in (previous.get('profile_pic'), '/api/community/media/' + str(previous.get('avatar_file_id') or '')):
+
+            if old_url and old_url != file_url and str(old_url).startswith('/api/community/media/'):
+
+                delete_community_file(old_url)
+
+        return jsonify({
+            "status": "success",
+            "file_id": str(file_id),
+            "file_url": file_url,
+            "file_type": content_type,
+            "file_size": len(data)
+        }), 201
+
+    except Exception as e:
+
+        return server_error(e)
+
+
 @app.route(
     '/api/community/media/<file_id>',
     methods=['GET']
@@ -33385,6 +33538,11 @@ def chat_media_used(username):
             continue
 
         if metadata.get('kind') == 'thumbnail':
+            continue
+
+        # A profile picture is not a chat file either: it has its own route and
+        # its own room, so it never takes a byte from the 25 MB of chat media.
+        if metadata.get('file_type') == 'avatar' or metadata.get('kind') == 'avatar':
             continue
 
         total += int(row.get('length') or 0)
