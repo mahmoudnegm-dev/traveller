@@ -23,3 +23,15 @@ def test_another_currency_is_not_printed():
 def test_the_readers_own_currency_is_kept():
     out, removed = main.strip_foreign_amounts('الليلة 100 دولار في Sunrise.', 'USD')
     assert removed == 0 and '100 دولار' in out
+
+
+def test_a_removed_amount_leaves_no_hole():
+    out, removed = main.strip_foreign_amounts('يبلغ حوالي AED 367 في الليلة', 'USD')
+    assert removed == 1
+    assert 'حوالي' not in out and 'AED' not in out
+    assert out.strip() == 'يبلغ في الليلة'
+
+
+def test_a_qualifier_before_a_real_amount_stays():
+    out, removed = main.strip_foreign_amounts('الليلة حوالي 100 دولار', 'USD')
+    assert removed == 0 and 'حوالي 100 دولار' in out

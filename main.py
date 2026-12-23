@@ -17897,7 +17897,18 @@ def strip_foreign_amounts(text, currency):
 
     if removed:
 
+        # The word that introduced the removed figure has nothing left to
+        # introduce: "حوالي في الليلة" is not a sentence.
+        answer = re.sub(
+            r'(حوالي|تقريبا|تقريبًا|approximately|approx\.?|about|around)\s*'
+            r'(?=[\s.,،؛:!?]|$)',
+            '',
+            answer,
+            flags=re.IGNORECASE
+        )
+
         answer = re.sub(r'[ \t]{2,}', ' ', answer)
+        answer = re.sub(r'\s+([.,،؛:])', r'\1', answer)
         answer = re.sub(r'\n{3,}', '\n\n', answer).strip()
 
     return answer, removed
@@ -18484,7 +18495,9 @@ def ai_forward(route):
             'The reader\'s currency is %s. Every price you state must be in %s. If the '
             'figure you found is in another currency, convert it with the platform rate '
             'and say the converted figure is indicative, never hand back the foreign '
-            'number on its own.' % (_currency, _currency)
+            'number on its own. Never name another currency either: no code, no '
+            'symbol and no currency word. Convert before you write, so the only money '
+            'in the answer is in %s.' % (_currency, _currency, _currency)
         )
 
         if asks_live_state(asked):
