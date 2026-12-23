@@ -4859,6 +4859,11 @@ MAIL_HEALTH_SETTINGS_ID = 'mail_health'
 MAIL_HEALTH_GAP_SECONDS = 20 * 3600
 MAIL_HEALTH_SEND_EVERY_SECONDS = 7 * 24 * 3600
 
+# The fallback is checked on the same weekly beat, and costs one EmailJS
+# message each time: cheap enough to notice a dead key, rare enough to leave
+# the account's monthly allowance alone.
+MAIL_HEALTH_EMAILJS_EVERY_SECONDS = 7 * 24 * 3600
+
 
 def mail_health_address():
     """Where the test lands: a fixed address of the site's own."""
@@ -4919,14 +4924,53 @@ def mail_health_public(doc=None):
         "checked_at": doc.get('checked_at'),
         "detail": doc.get('detail') or '',
         "send_ok": doc.get('send_ok'),
-        "sent_at": doc.get('sent_at')
+        "sent_at": doc.get('sent_at'),
+        "emailjs_ok": doc.get('emailjs_ok'),
+        "emailjs_at": doc.get('emailjs_at'),
+        "emailjs_detail": doc.get('emailjs_detail') or ''
     }
 
 
-def run_mail_health_check(force=False):
+def emailjs_probe(to_address=None):
+    """(ok, detail): one real message through the fallback sender.
+
+    It goes through the same call the site makes when Gmail refuses a reset,
+    so a green result means the fallback itself works and not merely that its
+    keys are set.
+    """
+    if not emailjs_ready():
+
+        return False, 'emailjs is not configured'
+
+    del MAIL_LAST_ATTEMPTS[:]
+
+    taken = send_reset_via_emailjs(
+        to_address or mail_health_address(),
+        'mail check',
+        'probe',
+        'This is the site\'s own check of the fallback sender. Nothing to do.\n'
+    )
+
+    if taken:
+
+        return True, 'emailjs accepted the test message'
+
+    return False, 'emailjs refused: ' + mail_failure_reason()
+
+
+def run_mail_health_check(force=False, transport='primary'):
+    """Run the check unless today's already ran. Returns (ran, state).
+
+    transport='emailjs' checks the fallback sender alone, which is the only
+    way to exercise it while Gmail is healthy.
+    """
     """Run the check unless today's already ran. Returns (ran, state)."""
     now = time.time()
     previous = mail_health_state()
+
+    if transport == 'emailjs':
+
+        return run_emailjs_probe(previous, now, force)
 
     last_epoch = float(previous.get('checked_epoch') or 0)
 
@@ -4985,6 +5029,25 @@ def run_mail_health_check(force=False):
 
         detail = (str(detail) + '; ' + note).strip('; ')
 
+    # The fallback rides along weekly: while Gmail is healthy nothing else
+    # ever calls it, so this is the only place it is proven.
+    emailjs_ok = previous.get('emailjs_ok')
+    emailjs_at = previous.get('emailjs_at')
+    emailjs_detail = previous.get('emailjs_detail') or ''
+    emailjs_epoch = float(previous.get('emailjs_epoch') or 0)
+
+    if token_ok and (now - emailjs_epoch) >= MAIL_HEALTH_EMAILJS_EVERY_SECONDS:
+
+        emailjs_ok, emailjs_detail = emailjs_probe()
+        emailjs_at = iso_utc()
+        emailjs_epoch = now
+
+        if not emailjs_ok:
+
+            app.logger.error(
+                'mail fallback (EmailJS) check FAILED: %s', emailjs_detail
+            )
+
     ok = bool(token_ok) and send_ok is not False
 
     doc = {
@@ -4995,7 +5058,11 @@ def run_mail_health_check(force=False):
         "detail": str(detail or ''),
         "send_ok": send_ok,
         "sent_at": sent_at,
-        "sent_epoch": sent_epoch
+        "sent_epoch": sent_epoch,
+        "emailjs_ok": emailjs_ok,
+        "emailjs_at": emailjs_at,
+        "emailjs_epoch": emailjs_epoch,
+        "emailjs_detail": emailjs_detail
     }
 
     try:
@@ -5021,6 +5088,48 @@ def run_mail_health_check(force=False):
     return True, mail_health_public(doc)
 
 
+def run_emailjs_probe(previous, now, force):
+    """The fallback on its own, for an operator asking specifically."""
+    last_epoch = float(previous.get('emailjs_epoch') or 0)
+
+    if not force and last_epoch and (now - last_epoch) < MAIL_HEALTH_EMAILJS_EVERY_SECONDS:
+
+        return False, mail_health_public(previous)
+
+    emailjs_ok, detail = emailjs_probe(mail_health_address())
+
+    previous = dict(previous or {})
+    previous.update({
+        "emailjs_ok": emailjs_ok,
+        "emailjs_at": iso_utc(),
+        "emailjs_epoch": now,
+        "emailjs_detail": detail
+    })
+
+    try:
+
+        mongo.db.app_settings.update_one(
+            {"_id": MAIL_HEALTH_SETTINGS_ID},
+            {"$set": {
+                "emailjs_ok": emailjs_ok,
+                "emailjs_at": previous['emailjs_at'],
+                "emailjs_epoch": now,
+                "emailjs_detail": detail
+            }},
+            upsert=True
+        )
+
+    except Exception:
+
+        app.logger.exception('emailjs check result was not stored')
+
+    if not emailjs_ok:
+
+        app.logger.error('mail fallback (EmailJS) check FAILED: %s', detail)
+
+    return True, mail_health_public(previous)
+
+
 @app.route('/api/mail/health', methods=['POST', 'OPTIONS'])
 def mail_health_check():
     """The scheduled mail check.
@@ -5036,9 +5145,22 @@ def mail_health_check():
 
     data = request.get_json(silent=True) or {}
 
+    transport = str(data.get('transport') or 'primary').strip().lower()
+
+    if transport not in ('primary', 'emailjs'):
+
+        return jsonify({
+            "status": "error",
+            "message": "transport is primary or emailjs.",
+            "code": "bad_value"
+        }), 400
+
     try:
 
-        ran, state = run_mail_health_check(force=bool(data.get('force')))
+        ran, state = run_mail_health_check(
+            force=bool(data.get('force')),
+            transport=transport
+        )
 
     except Exception as error:
 
@@ -5050,11 +5172,21 @@ def mail_health_check():
             "detail": 'the check itself failed: ' + str(error)
         }), 500
 
+    # The answer is about what was asked: a fallback check reports the
+    # fallback, and the daily check reports the primary path.
+    if transport == 'emailjs':
+
+        healthy = bool(state.get('emailjs_ok'))
+
+    else:
+
+        healthy = bool(state.get('ok'))
+
     return jsonify({
-        "status": "ok" if state.get('ok') else "error",
+        "status": "ok" if healthy else "error",
         "ran": ran,
         "mail": state
-    }), (200 if state.get('ok') else 503)
+    }), (200 if healthy else 503)
 
 
 @app.route('/api/admin/mail-health', methods=['GET', 'OPTIONS'])

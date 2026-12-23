@@ -128,3 +128,49 @@ def test_the_probe_never_reads_the_mailbox(client):
     """
     assert not hasattr(main, 'gmail_profile_probe')
     assert hasattr(main, 'gmail_token_probe')
+
+
+def test_the_fallback_can_be_checked_on_its_own(client, mail_ok, monkeypatch):
+    """While Gmail is healthy nothing calls EmailJS, so the route can ask."""
+    seen = []
+
+    def probe(to_address=None):
+        seen.append(to_address)
+        main.note_mail_attempt('emailjs accepted the message')
+        return True, 'emailjs accepted the test message'
+
+    monkeypatch.setattr(main, 'emailjs_probe', probe)
+
+    answer = client.post('/api/mail/health', json={'transport': 'emailjs', 'force': True})
+
+    assert answer.status_code == 200
+    body = answer.get_json()
+    assert body['ran'] is True
+    assert body['mail']['emailjs_ok'] is True
+    assert 'emailjs accepted' in body['mail']['emailjs_detail']
+    # It went to the site's own address, never a caller's.
+    assert seen == [main.mail_health_address()]
+
+
+def test_a_dead_fallback_shows_without_claiming_mail_is_down(client, mail_ok, monkeypatch):
+    client.post('/api/mail/health', json={})
+
+    monkeypatch.setattr(main, 'emailjs_probe',
+                        lambda to_address=None: (False, 'emailjs refused: emailjs HTTP 401'))
+
+    answer = client.post('/api/mail/health', json={'transport': 'emailjs', 'force': True})
+
+    assert answer.status_code == 503
+
+    body = answer.get_json()
+    assert body['mail']['emailjs_ok'] is False
+    assert '401' in body['mail']['emailjs_detail']
+    # The primary path is untouched by a fallback problem.
+    assert body['mail']['ok'] is True
+
+
+def test_an_unknown_transport_is_refused(client, mail_ok):
+    answer = client.post('/api/mail/health', json={'transport': 'carrier-pigeon'})
+
+    assert answer.status_code == 400
+    assert answer.get_json()['code'] == 'bad_value'
