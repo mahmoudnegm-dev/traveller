@@ -1990,6 +1990,174 @@
    ],
    "official_page_url": null,
    "official_page_url_en": "https://en.wikipedia.org/wiki/Qubbet_el-Hawa"
+  },
+  {
+   "place_id": "wd-Q626031",
+   "name_en": "Esna",
+   "name_ar": "إسنا",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_en_2lines": "A city on the west bank of the Nile 55 km south of Luxor, part of Qena Governorate until 2009, when it was incorporated into Luxor.",
+   "description_ar_2lines": "مدينة على الضفة الغربية للنيل على بعد 55 كم جنوب الأقصر، كانت تتبع محافظة قنا حتى عام 2009 حين ضُمّت إلى محافظة الأقصر.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Esna"
+  },
+  {
+   "place_id": "wd-Q839456",
+   "name_en": "El-Fustat",
+   "name_ar": "الفسطاط",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_en_2lines": "The first capital of Egypt under Muslim rule, built beside Old Cairo from AD 641, with the Mosque of Amr, the first mosque built in Egypt.",
+   "description_ar_2lines": "أول عاصمة لمصر في العصر الإسلامي، بُنيت بجوار القاهرة القديمة منذ عام 641م، وفيها مسجد عمرو بن العاص، أول مسجد بُني في مصر.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Fustat"
+  },
+  {
+   "place_id": "wd-Q191687",
+   "name_en": "Heliopolis",
+   "name_ar": "أون",
+   "governorate": "EG-KB",
+   "type": "heritage",
+   "description_en_2lines": "A major city of ancient Egypt and the capital of its 13th nome of Lower Egypt, whose site lies inside the Ain Shams and El Matareya districts of north-east Cairo.",
+   "description_ar_2lines": "مدينة كبرى في مصر القديمة وعاصمة الإقليم الثالث عشر بالوجه البحري، ويقع موقعها داخل حيَّي عين شمس والمطرية شمال شرق القاهرة.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Heliopolis_(ancient_Egypt)"
+  },
+  {
+   "place_id": "wd-Q431422",
+   "name_en": "Malkata",
+   "name_ar": "الملقطة",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_en_2lines": "A palace complex built by Amenhotep III on the west bank at Thebes, with a temple he dedicated to his wife Tiye.",
+   "description_ar_2lines": "مجمع قصور بناه أمنحتب الثالث على الضفة الغربية في طيبة، ومعه معبد كرّسه لزوجته تي.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Malkata"
+  },
+  {
+   "place_id": "wd-Q1496830",
+   "name_en": "Gebelein",
+   "name_ar": "الجبلين",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_en_2lines": "An archaeological site and former town on the Nile about 40 km south of Thebes.",
+   "description_ar_2lines": "موقع أثري وبلدة قديمة على النيل على بعد نحو 40 كم جنوب طيبة.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Gebelein"
+  },
+  {
+   "place_id": "wd-Q113162530",
+   "name_en": "Ruins of Elephantine",
+   "name_ar": "أطلال إلفنتين",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_en_2lines": "The antiquities of Elephantine island in the Nile at Aswan, part of the Nubian Monuments inscribed as a World Heritage Site in 1979.",
+   "description_ar_2lines": "آثار جزيرة إلفنتين في النيل عند أسوان، وهي جزء من آثار النوبة المسجلة موقع تراث عالمي عام 1979.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Elephantine"
+  },
+  {
+   "place_id": "wd-Q744424",
+   "name_en": "Tomb TT8",
+   "name_ar": "مقبرة خع ومريت",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_en_2lines": "The tomb of Kha, the foreman who supervised the royal tomb builders, and his wife Merit, in the workmen's cemetery at Deir el-Medina.",
+   "description_ar_2lines": "مقبرة خع، كبير العمال الذين أشرفوا على بناء المقابر الملكية، وزوجته مريت، في جبانة العمال بدير المدينة.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/TT8"
+  },
+  {
+   "place_id": "wd-Q1420195",
+   "name_en": "Tomb KV17",
+   "name_ar": "مقبرة 17",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_en_2lines": "The tomb of Seti I in the Valley of the Kings, one of the largest and most elaborately decorated royal tombs there, also called Belzoni's Tomb.",
+   "description_ar_2lines": "مقبرة سيتي الأول في وادي الملوك، من أكبر المقابر الملكية فيه وأكثرها زخرفة، وتُعرف أيضًا بمقبرة بلزوني.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/KV17"
+  },
+  {
+   "place_id": "wd-Q6933506",
+   "name_en": "Mukhtar Museum",
+   "name_ar": "متحف مختار",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_en_2lines": "A museum in Cairo holding the sculptures of Mahmoud Mokhtar, the father of modern Egyptian sculpture, whose tomb is in its basement.",
+   "description_ar_2lines": "متحف في القاهرة يضم أعمال النحات محمود مختار، رائد النحت المصري الحديث، وقبره في بدروم المتحف.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Mukhtar_Museum"
+  },
+  {
+   "place_id": "wd-Q7881638",
+   "name_en": "Umm Kulthum Museum",
+   "name_ar": "متحف أم كلثوم",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_en_2lines": "A museum on Roda Island in Old Cairo, in the Manesterli Palace of 1851, devoted to the singer Umm Kulthum.",
+   "description_ar_2lines": "متحف في جزيرة الروضة بالقاهرة القديمة، داخل قصر المانسترلي الذي يعود إلى عام 1851، مخصص للمطربة أم كلثوم.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Umm_Kulthum_Museum"
+  },
+  {
+   "place_id": "wd-Q1540700",
+   "name_en": "Tomb TT52",
+   "name_ar": "مقبرة نخت",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_en_2lines": "The tomb of Nakht at Sheikh Abd el-Qurna, a scribe and astronomer of Amun under Thutmose IV.",
+   "description_ar_2lines": "مقبرة نخت في شيخ عبد القرنة، وكان كاتبًا وفلكيًا لآمون في عهد تحتمس الرابع.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/TT52"
+  },
+  {
+   "place_id": "wd-Q846281",
+   "name_en": "Tomb QV55",
+   "name_ar": "مقبرة آمون-حور-خبشف",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_en_2lines": "The tomb of Prince Amun-her-khepeshef, a son of Ramesses III, in the Valley of the Queens.",
+   "description_ar_2lines": "مقبرة الأمير آمون-حور-خبشف، أحد أبناء رمسيس الثالث، في وادي الملكات.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/QV55"
   }
  ]
 }
