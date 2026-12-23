@@ -31,7 +31,10 @@ def test_health_says_ok_when_startup_prepared_everything(client):
     answered = client.get('/health')
 
     assert answered.status_code == 200, answered.get_json()
-    assert answered.get_json() == {'status': 'ok', 'problems': []}
+    body = answered.get_json()
+    # The mail check rides along as its own flag; it does not decide health.
+    assert body.pop('mail', None) is not None
+    assert body == {'status': 'ok', 'problems': []}
 
 
 def test_health_says_degraded_and_names_the_problem(client):

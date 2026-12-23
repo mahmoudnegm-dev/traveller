@@ -4248,9 +4248,12 @@ def health():
 
     problems = list(STARTUP_PROBLEMS)
 
+    # A dead mail token does not make the site unhealthy, but it must not be
+    # quiet either: the last check rides along here as its own flag.
     return jsonify({
         "status": "ok" if not problems else "degraded",
-        "problems": problems
+        "problems": problems,
+        "mail": mail_health_public()
     }), (200 if not problems else 503)
 
 
@@ -4836,6 +4839,247 @@ def deliver_mail(to_address, subject, body):
             app.logger.exception('smtp mail failed')
 
     return sent
+
+
+# ============================================================
+# 5a-bis. MAIL HEALTH
+# ============================================================
+#
+# A refresh token can die without a sound. Google revokes it when the
+# account's password changes, and the site keeps telling people "a code is
+# on its way" while nothing leaves. This is the check that notices: it runs
+# from a scheduled workflow, needs no secret of its own, and always writes
+# to one fixed address of the site's own, so a stranger who finds the route
+# cannot use it to mail anyone else.
+
+MAIL_HEALTH_SETTINGS_ID = 'mail_health'
+
+# One probe a day; a real message through the whole chain once a week, so the
+# inbox stays readable. A send that failed is retried on the next run.
+MAIL_HEALTH_GAP_SECONDS = 20 * 3600
+MAIL_HEALTH_SEND_EVERY_SECONDS = 7 * 24 * 3600
+
+
+def mail_health_address():
+    """Where the test lands: a fixed address of the site's own."""
+    return (
+        os.environ.get('MAIL_HEALTH_TO', '').strip()
+        or 'lucyli.work.123+health@gmail.com'
+    )
+
+
+def gmail_profile_probe():
+    """(ok, detail) for the refresh token itself.
+
+    A live refresh token buys an access token, and that token can read the
+    sender's own profile. Neither step sends mail, so the daily check costs
+    nothing and cannot be mistaken for a delivery problem.
+    """
+    token = gmail_access_token()
+
+    answer = requests.get(
+        'https://gmail.googleapis.com/gmail/v1/users/me/profile',
+        headers={"Authorization": "Bearer " + token},
+        timeout=20
+    )
+
+    if answer.status_code != 200:
+
+        return False, (
+            'gmail profile HTTP ' + str(answer.status_code)
+            + ' ' + str(answer.text or '')[:120]
+        )
+
+    payload = answer.json() if answer.content else {}
+
+    return True, 'token ok for ' + str(
+        payload.get('emailAddress') or 'the sender'
+    )
+
+
+def mail_health_state():
+    """The last stored result, or an empty dict when the check never ran."""
+    try:
+
+        return mongo.db.app_settings.find_one(
+            {"_id": MAIL_HEALTH_SETTINGS_ID}
+        ) or {}
+
+    except Exception:
+
+        return {}
+
+
+def mail_health_public(doc=None):
+    """The part worth showing: never a token, never a message body."""
+    doc = mail_health_state() if doc is None else doc
+
+    if not doc:
+
+        return {
+            "checked": False,
+            "ok": None,
+            "checked_at": None,
+            "detail": "the mail check has not run yet",
+            "send_ok": None,
+            "sent_at": None
+        }
+
+    return {
+        "checked": True,
+        "ok": bool(doc.get('ok')),
+        "checked_at": doc.get('checked_at'),
+        "detail": doc.get('detail') or '',
+        "send_ok": doc.get('send_ok'),
+        "sent_at": doc.get('sent_at')
+    }
+
+
+def run_mail_health_check(force=False):
+    """Run the check unless today's already ran. Returns (ran, state)."""
+    now = time.time()
+    previous = mail_health_state()
+
+    last_epoch = float(previous.get('checked_epoch') or 0)
+
+    if not force and last_epoch and (now - last_epoch) < MAIL_HEALTH_GAP_SECONDS:
+
+        return False, mail_health_public(previous)
+
+    token_ok = False
+    detail = ''
+    send_ok = previous.get('send_ok')
+    sent_at = previous.get('sent_at')
+    sent_epoch = float(previous.get('sent_epoch') or 0)
+
+    try:
+
+        token_ok, detail = gmail_profile_probe()
+
+    except Exception as error:
+
+        token_ok = False
+        detail = 'token error: ' + str(error)
+
+    # A real message through the whole chain, weekly: the probe proves the
+    # token, only a send proves the sender.
+    due_send = (now - sent_epoch) >= MAIL_HEALTH_SEND_EVERY_SECONDS
+    last_send_failed = previous.get('send_ok') is False
+
+    if token_ok and (due_send or last_send_failed):
+
+        del MAIL_LAST_ATTEMPTS[:]
+
+        try:
+
+            send_ok = deliver_mail(
+                mail_health_address(),
+                'Smart Traveller mail check',
+                'This is the site\'s own daily mail check. Nothing to do.\n'
+            )
+
+        except Exception as error:
+
+            send_ok = False
+            note_mail_attempt('mail check error: ' + str(error))
+
+        if send_ok:
+
+            sent_at = iso_utc()
+            sent_epoch = now
+            note = 'test message accepted'
+
+        else:
+
+            note = 'test message refused: ' + mail_failure_reason()
+
+        detail = (str(detail) + '; ' + note).strip('; ')
+
+    ok = bool(token_ok) and send_ok is not False
+
+    doc = {
+        "checked_at": iso_utc(),
+        "checked_epoch": now,
+        "ok": ok,
+        "token_ok": bool(token_ok),
+        "detail": str(detail or ''),
+        "send_ok": send_ok,
+        "sent_at": sent_at,
+        "sent_epoch": sent_epoch
+    }
+
+    try:
+
+        mongo.db.app_settings.update_one(
+            {"_id": MAIL_HEALTH_SETTINGS_ID},
+            {"$set": doc},
+            upsert=True
+        )
+
+    except Exception:
+
+        app.logger.exception('mail health result was not stored')
+
+    if ok:
+
+        app.logger.info('mail health check ok: %s', doc['detail'])
+
+    else:
+
+        app.logger.error('mail health check FAILED: %s', doc['detail'])
+
+    return True, mail_health_public(doc)
+
+
+@app.route('/api/mail/health', methods=['POST', 'OPTIONS'])
+def mail_health_check():
+    """The scheduled mail check.
+
+    Anyone may call it: it mails one fixed address of the site's own, answers
+    with its own state, and a second call the same day is answered from the
+    stored result instead of sending again. 503 means mail is down, so a
+    scheduled caller goes red instead of quiet.
+    """
+    if request.method == 'OPTIONS':
+
+        return make_response('', 204)
+
+    data = request.get_json(silent=True) or {}
+
+    try:
+
+        ran, state = run_mail_health_check(force=bool(data.get('force')))
+
+    except Exception as error:
+
+        app.logger.exception('mail health check crashed')
+
+        return jsonify({
+            "status": "error",
+            "ok": False,
+            "detail": 'the check itself failed: ' + str(error)
+        }), 500
+
+    return jsonify({
+        "status": "ok" if state.get('ok') else "error",
+        "ran": ran,
+        "mail": state
+    }), (200 if state.get('ok') else 503)
+
+
+@app.route('/api/admin/mail-health', methods=['GET', 'OPTIONS'])
+def admin_mail_health():
+    """What the last mail check found. Admin only: it names the sender."""
+    admin, error = admin_or_forbidden()
+
+    if error:
+
+        return error
+
+    return jsonify({
+        "status": "success",
+        "mail": mail_health_public()
+    }), 200
 
 
 def send_reset_mail(to_address, username, token):

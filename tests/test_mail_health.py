@@ -1,0 +1,118 @@
+"""The daily mail check: does the site's own mail still leave?
+
+A refresh token can die quietly, and every screen keeps promising a code that
+never arrives. The check probes the token, sends a real message through the
+whole chain once a week, and keeps its answer where /health and the admin
+panel can see it.
+"""
+
+import pytest
+
+from conftest import main
+
+
+def stored():
+    return main.mongo.db.app_settings.find_one({"_id": main.MAIL_HEALTH_SETTINGS_ID})
+
+
+@pytest.fixture()
+def mail_ok(monkeypatch):
+    calls = []
+
+    monkeypatch.setattr(main, 'gmail_profile_probe',
+                        lambda: (True, 'token ok for sender@example.test'))
+
+    def deliver(to_address, subject, body):
+        calls.append({'to': to_address, 'subject': subject})
+        main.note_mail_attempt('gmail api accepted the message')
+        return True
+
+    monkeypatch.setattr(main, 'deliver_mail', deliver)
+    return calls
+
+
+def test_first_run_probes_and_sends_once(client, mail_ok):
+    answer = client.post('/api/mail/health', json={})
+
+    assert answer.status_code == 200
+    body = answer.get_json()
+    assert body['ran'] is True
+    assert body['mail']['ok'] is True
+    assert 'token ok' in body['mail']['detail']
+
+    # The real message went to the site's own fixed address, not a caller's.
+    assert len(mail_ok) == 1
+    assert mail_ok[0]['to'] == main.mail_health_address()
+
+    doc = stored()
+    assert doc['ok'] is True
+    assert doc['token_ok'] is True
+    assert doc['send_ok'] is True
+
+
+def test_a_second_call_the_same_day_sends_nothing(client, mail_ok):
+    client.post('/api/mail/health', json={})
+    answer = client.post('/api/mail/health', json={})
+
+    assert answer.status_code == 200
+    assert answer.get_json()['ran'] is False
+    assert len(mail_ok) == 1
+
+
+def test_force_probes_again_but_does_not_re_send(client, mail_ok):
+    client.post('/api/mail/health', json={})
+    answer = client.post('/api/mail/health', json={'force': True})
+
+    assert answer.get_json()['ran'] is True
+    # A forced probe still respects the weekly send: the route is open to
+    # anyone, and a stranger must not be able to turn it into a mail cannon.
+    assert len(mail_ok) == 1
+
+
+def test_a_dead_token_goes_red_and_says_why(client, monkeypatch):
+    def dead():
+        raise RuntimeError('gmail token HTTP 400 invalid_grant')
+
+    monkeypatch.setattr(main, 'gmail_profile_probe', dead)
+
+    answer = client.post('/api/mail/health', json={})
+
+    assert answer.status_code == 503
+    body = answer.get_json()
+    assert body['status'] == 'error'
+    assert body['mail']['ok'] is False
+    assert 'invalid_grant' in body['mail']['detail']
+    assert stored()['ok'] is False
+
+
+def test_a_refused_send_is_not_a_success(client, monkeypatch):
+    monkeypatch.setattr(main, 'gmail_profile_probe', lambda: (True, 'token ok'))
+
+    def refused(to_address, subject, body):
+        main.note_mail_attempt('gmail api HTTP 401 unauthorized')
+        return False
+
+    monkeypatch.setattr(main, 'deliver_mail', refused)
+
+    answer = client.post('/api/mail/health', json={})
+
+    assert answer.status_code == 503
+    body = answer.get_json()
+    assert body['mail']['ok'] is False
+    assert 'refused' in body['mail']['detail']
+    assert '401' in body['mail']['detail']
+
+
+def test_health_carries_the_mail_flag(client, mail_ok):
+    client.post('/api/mail/health', json={})
+
+    answer = client.get('/health')
+
+    assert answer.status_code in (200, 503)
+    assert answer.get_json()['mail']['ok'] is True
+
+
+def test_the_admin_route_needs_an_admin(client):
+    answer = client.get('/api/admin/mail-health')
+
+    assert answer.status_code == 401
