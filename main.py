@@ -38208,6 +38208,33 @@ def plan_sentence(text):
     return value
 
 
+# A designation is a code, and Arabic writes some of them out letter by letter.
+# The code is what the traveller will see on the site and on a ticket, so it is
+# rendered in Latin inside the Arabic name: "مقبرة م م أ 59" reads "مقبرة MMA 59".
+DESIGNATION_LATIN = (
+    ('م م أ', 'MMA'),
+    ('صف', 'Saff'),
+    ('ك و', 'KV'),
+    ('ق و', 'QV'),
+    ('ت ت', 'TT'),
+)
+
+
+def plan_latin_designation(name):
+    """Write a spelled-out designation with the code it stands for."""
+    text = str(name or '')
+
+    for arabic, latin in DESIGNATION_LATIN:
+
+        text = re.sub(
+            r'(?<![\u0600-\u06FF])' + re.escape(arabic) + r'(?![\u0600-\u06FF])',
+            latin,
+            text,
+        )
+
+    return text
+
+
 def plan_reviewed_description(row):
     """The reviewed line for this stop, when the platform has written one.
 
@@ -38811,7 +38838,9 @@ def plan_stop(row, governorate_name=None):
         'summary_en': summary_en,
         'summary_ar': summary_ar,
         'key': row.get('key'),
-        'name': row.get('name_ar') or row.get('name') or row.get('name_en'),
+        'name': plan_latin_designation(
+            row.get('name_ar') or row.get('name') or row.get('name_en')
+        ),
         'name_ar': row.get('name_ar') or (row.get('name') if row.get('name') != row.get('name_en') else None),
         'name_en': row.get('name_en'),
         'id': row.get('price_record') or row.get('key'),
