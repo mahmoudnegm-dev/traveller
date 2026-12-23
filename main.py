@@ -17859,43 +17859,277 @@ LIMITATION_MARKERS = (
 )
 
 
-def strip_foreign_amounts(text, currency):
-    """Remove amounts written in a currency other than the reader's."""
+_FX_TABLE_CACHE = {'table': None, 'at': None}
+
+
+def fx_rate_table():
+    """The rates the site already stores, as {code: units per one US dollar}.
+
+    One source for the whole site: the rate the converter and the PDF read. When
+    it cannot be read the table is empty and an amount that needs it is removed
+    rather than converted with a number nobody measured. It is held for a few
+    minutes in the process, so an answer never waits on the source twice.
+    """
+
+    try:
+
+        if (
+            _FX_TABLE_CACHE['table']
+            and _FX_TABLE_CACHE['at']
+            and (utc_now() - _FX_TABLE_CACHE['at']).total_seconds() < 300
+        ):
+
+            return dict(_FX_TABLE_CACHE['table'])
+
+    except Exception:
+
+        pass
+
+    try:
+
+        block = fx_snapshot()
+
+    except Exception:
+
+        return {}
+
+    rates = (block or {}).get('rates') or {}
+
+    table = {}
+
+    for code, value in rates.items():
+
+        try:
+
+            value = float(value)
+
+        except (TypeError, ValueError):
+
+            continue
+
+        if value > 0:
+
+            table[str(code).upper()] = value
+
+    if table:
+
+        _FX_TABLE_CACHE['table'] = dict(table)
+        _FX_TABLE_CACHE['at'] = utc_now()
+
+    return table
+
+
+# How each currency is written in an answer: the Arabic word first, the code
+# second. A converted figure carries the reader's own word for the money.
+MONEY_WORDS = {
+    'EGP': ('جنيه', 'EGP'),
+    'USD': ('دولار', 'USD'),
+    'AED': ('درهم', 'AED'),
+    'SAR': ('ريال', 'SAR'),
+    'EUR': ('يورو', 'EUR'),
+    'GBP': ('جنيه إسترليني', 'GBP'),
+    'KWD': ('دينار كويتي', 'KWD'),
+    'QAR': ('ريال قطري', 'QAR'),
+}
+
+SYMBOL_CODES = {'$': 'USD', '£': 'GBP', '€': 'EUR'}
+
+# A number as it is written in an answer: western or Arabic-Indic digits, with
+# thousands separators and an optional decimal part.
+MONEY_NUMBER = r'[0-9\u0660-\u0669][0-9\u0660-\u0669,]*(?:\.[0-9\u0660-\u0669]+)?'
+
+_MONEY_PATTERNS = {}
+
+
+def money_patterns():
+    """The four shapes an amount is written in, built once.
+
+    Every currency word is one alternative in one pattern, longest first, so
+    "جنيه إسترليني" is read as pounds sterling and never as two currencies.
+    """
+
+    if _MONEY_PATTERNS:
+
+        return _MONEY_PATTERNS
+
+    words = []
+
+    for code, spellings in CURRENCY_WORDS.items():
+
+        for word in spellings:
+
+            if word not in SYMBOL_CODES:
+
+                words.append((word, code))
+
+    words.sort(key=lambda pair: len(pair[0]), reverse=True)
+
+    alternation = '|'.join(re.escape(word) for word, _ in words)
+
+    lookup = {word.lower(): code for word, code in words}
+
+    _MONEY_PATTERNS['word_first'] = re.compile(
+        r'(?P<word>' + alternation + r')\s?(?P<num>' + MONEY_NUMBER + r')',
+        re.IGNORECASE
+    )
+
+    _MONEY_PATTERNS['word_last'] = re.compile(
+        r'(?P<num>' + MONEY_NUMBER + r')\s?(?P<word>' + alternation + r')',
+        re.IGNORECASE
+    )
+
+    symbols = '|'.join(re.escape(symbol) for symbol in SYMBOL_CODES)
+
+    _MONEY_PATTERNS['symbol_first'] = re.compile(
+        r'(?P<sym>' + symbols + r')\s?(?P<num>' + MONEY_NUMBER + r')'
+    )
+
+    _MONEY_PATTERNS['symbol_last'] = re.compile(
+        r'(?P<num>' + MONEY_NUMBER + r')\s?(?P<sym>' + symbols + r')'
+    )
+
+    _MONEY_PATTERNS['lookup'] = lookup
+
+    return _MONEY_PATTERNS
+
+
+def money_value(raw):
+    """The number a written amount stands for, or None."""
+
+    digits = ''.join(
+        str(ord(ch) - 0x0660) if '\u0660' <= ch <= '\u0669' else ch
+        for ch in str(raw or '')
+    )
+
+    try:
+
+        return float(digits.replace(',', ''))
+
+    except (TypeError, ValueError):
+
+        return None
+
+
+def convert_amount(amount, source, wanted, rates):
+    """The same money in the reader's currency, or None when no rate covers it."""
+
+    rates = rates or {}
+
+    source = str(source or '').upper()
+
+    wanted = str(wanted or '').upper()
+
+    if not source or not wanted or source == wanted:
+
+        return None
+
+    def per_usd(code):
+
+        if code in rates:
+
+            return float(rates[code])
+
+        return 1.0 if code == 'USD' else 0.0
+
+    from_rate = per_usd(source)
+
+    to_rate = per_usd(wanted)
+
+    if from_rate <= 0 or to_rate <= 0:
+
+        return None
+
+    return amount / from_rate * to_rate
+
+
+def format_amount(value, code, arabic):
+    """A converted figure, in the reader's currency, marked as indicative."""
+
+    if value >= 100:
+
+        shown = '{:,.0f}'.format(round(value))
+
+    elif value >= 10:
+
+        shown = '{:,.1f}'.format(round(value, 1)).rstrip('0').rstrip('.')
+
+    else:
+
+        shown = '{:,.2f}'.format(round(value, 2))
+
+    word, spelled = MONEY_WORDS.get(str(code).upper(), (str(code), str(code)))
+
+    return shown + ' ' + (word if arabic else spelled) + ' (' + ('تقديري' if arabic else 'indicative') + ')'
+
+
+def localise_amounts(text, currency, rates=None):
+    """Put every amount an answer states into the reader's own currency.
+
+    An amount in another currency is converted with the site's one stored rate
+    and marked indicative, so the answer keeps the figure it found instead of
+    losing it. Only what cannot be converted - a currency the rate does not
+    cover, or no rate at all - is removed.
+
+    Returns (answer, converted_count, removed_count).
+    """
+
     answer = str(text or '')
 
     if not answer:
 
-        return answer, 0
+        return answer, 0, 0
 
-    wanted = str(currency or 'EGP').upper()
+    wanted = str(currency or 'EGP').strip().upper()[:6] or 'EGP'
 
-    removed = 0
+    if rates is None:
 
-    for code, words in CURRENCY_WORDS.items():
+        rates = fx_rate_table()
 
-        if code == wanted:
+    arabic = bool(re.search(r'[\u0600-\u06FF]', answer))
 
-            continue
+    patterns = money_patterns()
 
-        for word in words:
+    lookup = patterns['lookup']
 
-            if word in ('$', '£', '€'):
+    counts = {'converted': 0, 'removed': 0}
 
-                pattern = re.compile(re.escape(word) + r'\s?\d[\d,\.]*')
+    def swap(match):
 
-            else:
+        if 'word' in match.groupdict():
 
-                pattern = re.compile(
-                    r'(?:' + re.escape(word) + r'\s?\d[\d,\.]*'
-                    r'|\d[\d,\.]*\s?' + re.escape(word) + r')',
-                    re.IGNORECASE
-                )
+            code = lookup.get(str(match.group('word') or '').lower())
 
-            answer, count = pattern.subn('', answer)
+        else:
 
-            removed += count
+            code = SYMBOL_CODES.get(match.group('sym'))
 
-    if removed:
+        amount = money_value(match.group('num'))
+
+        if not code or amount is None:
+
+            return match.group(0)
+
+        if code.upper() == wanted:
+
+            return match.group(0)
+
+        converted = convert_amount(amount, code, wanted, rates)
+
+        if converted is None:
+
+            counts['removed'] += 1
+
+            return ''
+
+        counts['converted'] += 1
+
+        return format_amount(converted, wanted, arabic)
+
+    for key in ('word_first', 'word_last', 'symbol_first', 'symbol_last'):
+
+        answer = patterns[key].sub(swap, answer)
+
+    if counts['removed']:
 
         # The word that introduced the removed figure has nothing left to
         # introduce: "حوالي في الليلة" is not a sentence.
@@ -17907,9 +18141,29 @@ def strip_foreign_amounts(text, currency):
             flags=re.IGNORECASE
         )
 
+    if counts['converted'] or counts['removed']:
+
         answer = re.sub(r'[ \t]{2,}', ' ', answer)
         answer = re.sub(r'\s+([.,،؛:])', r'\1', answer)
         answer = re.sub(r'\n{3,}', '\n\n', answer).strip()
+
+    # The figure is now the reader's own money, so a bracket that held only the
+    # old amount is not wanted around it: "تبدأ من [1,850 جنيه (تقديري)]" reads
+    # worse than the same sentence without the brackets.
+    answer = re.sub(
+        r'[\[\(（【]\s*(\d[\d,\.]*\s+[^\[\]\(\)（）【】]{1,24}?\(تقديري\))\s*[\]\)）】]',
+        r'\1',
+        answer
+    )
+    answer = re.sub(
+        r'[\[\(（【]\s*(\d[\d,\.]*\s+[A-Z]{3}\s*\(indicative\))\s*[\]\)）】]',
+        r'\1',
+        answer
+    )
+
+    # A mark written twice reads like a stutter.
+    answer = re.sub(r'\(تقديري\)\s*\(تقديري\)', '(تقديري)', answer)
+    answer = re.sub(r'\(indicative\)\s*\(indicative\)', '(indicative)', answer)
 
     # Brackets left holding nothing read worse than no figure at all, whether the
     # figure was removed here or never written.
@@ -17917,7 +18171,15 @@ def strip_foreign_amounts(text, currency):
     answer = re.sub(r'[\[\(（【]\s*[.,،؛:]\s*[\]\)）】]', '', answer)
     answer = re.sub(r'[ \t]{2,}', ' ', answer).strip()
 
-    return answer, removed
+    return answer, counts['converted'], counts['removed']
+
+
+def strip_foreign_amounts(text, currency):
+    """Remove amounts that cannot be converted, when no rate is available."""
+
+    answer, converted, removed = localise_amounts(text, currency, rates={})
+
+    return answer, converted + removed
 
 
 def demote_limitation(text):
@@ -17954,6 +18216,246 @@ def demote_limitation(text):
         return answer
 
     return ' '.join(rest + opening)
+
+
+# Egypt is the only subject. The refusal is for a destination outside Egypt and
+# for nothing else: a hotel in Hurghada is inside Egypt, and answering it with
+# "questions outside Egypt are out of scope" is as wrong as a made-up price. The
+# question is read here, in code, and the answer is checked against that reading.
+EGYPT_WORDS = (
+    'مصر', 'المصرية', 'مصري', 'egypt', 'egyptian',
+    'hurghada', 'الغردقة', 'sharm', 'شرم الشيخ', 'شرم', 'dahab', 'دهب',
+    'nuweiba', 'نويبع', 'taba', 'طابا', 'marsa alam', 'مرسى علم',
+    'sahl hasheesh', 'سهل حشيش', 'el gouna', 'الجونة', 'siwa', 'سيوة',
+    'alamein', 'العلمين', 'ras sedr', 'راس سدر', 'ras sudr', 'sokhna', 'السخنة',
+    'العين السخنة', 'ain sokhna', 'abu simbel', 'أبو سمبل', 'edfu', 'إدفو',
+    'kom ombo', 'كوم أمبو', 'saint catherine', 'سانت كاترين', 'farafra',
+    'الفرافرة', 'dakhla', 'الداخلة', 'kharga', 'الخارجة', 'bahariya', 'البحرية',
+    'saqqara', 'سقارة', 'dahshur', 'دهشور', 'memphis', 'منف', 'giza', 'الجيزة',
+    'cairo', 'القاهرة', 'alexandria', 'الإسكندرية', 'الاسكندرية', 'luxor',
+    'الأقصر', 'الاقصر', 'aswan', 'أسوان', 'اسوان', 'fayoum', 'الفيوم',
+    'assiut', 'أسيوط', 'sohag', 'سوهاج', 'minya', 'المنيا', 'beni suef',
+    'بني سويف', 'qena', 'قنا', 'tanta', 'طنطا', 'mansoura', 'المنصورة',
+    'damietta', 'دمياط', 'port said', 'بورسعيد', 'suez', 'السويس', 'ismailia',
+    'الإسماعيلية', 'الاسماعيلية', 'zagazig', 'الزقازيق', 'banha', 'بنها',
+    'shebin', 'شبين الكوم', 'kafr el sheikh', 'كفر الشيخ', 'damanhour', 'دمنهور',
+    'محرم بك', 'المنصورة', 'بورفؤاد', '6th of october', 'أكتوبر', 'الشيخ زايد',
+    'العاصمة الإدارية', 'العلمين الجديدة', 'مدينتي', 'الرحاب', 'حلوان', 'المعادي',
+    'الزمالك', 'مصر الجديدة', 'شبرا', 'إمبابة', 'فيصل', 'الهرم', 'الدقي',
+    'المهندسين', 'وسط البلد', 'التجمع', 'المرج', 'شبرا الخيمة', 'قليوب'
+)
+
+# A question that says these is asking about travel outside Egypt, whatever else
+# it names.
+OUTSIDE_EGYPT_PHRASES = (
+    'خارج مصر', 'بره مصر', 'برا مصر', 'غير مصر', 'من غير مصر',
+    'outside egypt', 'outside of egypt', 'not egypt', 'other than egypt'
+)
+
+FOREIGN_WORDS = (
+    'دبي', 'الإمارات', 'الامارات', 'ابوظبي', 'أبو ظبي', 'ابو ظبي', 'الشارقة',
+    'dubai', 'uae', 'abu dhabi', 'sharjah', 'السعودية', 'الرياض', 'riyadh',
+    'جدة', 'jeddah', 'مكة', 'makkah', 'mecca', 'المدينة المنورة', 'مدينة المنورة',
+    'saudi', 'الدوحة', 'قطر', 'doha', 'qatar', 'الكويت', 'kuwait', 'البحرين',
+    'bahrain', 'مسقط', 'عمان', 'muscat', 'oman', 'الأردن', 'الاردن', 'jordan',
+    'عمّان', 'amman', 'بيروت', 'لبنان', 'beirut', 'lebanon', 'سوريا', 'syria',
+    'دمشق', 'damascus', 'العراق', 'iraq', 'بغداد', 'baghdad', 'تركيا', 'turkey',
+    'اسطنبول', 'إسطنبول', 'istanbul', 'أنقرة', 'ankara', 'اليونان', 'greece',
+    'أثينا', 'athens', 'قبرص', 'cyprus', 'إيطاليا', 'italy', 'روما', 'rome',
+    'ميلانو', 'milan', 'فرنسا', 'france', 'باريس', 'paris', 'لندن', 'london',
+    'بريطانيا', 'uk', 'england', 'ألمانيا', 'germany', 'برلين', 'berlin',
+    'إسبانيا', 'spain', 'مدريد', 'madrid', 'برشلونة', 'barcelona', 'المغرب',
+    'morocco', 'مراكش', 'marrakech', 'تونس', 'tunisia', 'الجزائر', 'algeria',
+    'ليبيا', 'libya', 'طرابلس', 'tripoli', 'السودان', 'sudan', 'الخرطوم',
+    'khartoum', 'جورجيا', 'georgia', 'أذربيجان', 'azerbaijan', 'باكو', 'baku',
+    'روسيا', 'russia', 'موسكو', 'moscow', 'أمريكا', 'usa', 'america',
+    'نيويورك', 'new york', 'تايلاند', 'thailand', 'بانكوك', 'bangkok',
+    'ماليزيا', 'malaysia', 'إندونيسيا', 'اندونيسيا', 'indonesia', 'بالي', 'bali',
+    'الهند', 'india', 'الصين', 'china', 'اليابان', 'japan', 'طوكيو', 'tokyo',
+    'المكسيك', 'mexico', 'البرازيل', 'brazil', 'كندا', 'canada', 'أستراليا',
+    'استراليا', 'australia', 'النمسا', 'austria', 'فيينا', 'vienna', 'سويسرا',
+    'switzerland', 'هولندا', 'netherlands', 'أمستردام', 'amsterdam', 'السويد',
+    'sweden', 'النرويج', 'norway', 'الدنمارك', 'denmark', 'بلجيكا', 'belgium',
+    'بروكسل', 'brussels', 'بولندا', 'poland', 'التشيك', 'czech', 'المجر',
+    'hungary', 'بودابست', 'budapest', 'البرتغال', 'portugal', 'لشبونة', 'lisbon',
+    'أيرلندا', 'ireland', 'اسكتلندا', 'scotland', 'فنلندا', 'finland',
+    'أوكرانيا', 'ukraine', 'رومانيا', 'romania', 'بلغاريا', 'bulgaria',
+    'كرواتيا', 'croatia', 'صربيا', 'serbia', 'سلوفينيا', 'slovenia', 'مالطا',
+    'malta', 'موناكو', 'monaco', 'سنغافورة', 'singapore', 'هونج كونج',
+    'hong kong', 'كوريا', 'korea', 'سول', 'seoul', 'فيتنام', 'vietnam',
+    'الفلبين', 'philippines', 'سريلانكا', 'sri lanka', 'نيبال', 'nepal',
+    'المالديف', 'maldives', 'موريشيوس', 'mauritius', 'سيشل', 'seychelles',
+    'كينيا', 'kenya', 'نيجيريا', 'nigeria', 'جنوب أفريقيا', 'south africa',
+    'إثيوبيا', 'ethiopia', 'باكستان', 'pakistan', 'أفغانستان', 'afghanistan',
+    'إيران', 'iran', 'طهران', 'tehran', 'إسرائيل', 'israel', 'تل أبيب',
+    'tel aviv', 'فلسطين', 'palestine', 'غزة', 'gaza', 'القدس', 'jerusalem',
+    'البوسنة', 'bosnia', 'ألبانيا', 'albania', 'مقدونيا', 'macedonia',
+    'لاتفيا', 'latvia', 'ليتوانيا', 'lithuania', 'إستونيا', 'estonia',
+    'أيسلندا', 'iceland', 'لوكسمبورغ', 'luxembourg', 'نيوزيلندا', 'new zealand',
+    'الأرجنتين', 'argentina', 'تشيلي', 'chile', 'كولومبيا', 'colombia',
+    'بيرو', 'peru', 'كوبا', 'cuba', 'جزر الكناري', 'canary islands'
+)
+
+# What a wrong refusal sounds like. Only these sentences are touched, and only
+# when the question itself is about Egypt.
+SCOPE_REFUSAL_MARKERS = (
+    'نطاق خدمتي', 'نطاق الخدمة', 'خارج نطاق', 'خارج تغطيتي', 'نطاق تغطيتي',
+    'لا يغطي', 'مش بغطي', 'لا أغطي', 'لا نغطي', 'خارج مصر فقط',
+    'out of scope', 'outside my scope', 'outside the scope',
+    'not within my scope', 'not in my scope', 'inside egypt only',
+    'only cover egypt', 'only cover travel inside egypt', 'only about egypt',
+    'outside egypt', 'not about egypt'
+)
+
+_EGYPT_NAME_CACHE = {'names': None}
+
+_FOLDED_WORDS = {}
+
+
+def folded_words(key, words):
+    """The same words in the form the question is folded into, built once."""
+
+    if key not in _FOLDED_WORDS:
+
+        _FOLDED_WORDS[key] = tuple(
+            fold_for_search(word) for word in words if word
+        )
+
+    return _FOLDED_WORDS[key]
+
+
+def _mentions(low, words):
+    """True when any word appears in the folded text, whole-word for Latin."""
+
+    for word in words:
+
+        if not word:
+
+            continue
+
+        if word.isascii() and word.replace(' ', '').isalpha():
+
+            if re.search(r'(?<![a-z])' + re.escape(word) + r'(?![a-z])', low):
+
+                return True
+
+        elif word in low:
+
+            return True
+
+    return False
+
+
+def egypt_names():
+    """Every name that puts a question inside Egypt: destinations and governorates."""
+
+    if _EGYPT_NAME_CACHE['names'] is not None:
+
+        return _EGYPT_NAME_CACHE['names']
+
+    names = set(folded_words('egypt', EGYPT_WORDS))
+
+    try:
+
+        for row in places_index().get('governorates') or []:
+
+            for key in ('name_en', 'name_ar'):
+
+                folded = fold_for_search(row.get(key) or '')
+
+                if len(folded) >= 3:
+
+                    names.add(folded)
+
+    except Exception:
+
+        pass
+
+    _EGYPT_NAME_CACHE['names'] = names
+
+    return names
+
+
+def egypt_scope(text):
+    """Whether a question is about Egypt, about somewhere else, or neither.
+
+    'inside' wins over a foreign word: a question that names an Egyptian place is
+    about Egypt, and the refusal must not fire on it.
+    """
+
+    low = fold_for_search(text)
+
+    if not low:
+
+        return 'unknown'
+
+    if _mentions(low, folded_words('outside_phrase', OUTSIDE_EGYPT_PHRASES)):
+
+        return 'outside'
+
+    if _mentions(low, egypt_names()):
+
+        return 'inside'
+
+    if _mentions(low, folded_words('foreign', FOREIGN_WORDS)):
+
+        return 'outside'
+
+    return 'unknown'
+
+
+def is_scope_refusal(text):
+    """True when this piece of an answer refuses on scope."""
+
+    return _mentions(fold_for_search(text), folded_words('refusal', SCOPE_REFUSAL_MARKERS))
+
+
+def drop_wrong_scope_refusal(text, scope):
+    """Take an out-of-scope refusal out of an answer about a place inside Egypt.
+
+    Returns (answer, dropped). When every sentence was the refusal nothing is
+    kept, and the caller asks the model once more instead of shipping it.
+    """
+
+    answer = str(text or '').strip()
+
+    if not answer or scope == 'outside':
+
+        return answer, 0
+
+    parts = [part.strip() for part in re.split(r'(?<=[.!?\n])\s+', answer) if part.strip()]
+
+    kept = [part for part in parts if not is_scope_refusal(part)]
+
+    if len(kept) == len(parts):
+
+        return answer, 0
+
+    cleaned = re.sub(r'[ \t]{2,}', ' ', ' '.join(kept)).strip()
+
+    return cleaned, len(parts) - len(kept)
+
+
+def scope_note(scope, asked):
+    """The one line that tells the model which side of the border it is on."""
+
+    if scope == 'inside':
+
+        return (
+            'This question is about a place inside Egypt, so it is in scope. Answer '
+            'it from the data and the sources given here. Never reply that questions '
+            'outside Egypt are out of scope, and never say Egypt is not covered: that '
+            'answer is only for a destination outside Egypt.'
+        )
+
+    if scope == 'outside':
+
+        return (
+            'This question names a destination outside Egypt. Say plainly that the '
+            'platform covers travel inside Egypt, then offer what it holds for Egypt.'
+        )
+
+    return None
 
 
 def serper_search(query, results=SERPER_RESULTS, hint=None):
@@ -18026,7 +18528,8 @@ ASSISTANT_SCOPE_RULE = (
     'data for it and send the reader to the official source. If you give an '
     'estimate, call it an estimate in the same sentence. A question about anywhere '
     'outside Egypt is out of scope: say so and offer what the platform holds for '
-    'Egypt instead. '
+    'Egypt instead. A question about a place inside Egypt is never out of scope: '
+    'never answer one with the out-of-scope line, whatever the hotel or the price. '
     'Any figure that comes from somebody else - a rating, a review count, a nightly '
     'price, a phone number, a star class - may appear only together with the source '
     'link you took it from. Without that link, do not state the figure at all: not '
@@ -18039,8 +18542,10 @@ ASSISTANT_SCOPE_RULE = (
     'official ticket portal. Never take a price, a phone number or any contact '
     'detail from social media or a forum - Facebook, Instagram, TikTok, X, Reddit, '
     'Telegram, a group post, a comment - and never present one as a booking number. '
-    'Never answer a price in a currency other than the one the reader chose; if a '
-    'conversion is shown, use the platform rate and say it is indicative. '
+    'Report a price in the currency you found it in and name that currency: the '
+    'platform converts every amount into the reader\'s own currency and marks the '
+    'figure indicative. Never drop a price because its currency is not the '
+    "reader's. "
     'Search before you refuse. When the platform data does not hold the fact, answer '
     'from the search results you were given, name the source of each fact and link '
     'it. Do not say that something is unavailable, unknown or unverified as a first '
@@ -18493,18 +18998,27 @@ def ai_forward(route):
         # its source. A question about right now is never answered from memory.
         notes = [ASSISTANT_SCOPE_RULE]
 
+        # Which side of the border this question is on, read here in code so the
+        # refusal only ever fires for a destination outside Egypt.
+        _scope = egypt_scope(asked)
+
+        _scope_line = scope_note(_scope, asked)
+
+        if _scope_line:
+
+            notes.append(_scope_line)
+
         # The money the reader is looking at. A price in another currency is a
         # price he cannot use, so the answer is pinned to his own.
         _currency = str(data.get('currency') or 'EGP').strip().upper()[:6] or 'EGP'
 
         notes.append(
-            'The reader\'s currency is %s. Every price you state must be in %s. If the '
-            'figure you found is in another currency, convert it with the platform rate '
-            'and say the converted figure is indicative, never hand back the foreign '
-            'number on its own. Never name another currency either: no code, no '
-            'symbol and no currency word. Convert before you write, so the only money '
-            'in the answer is in %s. Do not wrap a number or a rating in square '
-            'brackets.' % (_currency, _currency, _currency)
+            'The reader\'s currency is %s. State a price in the currency you found it '
+            'in and name that currency, together with the link you took it from: the '
+            'platform converts every amount into %s for this reader and marks the '
+            'figure indicative. Do not convert it yourself, and never leave a price '
+            'out because its currency is not the reader\'s. Do not wrap a number or a '
+            'rating in square brackets.' % (_currency, _currency)
         )
 
         if asks_live_state(asked):
@@ -18759,11 +19273,63 @@ def ai_forward(route):
 
                 _cleaned, _removed = strip_unsourced_phones(_text)
 
-                _cleaned, _foreign = strip_foreign_amounts(_cleaned, data.get('currency'))
+                _cleaned, _converted, _foreign = localise_amounts(
+                    _cleaned, data.get('currency')
+                )
+
+                _cleaned, _dropped = drop_wrong_scope_refusal(_cleaned, _scope)
+
+                # The whole answer was the wrong refusal. Nothing can be kept, and
+                # nothing may be invented, so the model is asked once more with the
+                # scope stated in its own instructions.
+                if _dropped and not _cleaned.strip():
+
+                    _retry = dict(body)
+
+                    _retry['messages'] = [dict(row) for row in body['messages']]
+
+                    if _retry['messages'] and _retry['messages'][0].get('role') == 'system':
+
+                        _retry['messages'][0]['content'] = (
+                            str(_retry['messages'][0].get('content') or '')
+                            + '\n\nThe answer you gave refused a question that is '
+                            'inside Egypt. Answer it now from the data and sources '
+                            'given here, in the reader\'s currency, and do not refuse '
+                            'on scope.'
+                        )
+
+                        try:
+
+                            _again, _ = llm_post(_retry, route, AI_UPSTREAM_TIMEOUT)
+
+                            if _again.status_code == 200:
+
+                                _again_payload = _again.json()
+
+                                _again_text = (
+                                    ((_again_payload.get('choices') or [{}])[0].get('message') or {})
+                                    .get('content') or ''
+                                )
+
+                                if _again_text.strip() and not is_scope_refusal(_again_text):
+
+                                    _text = _again_text
+
+                                    _cleaned, _removed = strip_unsourced_phones(_text)
+
+                                    _cleaned, _converted, _foreign = localise_amounts(
+                                        _cleaned, data.get('currency')
+                                    )
+
+                                    payload['scope_retry'] = True
+
+                        except Exception:
+
+                            pass
 
                 _cleaned = demote_limitation(_cleaned)
 
-                if _removed or _foreign or _cleaned != _text:
+                if _removed or _foreign or _converted or _cleaned != _text:
 
                     _message['content'] = _cleaned
 
@@ -18774,6 +19340,8 @@ def ai_forward(route):
                     payload['phones_removed'] = _removed
 
                     payload['foreign_amounts_removed'] = _foreign
+
+                    payload['amounts_converted'] = _converted
 
         except Exception:
 
