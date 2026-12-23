@@ -38075,12 +38075,44 @@ def plan_sentence(text):
     return value
 
 
+def plan_reviewed_description(row):
+    """The reviewed line for this stop, when the platform has written one.
+
+    place_descriptions.json is keyed by place id, and the plan serves some stops
+    under their own curated id (karnak_price_fx) rather than an index id, so the
+    lookup asks for the row's id, its place_id, its price record and its key. A
+    reviewed line is written from a source and checked by a person; it outranks
+    anything built from the index, which is why it is read first.
+    """
+    descriptions = (place_extras().get('descriptions') or {})
+
+    for key in (row.get('id'), row.get('place_id'), row.get('price_record'), row.get('key')):
+
+        if not key:
+
+            continue
+
+        item = descriptions.get(str(key)) or {}
+
+        if item.get('en') or item.get('ar'):
+
+            return plan_sentence(item.get('en')), plan_sentence(item.get('ar'))
+
+    return None
+
+
 def plan_stop_summary(row, governorate_name):
     """One sentence about the place, built only from what the index holds.
 
     Nothing is written about a place the platform knows nothing about: the
     sentence says its type, where it is and where the record came from.
     """
+    reviewed = plan_reviewed_description(row)
+
+    if reviewed:
+
+        return reviewed
+
     kind = str(row.get('type') or '')
 
     if kind not in PLAN_TYPE_WORDS:

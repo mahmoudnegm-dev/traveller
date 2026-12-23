@@ -177,3 +177,32 @@ def test_a_museum_row_keeps_its_own_entry():
     entry = 'A museum in Cairo holding the sculptures of Mahmoud Mokhtar.'
 
     assert main.plan_description_subject_matches(row, entry) is True
+
+
+def test_a_reviewed_description_reaches_the_stop():
+    """A line written from a source must show, not be replaced by a generated one.
+
+    The plan serves the curated Luxor stops under their own ids (karnak_price_fx),
+    and place_descriptions.json is keyed by place id. Reading the reviewed file
+    from a different function than the one that fills the card left five written
+    Luxor lines invisible.
+    """
+    # the shape the plan actually serves for a priced stop: the reviewed id is
+    # on price_record, and key is the bare name
+    row = {'key': 'karnak', 'price_record': 'karnak_price_fx', 'name': 'الكرنك',
+           'name_en': 'Karnak', 'type': 'archaeological_site'}
+    summary_en, summary_ar = main.plan_stop_summary(row, 'Luxor')
+
+    assert 'Karnak temple complex' in summary_en, summary_en
+    assert 'الكرنك' in summary_ar, summary_ar
+
+
+def test_a_stop_with_no_reviewed_line_still_gets_its_index_sentence():
+    """The reviewed file is read first, not instead: a stop it does not hold
+    keeps the sentence the index supports."""
+    row = {'id': 'wd-Q999999999', 'name': 'A place with no reviewed line',
+           'name_en': 'A place with no reviewed line', 'type': 'museum',
+           'description': 'A museum of the Ptolemaic period in Luxor.'}
+    summary_en, _summary_ar = main.plan_stop_summary(row, 'Luxor')
+
+    assert 'Ptolemaic' in summary_en, summary_en
