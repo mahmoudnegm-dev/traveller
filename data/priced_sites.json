@@ -2,62 +2,71 @@
   "cities": [
     {
       "count": 6,
-      "key": "city_alex", "governorate": "Alexandria",
+      "key": "city_alex",
+      "governorate": "Alexandria",
       "name_ar": "الإسكندرية",
       "name_en": "Alexandria",
       "priced": 5
     },
     {
       "count": 9,
-      "key": "city_aswan", "governorate": "Aswan",
+      "key": "city_aswan",
+      "governorate": "Aswan",
       "name_ar": "أسوان",
       "name_en": "Aswan",
       "priced": 8
     },
     {
       "count": 0,
-      "key": "city_asyut", "governorate": "Asyut",
+      "key": "city_asyut",
+      "governorate": "Asyut",
       "name_ar": "أسيوط",
       "name_en": "Asyut",
       "priced": 0
     },
     {
       "count": 14,
-      "key": "city_cairo", "governorate": "Cairo",
+      "key": "city_cairo",
+      "governorate": "Cairo",
       "name_ar": "القاهرة",
       "name_en": "Cairo",
       "priced": 12
     },
     {
       "count": 7,
-      "key": "city_giza", "governorate": "Giza",
+      "key": "city_giza",
+      "governorate": "Giza",
       "name_ar": "الجيزة",
       "name_en": "Giza",
       "priced": 7
     },
     {
       "count": 1,
-      "key": "city_hurghada", "governorate": "Red Sea",
+      "key": "city_hurghada",
+      "governorate": "Red Sea",
       "name_ar": "الغردقة",
       "name_en": "Hurghada",
       "priced": 1
     },
     {
       "count": 14,
-      "key": "city_luxor", "governorate": "Luxor",
+      "key": "city_luxor",
+      "governorate": "Luxor",
       "name_ar": "الأقصر",
       "name_en": "Luxor",
       "priced": 14
     },
     {
       "count": 3,
-      "key": "city_minya", "governorate": "Minya",
+      "key": "city_minya",
+      "governorate": "Minya",
       "name_ar": "المنيا",
       "name_en": "Minya",
       "priced": 3
     },
     {
-      "key": "city_qena", "governorate": "Qena",
+      "key": "city_qena",
+      "governorate": "Qena",
       "name_en": "Qena",
       "name_ar": "قنا",
       "count": 1,
@@ -65,21 +74,24 @@
     },
     {
       "count": 1,
-      "key": "city_sharm", "governorate": "South Sinai",
+      "key": "city_sharm",
+      "governorate": "South Sinai",
       "name_ar": "شرم الشيخ",
       "name_en": "Sharm El-Sheikh",
       "priced": 1
     },
     {
       "count": 2,
-      "key": "city_siwa", "governorate": "Matrouh",
+      "key": "city_siwa",
+      "governorate": "Matrouh",
       "name_ar": "سيوة",
       "name_en": "Siwa",
       "priced": 2
     },
     {
       "count": 2,
-      "key": "city_sohag", "governorate": "Sohag",
+      "key": "city_sohag",
+      "governorate": "Sohag",
       "name_ar": "سوهاج",
       "name_en": "Sohag",
       "priced": 2
@@ -249,7 +261,8 @@
       "price_egyptian_student": 20,
       "price_foreigner_student": 275,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage"
     },
     {
       "city_key": "city_aswan",
@@ -508,7 +521,8 @@
       "price_egyptian_student": 10,
       "price_foreigner_student": 275,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "museum"
     },
     {
       "city_key": "city_cairo",
@@ -700,7 +714,8 @@
       "price_egyptian_student": 10,
       "price_foreigner_student": 140,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "museum"
     },
     {
       "city_key": "city_cairo",
@@ -748,7 +763,8 @@
       "price_egyptian_student": 20,
       "price_foreigner_student": 110,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "museum"
     },
     {
       "city_key": "city_cairo",
@@ -772,7 +788,8 @@
       "price_egyptian_student": 0,
       "price_foreigner_student": 110,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "religious"
     },
     {
       "city_key": "city_cairo",
@@ -988,7 +1005,8 @@
       "price_egyptian_student": 10,
       "price_foreigner_student": 110,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage"
     },
     {
       "city_key": "city_luxor",
@@ -1206,7 +1224,8 @@
       "price_egyptian_student": 5,
       "price_foreigner_student": 110,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "museum"
     },
     {
       "city_key": "city_luxor",
