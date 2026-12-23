@@ -38949,6 +38949,54 @@ def plan_description_carries_itself(text):
     return bool(value) and not PLAN_THIN_DESCRIPTION.match(value)
 
 
+PLAN_PLACEHOLDER_MIN_ROWS = 5
+
+
+def plan_placeholder_points():
+    """Coordinates that many rows share, which makes them a placeholder.
+
+    The Theban tomb rows came in with 238 of them on one point between Deir
+    el-Medina and Qurna. That point is not where any of those tombs is: it is
+    where the source put them when it had no coordinate. A row standing on a
+    shared point cannot be a stop, or a plan puts three stops on one spot.
+    """
+    index = places_index()
+
+    table = index.get('_placeholder_points')
+
+    if table is None:
+
+        counts = {}
+
+        for place in index.get('places') or []:
+
+            if place.get('lat') is None or place.get('lon') is None:
+
+                continue
+
+            key = (round(float(place['lat']), 5), round(float(place['lon']), 5))
+
+            counts[key] = counts.get(key, 0) + 1
+
+        table = {key for key, count in counts.items()
+                 if count >= PLAN_PLACEHOLDER_MIN_ROWS}
+
+        index['_placeholder_points'] = table
+
+    return table
+
+
+def plan_row_has_its_own_point(row):
+    """Whether this row's coordinates are its own rather than a shared placeholder."""
+    lat, lon = row.get('lat'), row.get('lon')
+
+    if lat is None or lon is None:
+
+        return False
+
+    return (round(float(lat), 5), round(float(lon), 5)) not in plan_placeholder_points()
+
+
 def plan_row_carries_itself(row):
     """Whether a row may become a stop.
 
@@ -38958,6 +39006,9 @@ def plan_row_carries_itself(row):
     thinner than a shorter plan. Rows that carry a published price are not
     filtered here: those are the famous sites, and they are not index rows.
     """
+    if not plan_row_has_its_own_point(row):
+        return False
+
     if plan_stop_photo(row):
         return True
 

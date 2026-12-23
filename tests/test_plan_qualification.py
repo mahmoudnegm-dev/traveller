@@ -52,3 +52,30 @@ def test_the_famous_priced_sites_are_not_filtered_out(client):
     names = {str(stop.get('name_en') or '') for stop in _plan(client, 'EG-LX')}
 
     assert 'Karnak' in names or 'Karnak Temple' in names, sorted(names)
+
+
+@pytest.mark.parametrize('governorate', ['EG-LX', 'EG-AST', 'EG-C', 'EG-ASN'])
+def test_no_stop_stands_on_a_shared_placeholder_point(client, governorate):
+    """238 Theban tomb rows came in on one coordinate between Qurna and Deir el-Medina.
+
+    That point is where the source put them when it had none, so a plan that
+    used them put several stops on one spot on the map. A row standing on a
+    coordinate that five or more rows share does not become a stop.
+
+    The cost was measured before the rule went in: Luxor's reachable pool drops
+    from 417 rows to 179, which is still ten times an 18-stop plan, so the days
+    still fill. Aswan and Cairo have no shared points and are untouched.
+    """
+    shared = main.plan_placeholder_points()
+
+    for stop in _plan(client, governorate):
+        if not stop.get('from_index'):
+            continue
+        point = (round(float(stop['lat']), 5), round(float(stop['lon']), 5))
+        assert point not in shared, (governorate, stop.get('name_en'), point)
+
+
+def test_the_placeholder_detector_finds_the_theban_cluster():
+    shared = main.plan_placeholder_points()
+
+    assert (25.7333, 32.6) in shared
