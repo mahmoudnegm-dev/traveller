@@ -375,12 +375,10 @@ def test_the_index_itself_is_sound():
     index = main.places_index()
 
     ids = [place['id'] for place in index['places']]
-    # 4,408 rows in the index file plus the official places that carry a governorate
-    # (61 of the 98 in the ministry list do not, and a row no governorate listing can
-    # reach is kept out of the index) = 4,445 unique ids. The count moved from 4,419
-    # because the thin governorates were extended from OSM: Sohag, Minya and Qena
-    # gained 26 coordinate-bearing rows with an ODbL source_id.
-    assert len(ids) == len(set(ids)) == 4445
+    # 4382 rows in the index file plus the official places that carry a
+    # governorate (61 of the 98 in the ministry list do not, and a row no
+    # governorate listing can reach is kept out of the index).
+    assert len(ids) == len(set(ids)) == 4419
 
     known = {row['key'] for row in index['governorates']}
     types = {row['key'] for row in index['types']}
