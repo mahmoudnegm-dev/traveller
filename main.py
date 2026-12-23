@@ -39083,6 +39083,11 @@ def plan_stop(row, governorate_name=None):
         summary_ar = detail_ar
     elif not plan_description_carries_itself(summary_ar):
         summary_ar = ''
+
+    # A card in the Arabic interface shows Arabic or nothing. Text that carries
+    # no Arabic letters is not an Arabic line, whatever field it arrived in.
+    if summary_ar and not re.search(r'[\u0600-\u06FF]', summary_ar):
+        summary_ar = ''
     return {
         'summary_en': summary_en,
         'summary_ar': summary_ar,

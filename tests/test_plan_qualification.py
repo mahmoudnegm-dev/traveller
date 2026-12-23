@@ -10,6 +10,7 @@ the plan. Luxor, Cairo and Aswan all still fill their days.
 """
 import sys
 import os
+import re
 
 import pytest
 
@@ -206,3 +207,19 @@ def test_a_stop_with_no_reviewed_line_still_gets_its_index_sentence():
     summary_en, _summary_ar = main.plan_stop_summary(row, 'Luxor')
 
     assert 'Ptolemaic' in summary_en, summary_en
+
+
+@pytest.mark.parametrize('governorate', ['EG-LX', 'EG-C', 'EG-ASN'])
+def test_an_arabic_line_is_arabic_or_absent(client, governorate):
+    """A card in the Arabic interface shows Arabic prose or no prose.
+
+    Shatt ar-Rigal has no Arabic line, and the Arabic card fell back to the
+    English one: "Wadi in Upper Egypt." under an Arabic title. The same rule as
+    the names, one layer down.
+    """
+    for stop in _plan(client, governorate, days=3, per_day=6):
+        line = str(stop.get('summary_ar') or '')
+
+        if line:
+
+            assert re.search(r'[\u0600-\u06FF]', line), (governorate, stop.get('name_en'), line)
