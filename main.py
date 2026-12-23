@@ -17795,7 +17795,14 @@ ASSISTANT_SCOPE_RULE = (
     'data for it and send the reader to the official source. If you give an '
     'estimate, call it an estimate in the same sentence. A question about anywhere '
     'outside Egypt is out of scope: say so and offer what the platform holds for '
-    'Egypt instead.'
+    'Egypt instead. '
+    'Any figure that comes from somebody else - a rating, a review count, a nightly '
+    'price, a phone number, a star class - may appear only together with the source '
+    'link you took it from. Without that link, do not state the figure at all: not '
+    'as an approximation, not as a range, not paraphrased into "around" or "about". '
+    'A rating without its source link is a rumour, not data. If the reader needs '
+    'that figure, say the platform has no verified figure for it and send them to '
+    'the official page.'
 )
 
 
@@ -36029,6 +36036,54 @@ def plan_index_places(governorate_row, limit=400):
     return out
 
 
+# A search result is a page, not a place. These words mark the pages that list
+# places (listicles, guides, tour sellers) rather than name one.
+PLAN_LIVE_PAGE_WORDS = (
+    'best ', 'top ', 'things to do', 'what to do', 'travel guide', 'guide to',
+    'itinerary', 'itineraries', 'tours', 'tour ', 'excursions', 'activities',
+    'attractions in', 'places to visit', 'where to stay', 'hotels', 'tripadvisor',
+    'category', 'package', 'packages', 'tickets', 'book now', 'deals', 'blog'
+)
+
+
+def plan_live_name_ok(name, link):
+    """Whether a search result names one place rather than listing many."""
+    text = str(name or '').strip()
+
+    if not text or len(text) > 80:
+
+        return False
+
+    lowered = ' ' + text.lower() + ' '
+
+    if any(word in lowered for word in PLAN_LIVE_PAGE_WORDS):
+
+        return False
+
+    # A year in the title is a guide for that year, not a place.
+    if any(str(year) in text for year in range(2020, 2036)):
+
+        return False
+
+    if len(text.split()) > 7:
+
+        return False
+
+    host = str(link or '').lower()
+
+    # An encyclopaedia page names one thing and can be read by anyone.
+    if 'wikipedia.org/' in host or 'wikidata.org/' in host:
+
+        return True
+
+    # Anything else has to read like a name: no question, no colon-led list.
+    if text.endswith('?') or ':' in text:
+
+        return False
+
+    return True
+
+
 def plan_place_name(title):
     """The place name out of a search result title.
 
@@ -36107,6 +36162,10 @@ def plan_live_places(governorate_row, need, exclude=None):
             continue
 
         name = plan_place_name(title)
+
+        if not plan_live_name_ok(name, link):
+
+            continue
 
         folded = plan_fold(name)
 
