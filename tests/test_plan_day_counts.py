@@ -36,3 +36,15 @@ def test_a_short_day_is_counted_honestly(client):
     delivered = [day['delivered'] for day in body['plan']]
     assert sum(delivered) == len([s for day in body['plan'] for s in day['stops']])
     assert all(value <= 12 for value in delivered), delivered
+
+
+def test_the_city_itself_is_not_a_stop(client):
+    """A plan is a list of places to visit, not of the city it is in.
+
+    Aswan was served as a stop because the official row for the city is named
+    Aswan, and once typed it read as a monument with a register line.
+    """
+    body = _plan(client, 'EG-ASN', 3, 12)
+    names = [str(stop.get('name_en') or '') for day in body['plan'] for stop in day['stops']]
+
+    assert 'Aswan' not in names, names

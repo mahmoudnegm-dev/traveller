@@ -37816,6 +37816,12 @@ def plan_index_places(governorate_row, limit=400):
 
             continue
 
+        # A row whose name is its own nearest city is the city itself, not a
+        # sight in it: "Aswan" as a stop is a duplicate of the plan's location
+        # and reads as a monument once it is given a type.
+        if plan_fold(name_en) == plan_fold(place.get('nearest_city') or ''):
+            continue
+
         scored.append((-score, len(name_en or name_ar), place, name_en, name_ar))
 
     scored.sort(key=lambda row: (row[0], row[1]))
