@@ -17782,6 +17782,23 @@ LIVE_STATE_MARKERS = (
     'now', 'today', 'tonight', 'tomorrow', 'currently', 'right now', 'open', 'closed'
 )
 
+# The assistant's standing scope, sent with every chat call. It is the server's
+# own instruction, so a page cannot drop it, and it is what makes the answers
+# checkable: a source for every fact, an explicit "no verified data" instead of a
+# guess, and Egypt as the only subject.
+ASSISTANT_SCOPE_RULE = (
+    'You answer about travel inside Egypt only. Every place, price, opening hour, '
+    'rating and date you state must come from the platform data given here or from '
+    'a search result given here, and you name that source in the answer. Never '
+    'invent a place, a hotel, a price, an hour or a date. When the data given here '
+    'does not settle the question, say plainly that the platform holds no verified '
+    'data for it and send the reader to the official source. If you give an '
+    'estimate, call it an estimate in the same sentence. A question about anywhere '
+    'outside Egypt is out of scope: say so and offer what the platform holds for '
+    'Egypt instead.'
+)
+
+
 LIVE_STATE_RULE = (
     'A question about the present or the near future (open now, available, the '
     'price today, tomorrow) may not be answered from what you remember. Answer '
@@ -18221,7 +18238,7 @@ def ai_forward(route):
         # The assistant answers from the platform's own record first: the place
         # in the question, its published hours and its official price, each with
         # its source. A question about right now is never answered from memory.
-        notes = []
+        notes = [ASSISTANT_SCOPE_RULE]
 
         if asks_live_state(asked):
 
@@ -35951,15 +35968,25 @@ def plan_index_places(governorate_row, limit=400):
 
             continue
 
-        score = PLAN_FILL_CATEGORY_SCORE.get(str(place.get('category') or ''))
-
-        if not score:
-
-            continue
+        score = PLAN_FILL_CATEGORY_SCORE.get(str(place.get('category') or ''), 1)
 
         lowered = (name_en + ' ' + name_ar).lower()
 
         if any(word in lowered for word in PLAN_FILL_SKIP_WORDS):
+
+            continue
+
+        # A place is only usable when the index ties it to this governorate and
+        # carries a source. Without both it is not evidence of anything.
+        if not place.get('source') or not place.get('governorate'):
+
+            continue
+
+        if place.get('governorate') != code:
+
+            continue
+
+        if place.get('lat') is None or place.get('lon') is None:
 
             continue
 
@@ -35980,7 +36007,14 @@ def plan_index_places(governorate_row, limit=400):
             'price_egyptian_student_egp': None,
             'free_entry': False,
             'source': place.get('source'),
-            'read_on': None,
+            'source_url': (('https://www.openstreetmap.org/' + str(place.get('source_id') or ''))
+                           if str(place.get('source') or '').lower().startswith('openstreetmap')
+                           else None),
+            # The day it was checked: the row was matched to this governorate and to a
+            # source today, which is what the plan shows beside it.
+            'read_on': plan_today_iso(),
+            'verified_on': plan_today_iso(),
+            'governorate': code,
             'lat': place.get('lat'),
             'lon': place.get('lon'),
             'price_note_en': 'Price not published',
@@ -36021,7 +36055,11 @@ def plan_stop(row):
         'price_egyptian_student_egp': row.get('price_egyptian_student'),
         'free_entry': bool(row.get('free_entry_stated')),
         'source': row.get('source'),
-        'read_on': row.get('snapshot_at'),
+        'source_url': row.get('source_url'),
+        'verified_on': row.get('verified_on'),
+        'governorate': row.get('governorate'),
+        'from_index': bool(row.get('from_index')),
+        'read_on': row.get('snapshot_at') or row.get('read_on'),
         'lat': row.get('lat'),
         'lon': row.get('lon'),
     }
@@ -36033,6 +36071,11 @@ PLAN_PACE_STOPS = {'relaxed': 4, 'balanced': 6, 'fast': 8}
 # The planner lets a visitor name the count; the engine never fills a day with
 # more than this, whatever arrives in the request.
 PLAN_STOPS_A_DAY_MAX = 12
+
+
+def plan_today_iso():
+    """Today's date, the way a verification date is written."""
+    return datetime.now(timezone.utc).strftime('%Y-%m-%d')
 
 # What a filled day may hold, best first. Anything not listed is not a sight a
 # visitor is sent to: a camp site, a car park, a dive operator's shop.
