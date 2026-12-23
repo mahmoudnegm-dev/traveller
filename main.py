@@ -37942,87 +37942,118 @@ def plan_stop_summary(row, governorate_name):
 
         kind = str(row.get('category') or '')
 
-    # A priced row carries a name and a price, not a type. The index knows the same
-    # place by name, so its type and description are read from there instead of
-    # writing a sentence that says nothing.
-    if kind not in PLAN_TYPE_WORDS:
+    # The index knows this place by name, so its own type, description and nearest
+    # city are read from there. This runs for every row, not only for rows whose
+    # type is unknown: a row that knows its type still knows nothing about itself.
+    # A name that matches more than one index place, or one in another governorate,
+    # is not this place, so nothing is copied from it.
+    try:
 
-        try:
+        index = places_index()
 
-            index = places_index()
+    except PlacesIndexMissing:
 
-        except PlacesIndexMissing:
+        index = None
 
-            index = None
+    governorate_code = ''
 
-        if index:
+    try:
 
-            wanted = plan_fold(row.get('name')) or plan_fold(row.get('name_en'))
+        governorate_row = plan_governorate_row(governorate_name or '') or {}
 
-            for place in index.get('places') or []:
+        governorate_code = str(
+            governorate_row.get('key') or governorate_row.get('code') or ''
+        ).upper()
 
-                if wanted and wanted in (plan_fold(place.get('name')), plan_fold(place.get('name_ar'))):
+    except Exception:
 
-                    kind = str(place.get('type') or place.get('category') or kind)
+        governorate_code = ''
 
-                    if not row.get('description') and place.get('description'):
+    facts = {}
 
-                        row = dict(row, description=place.get('description'))
+    if index:
 
-                    break
+        wanted = plan_fold(row.get('name')) or plan_fold(row.get('name_en'))
 
-    words = PLAN_TYPE_WORDS.get(kind) or ('place to visit', 'مكان للزيارة')
-    city = str(row.get('nearest_city') or '').strip()
-    place_area = city or governorate_name or ''
+        matches = [
+            place for place in (index.get('places') or [])
+            if wanted and wanted in (plan_fold(place.get('name')), plan_fold(place.get('name_ar')))
+        ]
 
-    source = str(row.get('source') or '').strip()
+        if len(matches) == 1:
 
-    # What the record actually says about it, when it says anything: the type it
-    # carries, the layer it sits in, and how the index describes it.
-    detail_en = str(row.get('description') or row.get('description_en') or '').strip()
-    detail_ar = str(row.get('description_ar') or row.get('description') or '').strip()
-    kind_word_en = str(row.get('type') or kind or '').replace('_', ' ')
-    kind_word_ar = words[1]
+            place = matches[0]
 
-    en = 'A %s%s.' % (words[0], (' in ' + place_area) if place_area else '')
-    ar = '%s%s.' % (words[1], (' في ' + place_area) if place_area else '')
+            same_governorate = (
+                not governorate_code
+                or str(place.get('governorate') or '').upper() == governorate_code
+            )
 
-    if detail_en:
+            if same_governorate:
 
-        en += ' ' + detail_en
+                kind = str(place.get('type') or place.get('category') or kind)
 
-    elif kind_word_en and kind_word_en not in words[0] and words[0] not in kind_word_en:
+                facts = {
+                    'description': place.get('description') or '',
+                    'description_ar': place.get('description_ar') or '',
+                    'nearest_city': place.get('nearest_city') or '',
+                    'nearest_city_ar': place.get('nearest_city_ar') or '',
+                    'nearest_city_km': place.get('nearest_city_km'),
+                    'category': place.get('category') or '',
+                }
 
-        en += ' The record lists it as a %s.' % kind_word_en
+    # The record's own description, or one real fact from the record. A templated
+    # sentence with the source label and the coordinates inside it reads as filler
+    # ("A heritage site in Red Sea. Source: Wikidata. At 26.4038, 34.1100."): the
+    # source belongs in the attribution line and the coordinates belong on the map,
+    # so neither is written into the sentence the traveller reads. When the record
+    # says nothing, the stop carries no description at all.
+    words = PLAN_TYPE_WORDS.get(kind) or ('', '')
 
-    if detail_ar:
+    if words[0] in ('place to visit', 'place'):
 
-        ar += ' ' + detail_ar
+        words = ('', '')
 
-    elif kind_word_ar and detail_ar == '':
+    detail_en = readable_description(dict(row, **facts))
 
-        ar += ' مصنّف في السجل كـ%s.' % kind_word_ar
+    detail_ar = str(facts.get('description_ar') or '').strip()
 
-    if source:
+    if detail_ar and GENERIC_DESCRIPTION.match(detail_ar):
 
-        # A URL is named by its site, not pasted whole into a sentence.
-        shown = source
+        detail_ar = ''
 
-        if source.startswith('http'):
+    city = str(facts.get('nearest_city') or '').strip()
+    city_ar = str(facts.get('nearest_city_ar') or city).strip()
 
-            shown = source.split('//', 1)[-1].split('/', 1)[0]
+    try:
 
-        en += ' Source: %s.' % shown
-        ar += ' المصدر: %s.' % shown
+        away = float(facts.get('nearest_city_km'))
 
-    lat, lon = row.get('lat'), row.get('lon')
+    except (TypeError, ValueError):
 
-    if lat is not None and lon is not None:
+        away = None
 
-        en += ' At %.4f, %.4f.' % (float(lat), float(lon))
-        ar += ' عند %.4f، %.4f.' % (float(lat), float(lon))
+    if not detail_en and away is not None and city:
 
-    return en, ar
+        if words[0]:
+
+            detail_en = 'A %s about %d km from %s.' % (words[0], int(round(away)), city)
+
+        else:
+
+            detail_en = 'About %d km from %s.' % (int(round(away)), city)
+
+    if not detail_ar and away is not None and city_ar:
+
+        if words[1]:
+
+            detail_ar = '%s على بعد نحو %d كم من %s.' % (words[1], int(round(away)), city_ar)
+
+        else:
+
+            detail_ar = 'على بعد نحو %d كم من %s.' % (int(round(away)), city_ar)
+
+    return detail_en, detail_ar
 
 
 PLACE_IMAGES_FILE = os.path.join(
