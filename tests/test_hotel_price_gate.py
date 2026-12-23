@@ -10,6 +10,8 @@ the link it already had.
 import sys
 import os
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import main  # noqa: E402
 
@@ -108,3 +110,34 @@ def test_only_the_first_cited_link_is_opened():
     main.hotel_price_gate(two, fetch=fetch)
 
     assert len(fetch.calls) == 1, fetch.calls
+
+
+AR_ANSWER = ('تبدأ الأسعار من 85 US$ في الليلة '
+             '(https://www.trivago.com/x).')
+
+
+@pytest.mark.parametrize('answer', [ANSWER, AR_ANSWER])
+def test_the_same_answer_is_gated_in_both_scripts(answer):
+    """One rule, two scripts: a price with no page behind it goes, in either."""
+    page = '<html><body>Rates appear when you pick your dates.</body></html>'
+    kept, dropped = main.hotel_price_gate(answer, fetch=_fetch_with(page))
+
+    assert dropped is True, answer
+    assert '85' not in kept and '50' not in kept, kept
+
+
+@pytest.mark.parametrize('answer', [ANSWER, AR_ANSWER])
+def test_a_supported_price_survives_in_both_scripts(answer):
+    page = '<html><body>US$ 50 and US$ 85 per night</body></html>'
+    kept, dropped = main.hotel_price_gate(answer, fetch=_fetch_with(page))
+
+    assert dropped is False, answer
+    assert kept == answer
+
+
+@pytest.mark.parametrize('answer,arabic', [(ANSWER, False), (AR_ANSWER, True)])
+def test_the_refusal_speaks_the_readers_script(answer, arabic):
+    kept, dropped = main.hotel_price_gate(answer, fetch=_fetch_with(None), arabic=arabic)
+
+    assert dropped is True
+    assert (main.PRICE_GATE_LINE_AR in kept) is arabic

@@ -18977,7 +18977,26 @@ def price_amounts_in(text):
 
                 found.append(digits)
 
+    # A currency written as a code or a symbol, in either order, whatever the
+    # language around it: "85 US$" is a price in English and in Arabic, and the
+    # word lists above only know the words.
+    for pattern in PRICE_CODE_PATTERNS:
+
+        for match in pattern.finditer(ascii_digits(text)):
+
+            digits = re.sub(r'[^\d.]', '', match.group(1)).rstrip('.')
+
+            if digits and digits not in found:
+
+                found.append(digits)
+
     return found
+
+
+PRICE_CODE_PATTERNS = (
+    re.compile(r'(?:US\s?\$|USD|EUR|GBP|SAR|AED|EGP|[$\u00a3\u20ac])\s?([0-9][0-9,]*(?:\.[0-9]+)?)', re.I),
+    re.compile(r'([0-9][0-9,]*(?:\.[0-9]+)?)\s?(?:US\s?\$|USD|EUR|GBP|SAR|AED|EGP|[$\u00a3\u20ac])', re.I),
+)
 
 
 def page_states_amount(page_text, amount):
@@ -19904,7 +19923,7 @@ def ai_forward(route, messages_override=None):
                 # A price question answered with no price is the failure he
                 # rejected. When no amount survived, the answer ends by asking for
                 # the one thing that would let the platform find one.
-                if _hotel_price_question and text_has_price(_cleaned):
+                if _hotel_price_question and price_amounts_in(_cleaned):
 
                     _cleaned, _price_dropped = hotel_price_gate(
                         _cleaned,
