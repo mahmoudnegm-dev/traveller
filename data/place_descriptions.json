@@ -114,22 +114,6 @@
    "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/giza-plateau"
   },
   {
-   "place_id": "wd-Q189392",
-   "name_ar": "الكرنك",
-   "name_en": "Karnak",
-   "governorate": "EG-LX",
-   "type": "heritage",
-   "description_ar_2lines": "الكرنك: موقع أثري في محافظة الأقصر. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
-   "facts_used": [
-    "type",
-    "governorate",
-    "official_ministry_row"
-   ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/karnak",
-   "description_en_2lines": "Karnak: archaeological site in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
-   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/karnak"
-  },
-  {
    "place_id": "osm-node4903927824",
    "name_ar": "فيلة",
    "name_en": "Philae",
@@ -642,22 +626,6 @@
    "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/al-suyufiyya-street"
   },
   {
-   "place_id": "wd-Q87",
-   "name_ar": "الإسكندرية",
-   "name_en": "Alexandria",
-   "governorate": "EG-ALX",
-   "type": "heritage",
-   "description_ar_2lines": "الإسكندرية: موقع أثري في محافظة الإسكندرية. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
-   "facts_used": [
-    "type",
-    "governorate",
-    "official_ministry_row"
-   ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/alexandria",
-   "description_en_2lines": "Alexandria: archaeological site in Alexandria Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
-   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/alexandria"
-  },
-  {
    "place_id": "official-amada-temples",
    "name_ar": "معابد عمدا",
    "name_en": "Amada Temples",
@@ -768,22 +736,6 @@
    "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/elephantine-1",
    "description_en_2lines": "Elephantine: archaeological site in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
    "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/elephantine-1"
-  },
-  {
-   "place_id": "wd-Q191687",
-   "name_ar": "أون",
-   "name_en": "Heliopolis",
-   "governorate": "EG-KB",
-   "type": "heritage",
-   "description_ar_2lines": "أون: موقع أثري في محافظة القليوبية. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع الأثرية.",
-   "facts_used": [
-    "type",
-    "governorate",
-    "official_ministry_row"
-   ],
-   "official_page_url": "https://egymonuments.gov.eg/en/archaeological-sites/heliopolis",
-   "description_en_2lines": "Heliopolis: archaeological site in Qalyubia Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
-   "official_page_url_en": "https://egymonuments.gov.eg/en/archaeological-sites/heliopolis"
   },
   {
    "place_id": "official-marys-tree-archaeological-site",
