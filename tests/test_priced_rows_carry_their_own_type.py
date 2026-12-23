@@ -31,8 +31,7 @@ TYPED_FROM_REVIEWED = (
 # leaves it must gain a type, and a new plan-eligible row without one fails here
 # rather than rendering a blank chip for a traveller.
 STILL_UNTYPED = {
-    'citadel', 'saqqara', 'dahshur', 'mia', 'gayer', 'baron', 'royalchariots',
-    'hurghada_museum', 'elsheikhhamad', 'saqqara_nobles',
+    'dahshur', 'mia', 'baron', 'royalchariots', 'hurghada_museum', 'elsheikhhamad',
 }
 
 

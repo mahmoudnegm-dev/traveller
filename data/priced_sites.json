@@ -420,8 +420,8 @@
       "price_foreigner_student": 50,
       "free_entry_stated": false,
       "snapshot_at": "2026-12-12",
-      "type": "nature",
-      "type_source": "https://en.wikipedia.org/wiki/Sehel_Island (Wikidata Q1476222) - Island in the Nile"
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Sehel_Island (Wikidata Q1476222) - island in the Nile; typed heritage on the parent's decision: it is planned for its inscriptions, not its scenery"
     },
     {
       "city_key": "city_aswan",
@@ -624,7 +624,9 @@
       "price_egyptian_student": 30,
       "price_foreigner_student": 275,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Cairo_Citadel (Wikidata Q1988240) - Medieval Islamic-era fortification in Egypt"
     },
     {
       "city_key": "city_cairo",
@@ -672,7 +674,9 @@
       "price_egyptian_student": 10,
       "price_foreigner_student": 300,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Saqqara (Wikidata Q192134) - Burial ground in Giza Governorate, Egypt"
     },
     {
       "city_key": "city_giza",
@@ -769,7 +773,9 @@
       "price_egyptian_student": 5,
       "price_foreigner_student": 50,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "museum",
+      "type_source": "https://en.wikipedia.org/wiki/Gayer-Anderson_Museum (Wikidata Q2190649) - Art museum in Cairo, Egypt"
     },
     {
       "city_key": "city_cairo",
@@ -1561,7 +1567,9 @@
       "price_egyptian_student": 10,
       "price_foreigner_student": 200,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-21"
+      "snapshot_at": "2026-12-21",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Saqqara (Wikidata Q192134) - Burial ground in Giza Governorate, Egypt"
     }
   ],
   "snapshot_at": "2026-12-12",
