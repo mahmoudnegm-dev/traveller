@@ -36312,6 +36312,17 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
     egyptian_missing = [s for s in chosen if s.get('price_egyptian_egp') is None]
     # The index fills carry no price at all, so they never enter a total.
     _unpriced_count = len(unpriced)
+
+    # A day that holds fewer places than asked for is said out loud, not hidden
+    # behind an empty card: with a named count every day is measured against it,
+    # and without one an empty day is still a shortfall.
+    if cap:
+
+        _thin = [d['day'] for d in plan if len(d['stops']) < cap]
+
+    else:
+
+        _thin = [d['day'] for d in plan if not d['stops']]
     egyptian_complete = not egyptian_missing
 
     egyptian_total = (sum((s.get('price_egyptian_egp') or 0) for s in chosen) * party) if egyptian_complete else None
@@ -36333,16 +36344,19 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
         'places_per_day': per_day,
         'governorate': (governorate or {}).get('name_en'),
         'governorate_key': (governorate or {}).get('key'),
-        'shortfall': bool(cap and any(len(d['stops']) < cap for d in plan)),
+        'shortfall': bool(_thin),
+        'thin_days': _thin,
         'shortfall_note_en': (
-            'Some days hold fewer than the %d places you asked for: the index does not '
-            'hold that many real places in this governorate. Nothing was borrowed from '
-            'another governorate.' % cap
-        ) if (cap and any(len(d['stops']) < cap for d in plan)) else None,
+            'Day(s) %s hold fewer places than the %d a day you asked for: the index does '
+            'not hold that many real places in this governorate. Nothing was borrowed '
+            'from another governorate and nothing was invented.'
+            % (', '.join(str(day) for day in _thin), cap or per_day)
+        ) if _thin else None,
         'shortfall_note_ar': (
-            'في أيام فيها أقل من %d أماكن اللي طلبتها: الفهرس مفيهوش العدد ده أماكن حقيقية '
-            'في المحافظة دي. ومفيش أي مكان اتجاب من محافظة تانية.' % cap
-        ) if (cap and any(len(d['stops']) < cap for d in plan)) else None,
+            'اليوم %s فيه أماكن أقل من %d في اليوم اللي طلبتها: الفهرس مفيهوش العدد ده '
+            'أماكن حقيقية في المحافظة دي. ومفيش مكان اتجاب من محافظة تانية ولا حاجة '
+            'اتخترعت.' % ('، '.join(str(day) for day in _thin), cap or per_day)
+        ) if _thin else None,
         'not_included': left_out,
         'tickets_total_egp': spent,
         'tickets_total_egyptian_egp': egyptian_total,
@@ -36379,12 +36393,44 @@ def priced_plan():
 
     data = request.get_json(silent=True) or {}
 
+    if not isinstance(data, dict):
+
+        data = {}
+
+    # A planner may send its fields at the top of the body or inside
+    # `preferences`, and it may spell two of them in American English. Every
+    # spelling is read here, so a caller is never silently ignored: the fields
+    # inside `preferences` keep working and a top-level value fills one that is
+    # missing there.
+    prefs = data.get('preferences')
+
+    prefs = dict(prefs) if isinstance(prefs, dict) else {}
+
+    for field in ('places_per_day', 'places_a_day', 'stops_a_day', 'per_day',
+                  'pace', 'places', 'interests', 'adults', 'children'):
+
+        if data.get(field) is not None and prefs.get(field) is None:
+
+            prefs[field] = data.get(field)
+
+    def first_of(*names):
+
+        for name in names:
+
+            value = data.get(name)
+
+            if value not in (None, ''):
+
+                return value
+
+        return None
+
     plan, error = build_priced_plan(
-        data.get('city') or data.get('city_key') or data.get('city_name'),
-        data.get('days'),
-        data.get('travellers') or data.get('guests'),
-        data.get('budget_egp'),
-        data.get('preferences')
+        first_of('city', 'city_key', 'city_name', 'governorate'),
+        first_of('days', 'duration_days'),
+        first_of('travellers', 'travelers', 'guests', 'party'),
+        first_of('budget_egp', 'budget', 'budget_amount'),
+        prefs
     )
 
     if error:
