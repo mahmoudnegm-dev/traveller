@@ -159,3 +159,39 @@ def test_a_search_engine_redirect_becomes_the_page_it_points_at():
     ) == 'https://www.agoda.com/hotel/x'
     direct = 'https://www.booking.com/hotel/eg/sunrise.html'
     assert main.unwrap_source_link(direct) == direct
+
+
+def test_a_redirect_with_a_token_is_followed_to_its_page(monkeypatch):
+    class Landed:
+        url = 'https://www.booking.com/hotel/eg/sunrise.html'
+
+    monkeypatch.setattr(main.requests, 'get', lambda *a, **k: Landed())
+    wrapped = 'https://www.google.com/goto?url=ENCRYPTED-TOKEN&sa=D'
+    assert main.is_search_redirect(wrapped)
+    assert main.resolve_redirect(wrapped) == Landed.url
+
+
+def test_a_redirect_that_leads_nowhere_is_dropped_with_its_result(monkeypatch):
+    class StillGoogle:
+        url = 'https://www.google.com/goto?url=ENCRYPTED-TOKEN'
+
+    monkeypatch.setattr(main.requests, 'get', lambda *a, **k: StillGoogle())
+
+    def search(url, json=None, headers=None, timeout=None):
+        class Answer:
+            status_code = 200
+            def json(self):
+                return {'organic': [
+                    {'title': 'wrapped', 'link': 'https://www.google.com/goto?url=TOKEN',
+                     'snippet': 'From 120 USD per night'},
+                    {'title': 'direct', 'link': PRICED['link'],
+                     'snippet': PRICED['snippet']},
+                ]}
+        return Answer()
+
+    monkeypatch.setenv('SERPER_API_KEY', 'test-key')
+    monkeypatch.setattr(main.requests, 'post', search)
+
+    rows = main.serper_search('hotel price in Hurghada')
+
+    assert [row['link'] for row in rows] == [PRICED['link']]

@@ -18504,6 +18504,51 @@ def unwrap_source_link(link):
     return text
 
 
+def is_search_redirect(link):
+    """True when this link is a search engine handing back its own redirect."""
+
+    host = host_of(link)
+
+    return bool(host) and (
+        'google.' in host or 'bing.com' in host or 'duckduckgo' in host
+    )
+
+
+def resolve_redirect(link, timeout=4):
+    """Follow a redirect to the page it lands on, or '' when it cannot be read.
+
+    A search engine sometimes hands back a token instead of the address, so the
+    wrapper cannot be decoded. The link is followed once and the address it lands
+    on is kept; a link that still lands on the search engine, or on a social host,
+    is not a source and is dropped with the result that carried it.
+    """
+
+    try:
+
+        answer = requests.get(
+            link,
+            timeout=timeout,
+            allow_redirects=True,
+            headers={'User-Agent': 'Mozilla/5.0 (compatible; SmartTraveller/1.0)'}
+        )
+
+        final = str(getattr(answer, 'url', '') or '').strip()
+
+    except Exception:
+
+        return ''
+
+    if not final.startswith('http'):
+
+        return ''
+
+    if is_search_redirect(final) or is_social_link(final):
+
+        return ''
+
+    return final
+
+
 def serper_search(query, results=SERPER_RESULTS, hint=None):
     """Top web results for a question, or an empty list when there is no key."""
     key = os.environ.get('SERPER_API_KEY', '').strip()
@@ -18540,6 +18585,17 @@ def serper_search(query, results=SERPER_RESULTS, hint=None):
         if not link:
 
             continue
+
+        # A redirect that carries a token instead of an address cannot be
+        # decoded, so it is followed once. A link that still leads nowhere the
+        # reader can open is not a source, and the result goes with it.
+        if is_search_redirect(link):
+
+            link = resolve_redirect(link)
+
+            if not link:
+
+                continue
 
         # A price or a number from a group post is not evidence, so the result
         # never reaches the model's context in the first place.
@@ -34613,6 +34669,7 @@ def places_index():
         counts['layer_natural'] = sum(row.get('natural', 0) for row in data.get('governorates', []))
         counts['boundary_attached'] = sum(merged_attached.values())
         counts['offshore'] = sum(1 for place in data.get('places', []) if place.get('offshore'))
+        counts['governorates'] = len(data.get('governorates') or [])
         data['counts'] = counts
 
         data['_governorate_by_key'] = {}

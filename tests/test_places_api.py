@@ -523,3 +523,20 @@ def test_the_counter_matches_the_listing_it_counts(client):
         assert listed['total'] == row['total'], row['key']
 
     assert body['total_places'] == sum(row['total'] for row in body['governorates'])
+
+
+def test_the_index_counts_are_derived_never_typed():
+    """Every count comes from the rows, so the next data change cannot drift."""
+
+    index = main.places_index()
+
+    governorates = index['governorates']
+
+    assert index['counts']['places'] == sum(row['total'] for row in governorates)
+    assert index['counts']['layer_places'] == sum(row['places'] for row in governorates)
+    assert index['counts']['layer_natural'] == sum(row['natural'] for row in governorates)
+    assert index['counts']['governorates'] == len(governorates)
+    assert index['counts']['boundary_attached'] == sum(row['attached'] for row in governorates)
+    assert index['counts']['offshore'] == sum(
+        1 for place in index['places'] if place.get('offshore')
+    )
