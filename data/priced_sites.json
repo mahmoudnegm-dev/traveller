@@ -700,7 +700,9 @@
       "price_egyptian_student": 5,
       "price_foreigner_student": 100,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://www.wikidata.org/wiki/Q3874150 - Necropolis of Dahshur - instance of Q125866682, located in Q30832; a separate item from the village article"
     },
     {
       "city_key": "city_cairo",
@@ -724,7 +726,9 @@
       "price_egyptian_student": 10,
       "price_foreigner_student": 170,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "museum",
+      "type_source": "https://www.wikidata.org/wiki/Q3330629 - Museum of Islamic Art - art museum in Cairo, Egypt"
     },
     {
       "city_key": "city_cairo",
@@ -849,7 +853,9 @@
       "price_egyptian_student": 30,
       "price_foreigner_student": 110,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://www.wikidata.org/wiki/Q808618 - Baron Empain Palace - architectural structure in Heliopolis, a historic palace"
     },
     {
       "city_key": "city_cairo",
@@ -925,7 +931,9 @@
       "price_egyptian_student": 10,
       "price_foreigner_student": 150,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "museum",
+      "type_source": "https://www.wikidata.org/wiki/Q133872943 - Royal Carriage Museum (Boulaq) - museum in Cairo, Egypt"
     },
     {
       "city_key": "city_hurghada",
@@ -949,7 +957,9 @@
       "price_egyptian_student": 40,
       "price_foreigner_student": 150,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "museum",
+      "type_source": "https://www.wikidata.org/wiki/Q88975334 - Hurghada Museum - national museum in Hurghada"
     },
     {
       "city_key": "city_luxor",

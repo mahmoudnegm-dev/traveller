@@ -31,7 +31,10 @@ TYPED_FROM_REVIEWED = (
 # leaves it must gain a type, and a new plan-eligible row without one fails here
 # rather than rendering a blank chip for a traveller.
 STILL_UNTYPED = {
-    'dahshur', 'mia', 'baron', 'royalchariots', 'hurghada_museum', 'elsheikhhamad',
+    # the Wikidata item for the Sohag site (Q755742) carries no location claim,
+    # so it cannot be told apart from the Lower Egypt city; the row stays untyped
+    # rather than taking a type from the wrong place.
+    'elsheikhhamad',
 }
 
 
