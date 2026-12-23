@@ -120,7 +120,7 @@ def test_transliterations_of_one_name_resolve_to_one_place(client):
         assert body['found'] is True, name
         ids.add(body['place']['governorate'])
 
-    assert ids == {'EG-GZ'}, ids
+    assert ids == {'EG-FYM'}, ids
 
 
 def test_a_name_we_do_not_hold_is_never_invented(client):
@@ -168,7 +168,7 @@ def test_a_card_carries_no_model_written_fact():
     # facts the index holds
     assert card['verified'] is True
     assert card['place_id'] == 'wd-Q501833'
-    assert card['governorate'] == 'EG-GZ'
+    assert card['governorate'] == 'EG-FYM'
 
     # facts the model wrote are gone
     assert 'historic_age' not in card

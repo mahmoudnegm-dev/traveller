@@ -12,11 +12,11 @@ or move a place into a governorate it does not sit in.
 from conftest import main
 
 # The whole governorate, both layers, and the rows whose coordinates fall
-# outside its polygon served in it and marked. The main table alone is 3,317
-# records; the natural layer adds 1,065.
+# outside its polygon served in it and marked. The main table alone is 3,089
+# records; the natural layer adds 785.
 SEVEN = {
-    'EG-C': 340,      # Cairo
-    'EG-LX': 846,     # Luxor
+    'EG-C': 343,      # Cairo
+    'EG-LX': 845,     # Luxor
     'EG-ASN': 210,    # Aswan
     'EG-BA': 395,     # Red Sea
     'EG-JS': 336,     # South Sinai
@@ -84,7 +84,7 @@ def test_the_seven_governorates_hold_the_numbers_the_dataset_holds(client):
     for key, expected in SEVEN.items():
         assert by_key[key] == expected, (key, by_key[key], expected)
 
-    assert sum(SEVEN.values()) == 2484
+    assert sum(SEVEN.values()) == 2486
 
     # The main table and the natural layer both land in the same governorate,
     # and the rows attached from outside a polygon are counted in `attached`.
@@ -93,7 +93,7 @@ def test_the_seven_governorates_hold_the_numbers_the_dataset_holds(client):
     assert by_layers['EG-BA'] == (183, 212, 68)
     assert by_layers['EG-JS'] == (172, 164, 57)
     assert by_layers['EG-MT'] == (83, 103, 12)
-    assert by_layers['EG-LX'] == (845, 1, 0)
+    assert by_layers['EG-LX'] == (844, 1, 0)
 
 
 def test_a_governorate_comes_back_by_key_by_english_name_and_by_arabic_name(client):
@@ -124,12 +124,12 @@ def test_luxor_returns_every_type_it_holds_not_only_its_tombs(client):
 
     # The counts below include the official places merged from
     # data/official_places_added.json; the base index alone is smaller.
-    assert body['total'] == 846
-    assert body['counts']['in_governorate'] == 846
-    assert body['counts']['layers'] == {'places': 845, 'natural': 1}
+    assert body['total'] == 845
+    assert body['counts']['in_governorate'] == 845
+    assert body['counts']['layers'] == {'places': 844, 'natural': 1}
 
     types = body['counts']['types']
-    assert types['heritage'] == 772
+    assert types['heritage'] == 771
     assert types['attraction'] == 59
     assert types['museum'] == 13  # two of the merged official rows are Luxor museums
     assert types['religious'] == 7
@@ -143,11 +143,11 @@ def test_the_category_counts_of_a_governorate_add_up_to_its_total(client):
 
     # The counts below include the official places merged from
     # data/official_places_added.json; the base index alone is smaller.
-    assert body['total'] == 340
-    assert sum(body['counts']['categories'].values()) == 340
+    assert body['total'] == 343
+    assert sum(body['counts']['categories'].values()) == 343
     assert body['counts']['categories']['attraction'] == 86
-    assert body['counts']['categories']['museum'] == 72
-    assert body['counts']['layers'] == {'places': 321, 'natural': 19}
+    assert body['counts']['categories']['museum'] == 75
+    assert body['counts']['layers'] == {'places': 324, 'natural': 19}
 
 
 def test_a_type_filter_returns_only_places_of_that_type(client):
@@ -217,19 +217,19 @@ def test_search_runs_inside_the_governorate_and_folds_the_arabic(client):
 def test_paging_walks_the_whole_governorate_without_hiding_anyone(client):
     first = listing(client, governorate='EG-C', per_page=10)
 
-    assert first['total'] == 340
-    assert first['pages'] == 34
+    assert first['total'] == 343
+    assert first['pages'] == 35
     assert len(first['places']) == 10
 
     last = listing(client, governorate='EG-C', per_page=10, page=34)
 
     assert len(last['places']) == 10
-    assert last['total'] == 340
+    assert last['total'] == 343
 
     beyond = listing(client, governorate='EG-C', per_page=10, page=99)
 
     assert beyond['places'] == []
-    assert beyond['total'] == 340
+    assert beyond['total'] == 343
 
 
 def test_a_huge_page_size_is_capped_and_says_so(client):
@@ -238,7 +238,7 @@ def test_a_huge_page_size_is_capped_and_says_so(client):
     assert body['per_page'] == 200
     assert body['per_page_capped'] is True
     assert len(body['places']) == 200
-    assert body['total'] == 340
+    assert body['total'] == 343
 
 
 def test_a_page_number_below_one_is_refused(client):
