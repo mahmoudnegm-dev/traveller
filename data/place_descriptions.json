@@ -2284,6 +2284,104 @@
    ],
    "official_page_url": null,
    "official_page_url_en": "https://en.wikipedia.org/wiki/TT39"
+  },
+  {
+   "place_id": "karnak_price_fx",
+   "name_ar": "الكرنك",
+   "name_en": "Karnak",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_ar_2lines": "مجمع معابد الكرنك قرب الأقصر: مزيج واسع من المعابد والبوابات الضخمة والمقاصير، بدأ بناؤه في الدولة الوسطى واستمر حتى العصر البطلمي، وأغلبه من الدولة الحديثة.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": "https://ar.wikipedia.org/wiki/%D8%A7%D9%84%D9%83%D8%B1%D9%86%D9%83",
+   "description_en_2lines": "The Karnak temple complex near Luxor, a vast mix of temples, pylons and chapels begun in the Middle Kingdom and built on into the Ptolemaic period, most of it New Kingdom.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Karnak"
+  },
+  {
+   "place_id": "vok_price_fx",
+   "name_ar": "وادي الملوك",
+   "name_en": "Valley of the Kings",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_ar_2lines": "وادي الملوك على الضفة الغربية للنيل عند الأقصر: جبانة نُحتت فيها على مدى نحو 500 سنة مقابر صخرية لفراعنة الدولة الحديثة ونبلائها.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": "https://ar.wikipedia.org/wiki/%D9%88%D8%A7%D8%AF%D9%8A_%D8%A7%D9%84%D9%85%D9%84%D9%88%D9%83",
+   "description_en_2lines": "The necropolis on the west bank of the Nile at Luxor, where for nearly 500 years rock-cut tombs were made for the pharaohs and nobles of the New Kingdom.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Valley_of_the_Kings"
+  },
+  {
+   "place_id": "mumm_price_fx",
+   "name_ar": "متحف التحنيط",
+   "name_en": "Mummification Museum",
+   "governorate": "EG-LX",
+   "type": "museum",
+   "description_ar_2lines": "متحف التحنيط في الأقصر: متحف أثري مخصص لفن التحنيط عند المصريين القدماء وطقوسه الجنائزية.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": "https://ar.wikipedia.org/wiki/%D9%85%D8%AA%D8%AD%D9%81_%D8%A7%D9%84%D8%AA%D8%AD%D9%86%D9%8A%D8%B7",
+   "description_en_2lines": "An archaeological museum in Luxor dedicated to the art of mummification in ancient Egypt and its funerary rites.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Mummification_Museum"
+  },
+  {
+   "place_id": "rams_price_fx",
+   "name_ar": "الرامسيوم",
+   "name_en": "Ramesseum",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_ar_2lines": "الرامسيوم: المعبد الجنائزي لرمسيس الثاني في طيبة الجنائزية غرب النيل عند الأقصر، ويضم تماثيل ضخمة للملك ونقوشًا تسجل حياة تلك الفترة.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": "https://ar.wikipedia.org/wiki/%D9%85%D8%B9%D8%A8%D8%AF_%D8%A7%D9%84%D8%B1%D8%A7%D9%85%D8%B3%D9%8A%D9%88%D9%85",
+   "description_en_2lines": "The memorial temple of Ramesses II in the Theban Necropolis on the west bank at Luxor, with colossal statues of the king.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Ramesseum"
+  },
+  {
+   "place_id": "habu_price_fx",
+   "name_ar": "مدينة هابو",
+   "name_en": "Medinet Habu Temple",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_ar_2lines": "مدينة هابو: موقع أثري عند أقدام تلال طيبة على الضفة الغربية عند الأقصر، ويُعرف قبل كل شيء بالمعبد الجنائزي لرمسيس الثالث، وهو من أفضل ما حُفظ هناك.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": "https://ar.wikipedia.org/wiki/%D9%87%D8%A7%D8%A8%D9%88_(%D9%85%D8%AF%D9%8A%D9%86%D8%A9)",
+   "description_en_2lines": "An archaeological site at the foot of the Theban Hills on the west bank at Luxor, known above all for the mortuary temple of Ramesses III, its best-preserved structure.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Medinet_Habu"
+  },
+  {
+   "place_id": "wd-Q85",
+   "name_ar": "القاهرة",
+   "name_en": "Cairo",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "القاهرة: عاصمة مصر وأكبر مدنها، يسكنها أكثر من 9.8 مليون نسمة، وهي قلب أكبر تجمع حضري في إفريقيا والوطن العربي.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": "https://ar.wikipedia.org/wiki/%D8%A7%D9%84%D9%82%D8%A7%D9%87%D8%B1%D8%A9",
+   "description_en_2lines": "Egypt's capital and largest city, home to more than 9.8 million people and the centre of the largest urban area in Africa and the Arab world.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Cairo"
+  },
+  {
+   "place_id": "wd-Q4881432",
+   "name_ar": "بيت الأمة",
+   "name_en": "Beit El-Umma",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "بيت الأمة في المنيرة بالقاهرة: بيت متحفي تاريخي كان منزل الزعيم سعد زغلول، وأصبح متحفًا لحياته.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": "https://ar.wikipedia.org/wiki/%D8%A8%D9%8A%D8%AA_%D8%A7%D9%84%D8%A3%D9%85%D8%A9",
+   "description_en_2lines": "A historic house museum in Cairo, the onetime home of the nationalist leader Saad Zaghlul, now a museum of his life.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Beit_El-Umma"
   }
  ]
 }
