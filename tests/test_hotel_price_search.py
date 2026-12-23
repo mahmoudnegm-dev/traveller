@@ -1,0 +1,148 @@
+"""A price question is searched where a price lives, and never answered empty."""
+import pytest
+
+from conftest import main
+
+RATES = {'USD': 1.0, 'EGP': 50.0}
+
+PRICED = {
+    'title': 'Sunrise Hurghada - nightly rate',
+    'link': 'https://www.booking.com/hotel/eg/sunrise.html',
+    'snippet': 'From 120 USD per night for a double room.',
+}
+
+UNPRICED = {
+    'title': 'Sunrise Hurghada review',
+    'link': 'https://www.booking.com/hotel/eg/sunrise-reviews.html',
+    'snippet': 'A large resort on the beach.',
+}
+
+HAJJ = {
+    'title': 'Hajj packages 2027',
+    'link': 'https://hajj.gov.eg/packages',
+    'snippet': 'Prices for the pilgrimage season.',
+}
+
+
+def test_an_amount_is_recognised_in_either_currency_form():
+    assert main.text_has_price('الليلة 367 درهم في الفندق')
+    assert main.text_has_price('From $120 a night')
+    assert main.text_has_price('1,500 جنيه')
+    assert not main.text_has_price('فندق على البحر بدون أسعار')
+
+
+def test_only_a_stay_price_question_is_treated_as_one():
+    assert main.asks_hotel_price('ايه سعر الليلة في فندق في الغردقة؟')
+    assert main.asks_hotel_price('hotel price in Hurghada')
+    assert not main.asks_hotel_price('مواعيد متحف الأقصر')
+    assert not main.asks_hotel_price('أفضل فندق في الغردقة')
+
+
+def test_a_government_portal_is_never_a_hotel_price_source():
+    kept = main.price_worthy([HAJJ, UNPRICED])
+    assert [row['link'] for row in kept] == [UNPRICED['link']]
+
+
+def test_the_result_that_states_a_price_comes_first():
+    kept = main.price_worthy([UNPRICED, PRICED])
+    assert kept[0]['link'] == PRICED['link']
+
+
+def test_the_booking_platforms_are_asked_when_the_first_search_has_no_price(monkeypatch):
+    asked = []
+
+    def search(query, results=None, hint=None):
+        asked.append(query)
+        if query.startswith('site:agoda.com'):
+            return [PRICED]
+        return [UNPRICED]
+
+    monkeypatch.setattr(main, 'serper_search', search)
+
+    rows, priced = main.price_search('سعر الليلة في فندق في الغردقة')
+
+    assert priced is True
+    assert asked[0] == 'سعر الليلة في فندق في الغردقة'
+    assert asked[1].startswith('site:booking.com ')
+    assert any(query.startswith('site:agoda.com') for query in asked)
+    assert rows[0]['link'] == PRICED['link']
+
+
+def test_nothing_is_asked_of_the_platforms_when_the_first_search_has_a_price(monkeypatch):
+    asked = []
+
+    def search(query, results=None, hint=None):
+        asked.append(query)
+        return [PRICED]
+
+    monkeypatch.setattr(main, 'serper_search', search)
+
+    rows, priced = main.price_search('hotel price in Hurghada')
+
+    assert priced is True and len(asked) == 1
+
+
+class Upstream:
+    def __init__(self, content):
+        self.sent = None
+        self.status_code = 200
+        self._payload = {"choices": [{"message": {"content": content}, "finish_reason": "stop"}]}
+
+    def json(self):
+        return self._payload
+
+
+@pytest.fixture()
+def upstream(monkeypatch):
+    fake = Upstream('فندق Sunrise في الغردقة على البحر، وفيه مسبح.')
+    main.AI_RATE_BUCKETS.clear()
+    monkeypatch.setattr(main, 'fx_rate_table', lambda: dict(RATES))
+
+    def post(url, json=None, headers=None, timeout=None):
+        fake.sent = {"url": url, "body": json}
+        return fake
+
+    monkeypatch.setattr(main.requests, 'post', post)
+    return fake
+
+
+def ask(client):
+    return client.post('/api/ai/chat', json={
+        'messages': [{'role': 'user', 'content': 'ايه سعر الليلة في فندق في الغردقة؟'}],
+        'currency': 'EGP'
+    })
+
+
+def test_a_price_question_with_no_price_asks_for_the_hotel(client, upstream, monkeypatch):
+    monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [HAJJ])
+
+    body = ask(client).get_json()
+    content = body['choices'][0]['message']['content']
+
+    assert 'اسم الفندق' in content
+    assert body['price_asked_for_hotel'] is True
+
+
+def test_a_price_question_that_found_a_price_keeps_it(client, upstream, monkeypatch):
+    upstream._payload['choices'][0]['message']['content'] = (
+        'فندق Sunrise في الغردقة، سعر الليلة $120 حسب booking.com '
+        'https://www.booking.com/hotel/eg/sunrise.html'
+    )
+    monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [PRICED])
+
+    body = ask(client).get_json()
+    content = body['choices'][0]['message']['content']
+
+    assert '6,000 جنيه (تقديري)' in content
+    assert 'اسم الفندق' not in content
+    assert not body.get('price_asked_for_hotel')
+
+
+def test_the_model_is_told_where_a_hotel_price_may_come_from(client, upstream, monkeypatch):
+    monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [PRICED])
+
+    ask(client)
+
+    system = upstream.sent['body']['messages'][0]['content']
+    assert 'booking platform' in system
+    assert 'government portal is not' in system

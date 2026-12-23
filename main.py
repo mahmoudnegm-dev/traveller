@@ -18510,6 +18510,181 @@ def serper_search(query, results=SERPER_RESULTS, hint=None):
     return found
 
 
+# A hotel price lives on the hotel's own site or on a booking platform. A
+# government portal is official and answers a different question, so it is not a
+# source for one: hajj.gov.eg was cited once for a Hurghada hotel price.
+BOOKING_HOSTS = (
+    'booking.com', 'expedia.', 'agoda.com', 'hotels.com', 'trip.com', 'trivago.',
+    'kayak.', 'hrs.com', 'hotelscombined.', 'wego.', 'priceline.com',
+    'orbitz.com', 'travelocity.', 'accor.com', 'marriott.com', 'hilton.com',
+    'ihg.com', 'wyndham.', 'radissonhotels.com', 'melia.com', 'iberostar.com',
+    'rixos.com', 'steigenberger.com', 'movenpick.com', 'sofitel.com',
+    'novotel.com', 'pickalbatros.com', 'sunrise-resorts.com', 'jazhotels.com',
+    'rotana.com', 'fairmont.com', 'shangri-la.com', 'kempinski.com',
+    'four seasons', 'fourseasons.com', 'barcelo.com', 'riu.com', 'tui.com'
+)
+
+# Searched directly when a price question comes back without a price.
+BOOKING_QUERY_HOSTS = ('booking.com', 'expedia.com', 'agoda.com', 'hotels.com')
+
+# Portals that are official and irrelevant: never a hotel price.
+IRRELEVANT_GOV_HOSTS = (
+    'hajj.gov.eg', 'hajj.', 'umrah.', 'nrea.gov.eg', 'mof.gov.eg',
+    'tax.gov.eg', 'capmas.gov.eg', 'cabinet.gov.eg', 'presidency.gov.eg',
+    'parliament.gov.eg', 'moi.gov.eg', 'mod.gov.eg', 'justice.gov.eg',
+    'education.gov.eg', 'health.gov.eg', 'manpower.gov.eg', 'supply.gov.eg',
+    'civilaviation.gov.eg', 'mts.gov.eg', 'fta.gov.eg', 'customs.gov.eg',
+    'investment.gov.eg', 'mcit.gov.eg', 'moic.gov.eg', 'agriculture.gov.eg',
+    'water.gov.eg', 'eeaa.gov.eg', 'nios.gov.eg', 'aoi.gov.eg'
+)
+
+# A government host that does speak about places, and so may still be used.
+GOV_PLACE_HOSTS = ('tourism.gov.eg', 'egymonuments.gov.eg', 'antiquities.gov.eg')
+
+HOTEL_WORDS = (
+    'فندق', 'فنادق', 'ليلة', 'لليلة', 'ينام', 'إقامة', 'اقامة', 'غرفة', 'أوضة',
+    'hotel', 'hotels', 'nightly', 'per night', 'night', 'stay', 'room', 'rooms',
+    'resort', 'منتجع'
+)
+
+PRICE_WORDS = (
+    'سعر', 'أسعار', 'اسعار', 'بكام', 'تكلفة', 'كام', 'price', 'prices',
+    'cost', 'rate', 'how much'
+)
+
+
+def text_has_price(text):
+    """True when this text states an amount in a currency."""
+
+    patterns = money_patterns()
+
+    body = str(text or '')
+
+    return any(
+        patterns[key].search(body)
+        for key in ('word_first', 'word_last', 'symbol_first', 'symbol_last')
+    )
+
+
+def asks_hotel_price(text):
+    """True when the question asks what a hotel or a stay costs."""
+
+    low = str(text or '').lower()
+
+    if not low or len(low) > 600:
+
+        return False
+
+    has_hotel = any(word in low for word in HOTEL_WORDS)
+
+    has_price = any(word in low for word in PRICE_WORDS)
+
+    return has_hotel and has_price
+
+
+def is_booking_host(link):
+    host = host_of(link)
+
+    return bool(host) and any(marker in host for marker in BOOKING_HOSTS)
+
+
+def price_worthy(rows):
+    """The results that may carry a hotel price, best first.
+
+    A government portal with nothing to do with hotels is dropped here, before
+    the model ever sees it, and a result that states a price outranks one that
+    only describes the hotel.
+    """
+
+    kept = []
+
+    for row in rows:
+
+        link = row.get('link') or ''
+
+        host = host_of(link)
+
+        if not host or is_social_link(link):
+
+            continue
+
+        if any(marker in host for marker in IRRELEVANT_GOV_HOSTS):
+
+            continue
+
+        if host.endswith('gov.eg') and not any(marker in host for marker in GOV_PLACE_HOSTS):
+
+            continue
+
+        kept.append(row)
+
+    def rank(row):
+
+        priced = 0 if text_has_price((row.get('title') or '') + ' ' + (row.get('snippet') or '')) else 1
+
+        booking = 0 if is_booking_host(row.get('link')) else 1
+
+        return (priced, booking)
+
+    kept.sort(key=rank)
+
+    return kept
+
+
+def price_search(asked, hint=None):
+    """Live results for a hotel-price question, and whether one states a price.
+
+    The first search is the plain question. When nothing in it carries a price,
+    the booking platforms are asked directly, one at a time, until a result does.
+    """
+
+    rows = price_worthy(serper_search(asked, hint=hint))
+
+    if any(text_has_price((row.get('title') or '') + ' ' + (row.get('snippet') or '')) for row in rows):
+
+        return rows, True
+
+    seen = {row.get('link') for row in rows}
+
+    for host in BOOKING_QUERY_HOSTS:
+
+        extra = price_worthy(serper_search('site:' + host + ' ' + asked, hint=hint))
+
+        for row in extra:
+
+            if row.get('link') in seen:
+
+                continue
+
+            seen.add(row.get('link'))
+
+            rows.append(row)
+
+        if any(text_has_price((row.get('title') or '') + ' ' + (row.get('snippet') or '')) for row in rows):
+
+            return price_worthy(rows)[:SERPER_RESULTS + 3], True
+
+    return price_worthy(rows)[:SERPER_RESULTS + 3], False
+
+
+def ask_for_hotel_name(answer, arabic):
+    """The honest next step when no source states a nightly price."""
+
+    if arabic:
+
+        line = ('محتاج اسم الفندق بالتحديد علشان أجيب لك سعر الليلة من مصدره. '
+                'اكتب اسم الفندق والمدينة وأنا أدور على السعر وأقول لك مصدره.')
+
+    else:
+
+        line = ('Tell me the hotel name and the city, and I will look up the '
+                'nightly price from its own source and give you the link.')
+
+    answer = str(answer or '').strip()
+
+    return (answer + '\n\n' + line).strip() if answer else line
+
+
 LIVE_STATE_MARKERS = (
     'دلوقتي', 'النهاردة', 'اليوم', 'بكرة', 'حالا', 'الآن', 'مفتوح', 'مقفول', 'متاح',
     'now', 'today', 'tonight', 'tomorrow', 'currently', 'right now', 'open', 'closed'
@@ -18989,9 +19164,19 @@ def ai_forward(route):
 
                 break
 
+        # What a stay costs is found on a booking platform or the hotel's own
+        # site, so that question is searched differently from the others.
+        _hotel_price_question = asks_hotel_price(asked)
+
         if needs_live_search(asked):
 
-            live_found = serper_search(asked, hint=data.get('search_context'))
+            if _hotel_price_question:
+
+                live_found, _ = price_search(asked, hint=data.get('search_context'))
+
+            else:
+
+                live_found = serper_search(asked, hint=data.get('search_context'))
 
         # The assistant answers from the platform's own record first: the place
         # in the question, its published hours and its official price, each with
@@ -19020,6 +19205,18 @@ def ai_forward(route):
             'out because its currency is not the reader\'s. Do not wrap a number or a '
             'rating in square brackets.' % (_currency, _currency)
         )
+
+        if _hotel_price_question:
+
+            notes.append(
+                'This question asks what a stay costs. A nightly price may only come '
+                'from the hotel\'s own site or from a booking platform that states it '
+                '(booking.com, expedia, agoda, hotels.com). A government portal is not '
+                'a source for a hotel price. Give the price from the result that '
+                'states one, with its link. If no result states a nightly price, ask '
+                'the reader for the hotel name and the city instead of answering with '
+                'nothing.'
+            )
 
         if asks_live_state(asked):
 
@@ -19328,6 +19525,18 @@ def ai_forward(route):
                             pass
 
                 _cleaned = demote_limitation(_cleaned)
+
+                # A price question answered with no price is the failure he
+                # rejected. When no amount survived, the answer ends by asking for
+                # the one thing that would let the platform find one.
+                if _hotel_price_question and not text_has_price(_cleaned):
+
+                    _cleaned = ask_for_hotel_name(
+                        _cleaned,
+                        bool(re.search(r'[\u0600-\u06FF]', _cleaned or asked))
+                    )
+
+                    payload['price_asked_for_hotel'] = True
 
                 if _removed or _foreign or _converted or _cleaned != _text:
 
