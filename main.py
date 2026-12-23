@@ -36029,6 +36029,119 @@ def plan_index_places(governorate_row, limit=400):
     return out
 
 
+def plan_place_name(title):
+    """The place name out of a search result title.
+
+    A result reads "Hurghada Museum - Wikipedia" or "Best beaches in Red Sea |
+    Site". The name is the part before the separator; the rest is the publisher.
+    """
+    text = str(title or '').strip()
+
+    for separator in (' | ', ' - ', ' — ', ' – ', ' :: '):
+
+        if separator in text:
+
+            text = text.split(separator)[0].strip()
+
+            break
+
+    return text[:120]
+
+
+def plan_live_places(governorate_row, need, exclude=None):
+    """Real places the live search finds, kept only when they check out.
+
+    Three checks before a result may enter a plan: it has a name, it has a link,
+    and the result itself places it inside this governorate. A result that fails
+    any of them is dropped, not guessed at. Every accepted place carries the link
+    it came from and the day it was checked.
+    """
+    if not governorate_row or need <= 0:
+
+        return []
+
+    names = [str(governorate_row.get('name_en') or '').strip(),
+             str(governorate_row.get('name_ar') or '').strip()]
+
+    names = [name for name in names if name]
+
+    if not names:
+
+        return []
+
+    query = 'places to visit in %s Egypt' % names[0]
+
+    try:
+
+        found = serper_search(query, results=max(10, need * 4))
+
+    except Exception:
+
+        return []
+
+    code = governorate_row.get('key')
+
+    taken = set(plan_fold(name) for name in (exclude or []))
+
+    out = []
+
+    for row in found or []:
+
+        if len(out) >= need:
+
+            break
+
+        title = str(row.get('title') or '').strip()
+        link = str(row.get('link') or '').strip()
+        snippet = str(row.get('snippet') or '')
+
+        if not title or not link.startswith('http'):
+
+            continue
+
+        # Where the result says it is decides whether it may be used.
+        haystack = (title + ' ' + snippet).lower()
+
+        if not any(name.lower() in haystack for name in names):
+
+            continue
+
+        name = plan_place_name(title)
+
+        folded = plan_fold(name)
+
+        if not folded or folded in taken:
+
+            continue
+
+        taken.add(folded)
+
+        out.append({
+            'key': 'live:' + folded,
+            'name': name,
+            'name_en': name,
+            'id': 'live:' + folded,
+            'price_egp': None,
+            'price_egyptian_egp': None,
+            'price_foreigner_student_egp': None,
+            'price_egyptian_student_egp': None,
+            'free_entry': False,
+            'source': 'Live web search',
+            'source_url': link,
+            'read_on': plan_today_iso(),
+            'verified_on': plan_today_iso(),
+            'governorate': code,
+            'lat': None,
+            'lon': None,
+            'price_note_en': 'Price not published',
+            'price_note_ar': 'السعر مش منشور',
+            'from_index': True,
+            'from_live_search': True,
+        })
+
+    return out
+
+
 def plan_cities():
     """The cities the priced list can build a plan for."""
     cities = PRICED_SITES_CACHE.get('cities')
@@ -36362,6 +36475,31 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
                 'from_index': True,
             })
 
+    # Still short after the index: ask the live search, and keep only results that
+    # name a place, carry a link and place it inside this governorate. Nothing is
+    # filled from a result that fails a check, and nothing is invented.
+    live_filled = 0
+
+    if cap and governorate and len(chosen) + len(unpriced) < capacity:
+
+        known = set()
+        for stop in chosen + unpriced:
+            known.add(plan_fold(stop.get('name')))
+            known.add(plan_fold(stop.get('name_en')))
+
+        live = plan_live_places(governorate, capacity - len(chosen) - len(unpriced), known)
+
+        for place in live:
+
+            stop = plan_stop(place)
+            stop['price_note_en'] = place.get('price_note_en')
+            stop['price_note_ar'] = place.get('price_note_ar')
+            stop['from_index'] = True
+            stop['from_live_search'] = True
+            unpriced.append(stop)
+
+        live_filled = len(live)
+
     everything = chosen + unpriced
 
     per_day = cap or (max(1, (len(everything) + days - 1) // days) if everything else 1)
@@ -36418,6 +36556,7 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
         'sites_priced': len(rows),
         'sites_in_plan': len(chosen),
         'sites_unpriced_in_plan': _unpriced_count,
+        'sites_from_live_search': live_filled,
         'places_per_day': per_day,
         'governorate': (governorate or {}).get('name_en'),
         'governorate_key': (governorate or {}).get('key'),
