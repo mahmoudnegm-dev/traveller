@@ -18940,6 +18940,123 @@ def ask_for_hotel_name(answer, arabic):
     return (answer + '\n\n' + line).strip() if answer else line
 
 
+PRICE_GATE_LINE_EN = (
+    'I cannot verify a price for those dates from a page I can open, so I will not '
+    'give you a number. Open the link above for the live price.'
+)
+
+PRICE_GATE_LINE_AR = (
+    'مش قادر أتأكد من سعر للتواريخ دي من صفحة أقدر أفتحها، فمش هديك رقم. '
+    'افتح اللينك اللي فوق وتشوف السعر الحالي.'
+)
+
+URL_IN_TEXT = re.compile(r'https?://[^\s<>()\[\]"\']+')
+
+
+ARABIC_DIGITS = str.maketrans('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789')
+
+
+def ascii_digits(text):
+    """The same number, whichever numerals it was written in."""
+    return str(text or '').translate(ARABIC_DIGITS)
+
+
+def price_amounts_in(text):
+    """The amounts a text states, as bare digit strings."""
+    patterns = money_patterns()
+
+    found = []
+
+    for key in ('word_first', 'word_last', 'symbol_first', 'symbol_last'):
+
+        for match in patterns[key].finditer(str(text or '')):
+
+            digits = re.sub(r'[^\d.]', '', ascii_digits(match.group(0))).rstrip('.')
+
+            if digits:
+
+                found.append(digits)
+
+    return found
+
+
+def page_states_amount(page_text, amount):
+    """True when a page states this amount, however it writes its thousands."""
+    body = re.sub(r'[\s,\u00a0\u202f\u200f\u200e]', '', ascii_digits(page_text))
+
+    wanted = str(amount or '').strip()
+
+    return bool(wanted) and wanted in body
+
+
+def fetch_page_text(url, timeout=6):
+    """A page's text, or None when it cannot be read. Never raises."""
+    try:
+
+        response = requests.get(url, timeout=timeout, headers={
+            'User-Agent': 'Mozilla/5.0 (compatible; SmartTraveller/1.0)',
+            'Accept-Language': 'en,ar;q=0.8',
+        })
+
+        if response.status_code != 200:
+
+            return None
+
+        return response.text or None
+
+    except Exception:
+
+        return None
+
+
+def hotel_price_gate(answer, results=None, fetch=None, arabic=False):
+    """A price stays in the answer only when the page it cites states it.
+
+    Returns (answer, dropped). A figure whose page cannot be read, or whose page
+    does not carry the figure, is removed rather than shown: a labelled estimate
+    printed beside a source that does not support it is a lie about money. The
+    refusal keeps the links the answer already cited, so the reader can open one
+    and see the live price; it never builds a link of its own.
+    """
+    text = str(answer or '')
+
+    amounts = price_amounts_in(text)
+
+    if not amounts:
+
+        return text, False
+
+    fetch = fetch or fetch_page_text
+
+    links = [link.rstrip('.,;:') for link in URL_IN_TEXT.findall(text)]
+
+    for url in links[:3]:
+
+        try:
+
+            page = fetch(url)
+
+        except Exception:
+
+            page = None
+
+        if not page:
+
+            continue
+
+        for amount in amounts:
+
+            if page_states_amount(page, amount):
+
+                return text, False
+
+    line = PRICE_GATE_LINE_AR if arabic else PRICE_GATE_LINE_EN
+
+    kept = '\n'.join(links[:2])
+
+    return (line + ('\n' + kept if kept else '')), True
+
+
 LIVE_STATE_MARKERS = (
     'دلوقتي', 'النهاردة', 'اليوم', 'بكرة', 'حالا', 'الآن', 'مفتوح', 'مقفول', 'متاح',
     'now', 'today', 'tonight', 'tomorrow', 'currently', 'right now', 'open', 'closed'
@@ -19784,7 +19901,20 @@ def ai_forward(route, messages_override=None):
                 # A price question answered with no price is the failure he
                 # rejected. When no amount survived, the answer ends by asking for
                 # the one thing that would let the platform find one.
-                if _hotel_price_question and not text_has_price(_cleaned):
+                if _hotel_price_question and text_has_price(_cleaned):
+
+                    _cleaned, _price_dropped = hotel_price_gate(
+                        _cleaned,
+                        live_found,
+                        arabic=bool(re.search(r'[\u0600-\u06FF]', _cleaned or asked))
+                    )
+
+                    if _price_dropped:
+
+                        payload['price_unverified'] = True
+
+                if (_hotel_price_question and not text_has_price(_cleaned)
+                        and not payload.get('price_unverified')):
 
                     _cleaned = ask_for_hotel_name(
                         _cleaned,
