@@ -2158,6 +2158,62 @@
    ],
    "official_page_url": null,
    "official_page_url_en": "https://en.wikipedia.org/wiki/QV55"
+  },
+  {
+   "place_id": "wd-Q59049963",
+   "name_en": "Mostafa Kamel Museum",
+   "name_ar": "متحف مصطفى كامل",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_en_2lines": "A museum in Cairo opened in 1956 in what was the mausoleum of the nationalist leaders Mustafa Kamel and Muhammad Farid, whose remains are still there.",
+   "description_ar_2lines": "متحف في القاهرة افتُتح عام 1956 في المكان الذي كان ضريحًا للزعيمين مصطفى كامل ومحمد فريد، ولا يزال رفاتهما فيه.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Mostafa_Kamel_Museum"
+  },
+  {
+   "place_id": "wd-Q4118593",
+   "name_en": "Child Museum",
+   "name_ar": "متحف الطفل بالقاهرة",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_en_2lines": "The Children's Civilization and Creativity Center, a children's museum opened in Heliopolis in 1986 and set in a 14-acre garden.",
+   "description_ar_2lines": "مركز الحضارة والإبداع للأطفال، متحف للأطفال افتُتح في مصر الجديدة عام 1986 داخل حديقة مساحتها 14 فدانًا.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Child_Museum_(Cairo)"
+  },
+  {
+   "place_id": "wd-Q6508630",
+   "name_en": "Zaafarana palace",
+   "name_ar": "قصر الزعفران",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_en_2lines": "The Saffron Palace near Abbassia, now inside the main campus of Ain Shams University.",
+   "description_ar_2lines": "قصر الزعفران قرب العباسية، ويقع الآن داخل الحرم الرئيسي لجامعة عين شمس.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Zaafarana_Palace"
+  },
+  {
+   "place_id": "wd-Q1636434",
+   "name_en": "Tomb KV55",
+   "name_ar": "مقبرة 55",
+   "governorate": "EG-LX",
+   "type": "heritage",
+   "description_en_2lines": "A tomb in the Valley of the Kings found by Edward Ayrton in 1907, long argued to hold the body of Akhenaten.",
+   "description_ar_2lines": "مقبرة في وادي الملوك اكتشفها إدوارد أيرتون عام 1907، ويُرجّح منذ زمن طويل أنها تضم جثمان أخناتون.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/KV55"
   }
  ]
 }
