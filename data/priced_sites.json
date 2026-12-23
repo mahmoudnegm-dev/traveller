@@ -933,7 +933,8 @@
       "price_egyptian_student": 20,
       "price_foreigner_student": 300,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage"
     },
     {
       "city_key": "city_luxor",
@@ -981,7 +982,8 @@
       "price_egyptian_student": 30,
       "price_foreigner_student": 375,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage"
     },
     {
       "city_key": "city_luxor",
@@ -1054,7 +1056,8 @@
       "price_egyptian_student": 5,
       "price_foreigner_student": 110,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "museum"
     },
     {
       "city_key": "city_qena",
@@ -1249,7 +1252,8 @@
       "price_egyptian_student": 10,
       "price_foreigner_student": 110,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage"
     },
     {
       "city_key": "city_minya",

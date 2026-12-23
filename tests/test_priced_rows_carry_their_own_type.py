@@ -27,6 +27,11 @@ TYPED = {
     'manial': 'museum',
     'coptic': 'museum',
     'philae': 'heritage',
+    # typed from our own reviewed description entry for the same price record
+    'karnak': 'heritage',
+    'vok': 'heritage',
+    'mumm': 'museum',
+    'rams': 'heritage',
 }
 
 
