@@ -35858,6 +35858,143 @@ def plan_city_key(value):
     return None
 
 
+def plan_governorate_row(value):
+    """The index row for a governorate the planner named, or None.
+
+    Accepts the English name ("Red Sea"), the Arabic name, the key
+    ("red_sea") or the ISO code ("EG-BA"), because the planner, the index
+    and the address bar each spell it differently.
+    """
+    text = str(value or '').strip()
+
+    if not text:
+
+        return None
+
+    try:
+
+        index = places_index()
+
+    except PlacesIndexMissing:
+
+        return None
+
+    table = index.get('_governorate_by_key') or {}
+
+    for candidate in (text, text.lower(), text.upper(),
+                      text.replace('_', ' ').lower(),
+                      text.replace(' ', '_').lower()):
+
+        row = table.get(candidate)
+
+        if row:
+
+            return row
+
+    return None
+
+
+def plan_cities_in_governorate(row):
+    """The priced cities the index places inside one governorate row."""
+    if not row:
+
+        return []
+
+    names = {str(row.get('name_en') or '').strip().lower(),
+             str(row.get('name_ar') or '').strip(),
+             str(row.get('key') or '').strip().lower()}
+
+    return [city for city in plan_cities()
+            if str(city.get('governorate') or '').strip().lower() in names
+            or str(city.get('governorate') or '').strip() in names]
+
+
+def plan_index_places(governorate_row, limit=400):
+    """Real places the index holds for one governorate, with no price claim.
+
+    These are what a day is filled with when the priced list runs out: a named
+    place from the dataset, marked "price not published", never an invented one.
+    """
+    if not governorate_row:
+
+        return []
+
+    try:
+
+        index = places_index()
+
+    except PlacesIndexMissing:
+
+        return []
+
+    code = governorate_row.get('key')
+
+    rows = (index.get('_by_governorate') or {}).get(code) or []
+
+    # A day is filled with places a visitor goes to see, in the order the index
+    # rates them: a museum before a bay, and never a dive centre, a hotel beach
+    # or a camp site that happens to carry an "attraction" label.
+    out = []
+
+    scored = []
+
+    for place in rows:
+
+        name_en = str(place.get('name') or '').strip()
+        name_ar = str(place.get('name_ar') or '').strip()
+
+        if not name_en and not name_ar:
+
+            continue
+
+        if place.get('offshore'):
+
+            continue
+
+        score = PLAN_FILL_CATEGORY_SCORE.get(str(place.get('category') or ''))
+
+        if not score:
+
+            continue
+
+        lowered = (name_en + ' ' + name_ar).lower()
+
+        if any(word in lowered for word in PLAN_FILL_SKIP_WORDS):
+
+            continue
+
+        scored.append((-score, len(name_en or name_ar), place, name_en, name_ar))
+
+    scored.sort(key=lambda row: (row[0], row[1]))
+
+    for _score, _length, place, name_en, name_ar in scored:
+
+        out.append({
+            'key': place.get('id'),
+            'name': name_ar or name_en,
+            'name_en': name_en or name_ar,
+            'id': place.get('id'),
+            'price_egp': None,
+            'price_egyptian_egp': None,
+            'price_foreigner_student_egp': None,
+            'price_egyptian_student_egp': None,
+            'free_entry': False,
+            'source': place.get('source'),
+            'read_on': None,
+            'lat': place.get('lat'),
+            'lon': place.get('lon'),
+            'price_note_en': 'Price not published',
+            'price_note_ar': 'السعر مش منشور',
+            'from_index': True,
+        })
+
+        if len(out) >= limit:
+
+            break
+
+    return out
+
+
 def plan_cities():
     """The cities the priced list can build a plan for."""
     cities = PRICED_SITES_CACHE.get('cities')
@@ -35892,6 +36029,34 @@ def plan_stop(row):
 
 
 PLAN_PACE_STOPS = {'relaxed': 4, 'balanced': 6, 'fast': 8}
+
+# The planner lets a visitor name the count; the engine never fills a day with
+# more than this, whatever arrives in the request.
+PLAN_STOPS_A_DAY_MAX = 12
+
+# What a filled day may hold, best first. Anything not listed is not a sight a
+# visitor is sent to: a camp site, a car park, a dive operator's shop.
+PLAN_FILL_CATEGORY_SCORE = {
+    'museum': 3,
+    'gallery': 3,
+    'archaeological_site': 3,
+    'ruins': 3,
+    'memorial': 3,
+    'monument': 3,
+    'attraction': 2,
+    'aquarium': 2,
+    'theme_park': 2,
+    'protected_area': 2,
+    'viewpoint': 2,
+    'beach': 1,
+    'bay': 1,
+    'spring': 1,
+    'cave_entrance': 1,
+}
+
+# Names that read as a business rather than a place to visit.
+PLAN_FILL_SKIP_WORDS = ('hotel', 'resort', 'procenter', 'dive center', 'diving center',
+                        'restaurant', 'camp', 'lodge', 'shop', 'market street')
 
 
 def plan_fold(text):
@@ -35934,8 +36099,30 @@ def plan_preferences(value):
 
             continue
 
+    explicit = 0
+
+    for field in ('places_per_day', 'places_a_day', 'stops_a_day', 'per_day'):
+
+        try:
+
+            value = int(data.get(field) or 0)
+
+        except (TypeError, ValueError):
+
+            value = 0
+
+        if value:
+
+            explicit = value
+            break
+
+    if explicit:
+
+        explicit = max(1, min(explicit, PLAN_STOPS_A_DAY_MAX))
+
     return {'pace': pace or None,
             'stops_a_day': PLAN_PACE_STOPS.get(pace),
+            'places_per_day': explicit or None,
             'places': picked,
             'party': party}
 
@@ -35985,21 +36172,38 @@ def plan_order(rows, picked_names):
 def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None):
     """A day-by-day plan from the priced sites of one city."""
     priced_sites()
+
     city_key = plan_city_key(city_value)
+    governorate = None
 
     if not city_key:
 
-        return None, 'unknown_city'
+        # The planner sends a governorate when the visitor picked one. Every
+        # city the index places inside it is fair game; nothing outside it is.
+        governorate = plan_governorate_row(city_value)
 
+        if not governorate:
 
-    rows = [r for r in (PRICED_SITES_CACHE.get('rows') or [])
-            if r.get('city_key') == city_key
-            and r.get('plan_eligible', True)
-            and (r.get('price_egp') or r.get('price_egyptian_adult'))]
+            return None, 'unknown_city'
 
-    if not rows:
+        city_keys = [c.get('key') for c in plan_cities_in_governorate(governorate)]
 
-        return None, 'no_priced_sites'
+        if not city_keys:
+
+            return None, 'no_priced_city'
+
+        city_key = city_keys[0]
+
+    else:
+
+        city_keys = [city_key]
+
+    priced_rows = [r for r in (PRICED_SITES_CACHE.get('rows') or [])
+                   if r.get('city_key') in city_keys
+                   and r.get('plan_eligible', True)
+                   and (r.get('price_egp') or r.get('price_egyptian_adult'))]
+
+    rows = priced_rows
 
     prefs = plan_preferences(preferences)
 
@@ -36023,7 +36227,9 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
 
     budget = max(0, int(budget_egp or 0))
 
-    cap = prefs['stops_a_day']
+    # How many stops a day holds. The visitor's own number wins; the pace is
+    # the fallback. Without either, the priced list is split evenly.
+    cap = prefs.get('places_per_day') or prefs['stops_a_day']
     capacity = days * cap if cap else len(ordered)
 
     chosen = []
@@ -36052,21 +36258,42 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
         spent += cost
         chosen.append(plan_stop(row))
 
-    per_day = max(1, (len(chosen) + days - 1) // days) if chosen else 1
+    # A day the visitor asked for is a day in the plan. When the priced list
+    # does not reach the count, the rest of the day is filled with real places
+    # the index holds for the same governorate, each saying its price is not
+    # published. Nothing is invented to fill a slot.
+    unpriced = []
 
-    if cap:
+    if cap and len(chosen) < capacity:
 
-        per_day = min(cap, per_day)
+        seen = set()
+        for stop in chosen:
+            seen.add(plan_fold(stop.get('name')))
+            seen.add(plan_fold(stop.get('name_en')))
+
+        for place in plan_index_places(governorate, limit=capacity * 4):
+
+            if len(chosen) + len(unpriced) >= capacity:
+                break
+
+            if plan_fold(place.get('name')) in seen or plan_fold(place.get('name_en')) in seen:
+                continue
+
+            unpriced.append(plan_stop(place) | {
+                'price_note_en': place.get('price_note_en'),
+                'price_note_ar': place.get('price_note_ar'),
+                'from_index': True,
+            })
+
+    everything = chosen + unpriced
+
+    per_day = cap or (max(1, (len(everything) + days - 1) // days) if everything else 1)
 
     plan = []
 
     for day in range(days):
 
-        stops = chosen[day * per_day:(day + 1) * per_day]
-
-        if not stops and day > 0:
-
-            break
+        stops = everything[day * per_day:(day + 1) * per_day]
 
         legs = []
 
@@ -36083,6 +36310,8 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
     # A missing Egyptian price is missing data, not a zero: the alternate total
     # stays out of the page rather than reading as a cheap trip.
     egyptian_missing = [s for s in chosen if s.get('price_egyptian_egp') is None]
+    # The index fills carry no price at all, so they never enter a total.
+    _unpriced_count = len(unpriced)
     egyptian_complete = not egyptian_missing
 
     egyptian_total = (sum((s.get('price_egyptian_egp') or 0) for s in chosen) * party) if egyptian_complete else None
@@ -36100,6 +36329,20 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
         'budget_egp': budget or None,
         'sites_priced': len(rows),
         'sites_in_plan': len(chosen),
+        'sites_unpriced_in_plan': _unpriced_count,
+        'places_per_day': per_day,
+        'governorate': (governorate or {}).get('name_en'),
+        'governorate_key': (governorate or {}).get('key'),
+        'shortfall': bool(cap and any(len(d['stops']) < cap for d in plan)),
+        'shortfall_note_en': (
+            'Some days hold fewer than the %d places you asked for: the index does not '
+            'hold that many real places in this governorate. Nothing was borrowed from '
+            'another governorate.' % cap
+        ) if (cap and any(len(d['stops']) < cap for d in plan)) else None,
+        'shortfall_note_ar': (
+            'في أيام فيها أقل من %d أماكن اللي طلبتها: الفهرس مفيهوش العدد ده أماكن حقيقية '
+            'في المحافظة دي. ومفيش أي مكان اتجاب من محافظة تانية.' % cap
+        ) if (cap and any(len(d['stops']) < cap for d in plan)) else None,
         'not_included': left_out,
         'tickets_total_egp': spent,
         'tickets_total_egyptian_egp': egyptian_total,
