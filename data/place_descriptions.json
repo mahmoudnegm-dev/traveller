@@ -2382,6 +2382,146 @@
    "official_page_url": "https://ar.wikipedia.org/wiki/%D8%A8%D9%8A%D8%AA_%D8%A7%D9%84%D8%A3%D9%85%D8%A9",
    "description_en_2lines": "A historic house museum in Cairo, the onetime home of the nationalist leader Saad Zaghlul, now a museum of his life.",
    "official_page_url_en": "https://en.wikipedia.org/wiki/Beit_El-Umma"
+  },
+  {
+   "place_id": "emt_price_fx",
+   "name_ar": "المتحف المصري بالتحرير",
+   "name_en": "Egyptian Museum in Tahrir",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "المتحف المصري بالتحرير: المتحف الوطني للآثار المصرية في القاهرة، ويعرف أيضًا بمتحف القاهرة.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "description_en_2lines": "The Museum of Egyptian Antiquities, known as the Egyptian Museum, is the national antiquities museum in Cairo.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Egyptian_Museum"
+  },
+  {
+   "place_id": "citadel_price_fx",
+   "name_ar": "قلعة صلاح الدين",
+   "name_en": "Cairo Citadel",
+   "governorate": "EG-C",
+   "type": "heritage",
+   "description_ar_2lines": "قلعة صلاح الدين بالقاهرة: تحصين إسلامي من العصور الوسطى بدأ بناءه صلاح الدين الأيوبي سنة 1176، وظل مقر الحكم ومسكن الحكام نحو 700 سنة حتى بناء قصر عابدين.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "description_en_2lines": "A medieval Islamic fortification begun by Saladin in 1176, the seat of government and the rulers' residence for nearly 700 years until Abdeen Palace was built.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Cairo_Citadel"
+  },
+  {
+   "place_id": "nmec_price",
+   "name_ar": "المتحف القومي للحضارة المصرية",
+   "name_en": "National Museum of Egyptian Civilization",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "المتحف القومي للحضارة المصرية في الفسطاط بالقاهرة: أول متحف يتتبع تاريخ مصر من عصور ما قبل التاريخ حتى العصر الحديث.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "description_en_2lines": "In historic Fustat, the first museum tracing Egyptian history from prehistoric times to the modern era.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/National_Museum_of_Egyptian_Civilization"
+  },
+  {
+   "place_id": "coptic_price",
+   "name_ar": "المتحف القبطي",
+   "name_en": "Coptic Museum",
+   "governorate": "EG-C",
+   "type": "museum",
+   "description_ar_2lines": "المتحف القبطي في مصر القديمة: يضم أكبر مجموعة من الآثار القبطية في العالم، أسسه مرقس سميكة سنة 1908 على أرض قدمتها الكنيسة القبطية.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "description_en_2lines": "In Coptic Cairo, holding the largest collection of Coptic Christian artifacts in the world; founded by Marcus Simaika in 1908 on land given by the Coptic Orthodox Church.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Coptic_Museum"
+  },
+  {
+   "place_id": "rifai_price",
+   "name_ar": "مسجد الرفاعي",
+   "name_en": "Al-Rifa'i Mosque",
+   "governorate": "EG-C",
+   "type": "religious",
+   "description_ar_2lines": "مسجد الرفاعي في ميدان القلعة بالقاهرة: يضم مقابر الأسرة العلوية، ويقف مقابل مسجد السلطان حسن الذي يعود إلى نحو 1361.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "description_en_2lines": "On Citadel Square in Islamic Cairo, the royal mausoleum of Muhammad Ali's family, facing the Mosque-Madrasa of Sultan Hassan of about 1361.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Al-Rifa%27i_Mosque"
+  },
+  {
+   "place_id": "philae_price",
+   "name_ar": "معبد فيلة",
+   "name_en": "Philae Island",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "مجمع معابد فيلة: معابد على جزيرة داخل بحيرة السد العالي عند أسوان، نقلت إلى جزيرة أجيليكا بعد بناء السد العالي.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "description_en_2lines": "An island temple complex in the reservoir of the Aswan Low Dam, downstream of the Aswan Dam and Lake Nasser.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Philae"
+  },
+  {
+   "place_id": "komombo_price",
+   "name_ar": "معبد كوم أمبو",
+   "name_en": "Kom Ombo",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "معبد كوم أمبو في أسوان: معبد مزدوج غير معتاد، بني في العصر البطلمي بين 180 و47 قبل الميلاد، وأضيفت إليه إضافات في العصر الروماني.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "description_en_2lines": "An unusual double temple in Kom Ombo built under the Ptolemies between 180 and 47 BC, with additions in the Roman period.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Temple_of_Kom_Ombo"
+  },
+  {
+   "place_id": "edfu_price",
+   "name_ar": "معبد إدفو",
+   "name_en": "Edfu Temple",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "معبد إدفو على الضفة الغربية للنيل: معبد مصري قديم مكرس للإله حورس، ومن أفضل المعابد المصرية حفظًا.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "description_en_2lines": "On the west bank of the Nile at Edfu, an ancient Egyptian temple to Horus and one of the best preserved in Egypt.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Temple_of_Edfu"
+  },
+  {
+   "place_id": "abusimbel_price_fx",
+   "name_ar": "معبد أبو سمبل",
+   "name_en": "Abu Simbel Temple",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_ar_2lines": "أبو سمبل: معبدان ضخمان منقوران في الصخر على الضفة الغربية لبحيرة ناصر، نحو 230 كم جنوب غرب أسوان وقريبًا من حدود السودان.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "description_en_2lines": "Two massive rock-cut temples on the western bank of Lake Nasser, about 230 km southwest of Aswan near the Sudanese border.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Abu_Simbel"
+  },
+  {
+   "place_id": "nubia_price",
+   "name_ar": "المتحف النوبي",
+   "name_en": "Nubian Museum",
+   "governorate": "EG-ASN",
+   "type": "museum",
+   "description_ar_2lines": "المتحف النوبي في أسوان: متحف أثري أنشئ سنة 1997 في إطار حملة اليونسكو الدولية لإنقاذ آثار النوبة.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "description_en_2lines": "An archaeological museum in Aswan, opened in 1997 under the UNESCO campaign to save the monuments of Nubia.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Nubian_Museum"
   }
  ]
 }
