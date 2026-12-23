@@ -146,3 +146,16 @@ def test_the_model_is_told_where_a_hotel_price_may_come_from(client, upstream, m
     system = upstream.sent['body']['messages'][0]['content']
     assert 'booking platform' in system
     assert 'government portal is not' in system
+
+
+def test_a_search_engine_redirect_becomes_the_page_it_points_at():
+    wrapped = ('https://www.google.com/goto?url=https%3A%2F%2Fwww.booking.com'
+               '%2Fhotel%2Feg%2Fsunrise.html&sa=D&ust=1')
+    assert main.unwrap_source_link(wrapped) == (
+        'https://www.booking.com/hotel/eg/sunrise.html'
+    )
+    assert main.unwrap_source_link(
+        'https://www.google.com/url?q=https://www.agoda.com/hotel/x&sa=U'
+    ) == 'https://www.agoda.com/hotel/x'
+    direct = 'https://www.booking.com/hotel/eg/sunrise.html'
+    assert main.unwrap_source_link(direct) == direct

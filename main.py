@@ -18458,6 +18458,52 @@ def scope_note(scope, asked):
     return None
 
 
+# A search engine sometimes hands back its own redirect instead of the page.
+# A source link the reader can open is the page itself, so the redirect is
+# unwrapped before the link ever reaches an answer.
+REDIRECT_PARAMS = ('url', 'q', 'u', 'target', 'dest', 'destination')
+
+
+def unwrap_source_link(link):
+    """The page a redirect link points at, or the link unchanged."""
+
+    text = str(link or '').strip()
+
+    if not text:
+
+        return text
+
+    host = host_of(text)
+
+    if 'google.' not in host and 'bing.com' not in host and 'duckduckgo' not in host:
+
+        return text
+
+    try:
+
+        query = urllib.parse.urlparse(text).query
+
+        params = urllib.parse.parse_qs(query)
+
+    except Exception:
+
+        return text
+
+    for key in REDIRECT_PARAMS:
+
+        value = (params.get(key) or [''])[0].strip()
+
+        if value.startswith('http://') or value.startswith('https://'):
+
+            inner = host_of(value)
+
+            if inner and 'google.' not in inner and 'bing.com' not in inner:
+
+                return value
+
+    return text
+
+
 def serper_search(query, results=SERPER_RESULTS, hint=None):
     """Top web results for a question, or an empty list when there is no key."""
     key = os.environ.get('SERPER_API_KEY', '').strip()
@@ -18489,7 +18535,7 @@ def serper_search(query, results=SERPER_RESULTS, hint=None):
 
     for row in (detail.get('organic') or [])[:results]:
 
-        link = str(row.get('link') or '').strip()
+        link = unwrap_source_link(row.get('link'))
 
         if not link:
 
@@ -34514,10 +34560,11 @@ def places_index():
 
         for place in data.get('places', []):
 
-            data['_by_governorate'].setdefault(
-                place.get('governorate'), []
-            ).append(place)
-
+            # A correction can move a place into the governorate it belongs to,
+            # so it is applied before the place is filed under one: bucketing
+            # first left the bucket and the record disagreeing about where the
+            # place is, and the counter counted a different governorate than the
+            # listing served.
             fix = place_corrections().get(place.get('id')) or {}
 
             for field, value in fix.items():
@@ -34526,7 +34573,47 @@ def places_index():
 
                     place[field] = value
 
+            data['_by_governorate'].setdefault(
+                place.get('governorate'), []
+            ).append(place)
+
             data['_by_id'][place.get('id')] = place
+
+        # The counts this endpoint serves have to describe the rows the site
+        # actually holds, and those rows include the official ministry places
+        # merged in above. Counting only the file made Cairo report 324 while its
+        # own listing served 343: a governorate page showing more places than the
+        # counter claims is the same defect as a wrong number.
+        merged_total = {}
+        merged_layer = {}
+        merged_attached = {}
+
+        for place in data.get('places', []):
+
+            key = place.get('governorate')
+            layer = place.get('layer') or 'places'
+            merged_total[key] = merged_total.get(key, 0) + 1
+            layers = merged_layer.setdefault(key, {})
+            layers[layer] = layers.get(layer, 0) + 1
+            if place.get('boundary_attached'):
+                merged_attached[key] = merged_attached.get(key, 0) + 1
+
+        for row in data.get('governorates', []):
+
+            key = row.get('key')
+            layers = merged_layer.get(key) or {}
+            row['places'] = layers.get('places', 0)
+            row['natural'] = layers.get('natural', 0)
+            row['total'] = merged_total.get(key, 0)
+            row['attached'] = merged_attached.get(key, 0)
+
+        counts = data.get('counts') or {}
+        counts['places'] = sum(row.get('total', 0) for row in data.get('governorates', []))
+        counts['layer_places'] = sum(row.get('places', 0) for row in data.get('governorates', []))
+        counts['layer_natural'] = sum(row.get('natural', 0) for row in data.get('governorates', []))
+        counts['boundary_attached'] = sum(merged_attached.values())
+        counts['offshore'] = sum(1 for place in data.get('places', []) if place.get('offshore'))
+        data['counts'] = counts
 
         data['_governorate_by_key'] = {}
 
