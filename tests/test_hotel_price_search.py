@@ -216,3 +216,44 @@ def test_a_redirect_that_leads_nowhere_is_dropped_with_its_result(monkeypatch):
     rows = main.serper_search('hotel price in Hurghada')
 
     assert [row['link'] for row in rows] == [PRICED['link']]
+
+
+def ask_en(client):
+    return client.post('/api/ai/chat', json={
+        'messages': [{'role': 'user', 'content':
+                      'what is the nightly price of the hotel Sunrise in Hurghada?'}],
+        'currency': 'EGP'
+    })
+
+
+EN_ANSWER = ('Hotel Sunrise in Hurghada: $120 a night, per booking.com '
+             'https://www.booking.com/hotel/eg/sunrise.html')
+
+
+def test_an_english_price_question_keeps_a_price_its_page_states(client, upstream, monkeypatch):
+    """The same rule in English: a page that states the figure keeps it."""
+    upstream._payload['choices'][0]['message']['content'] = EN_ANSWER
+    monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [PRICED])
+    monkeypatch.setattr(main, 'fetch_page_text', lambda url, timeout=6: 'US$ 120 per night')
+
+    body = ask_en(client).get_json()
+    content = body['choices'][0]['message']['content']
+
+    assert '6,000' in content, content
+    assert 'booking.com/hotel/eg/sunrise.html' in content
+    assert not body.get('price_unverified')
+
+
+def test_an_english_price_question_refuses_when_no_page_states_it(client, upstream, monkeypatch):
+    upstream._payload['choices'][0]['message']['content'] = EN_ANSWER
+    monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [PRICED])
+    monkeypatch.setattr(main, 'fetch_page_text',
+                        lambda url, timeout=6: 'Rates appear when you pick your dates.')
+
+    body = ask_en(client).get_json()
+    content = body['choices'][0]['message']['content']
+
+    assert body.get('price_unverified') is True
+    assert '6,000' not in content
+    assert main.PRICE_GATE_LINE_EN in content
+    assert 'booking.com/hotel/eg/sunrise.html' in content

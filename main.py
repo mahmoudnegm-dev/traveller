@@ -18940,14 +18940,16 @@ def ask_for_hotel_name(answer, arabic):
     return (answer + '\n\n' + line).strip() if answer else line
 
 
+# One sentence, not two: a later pass moves a sentence it reads as a limitation,
+# and a refusal split in half reads as two unrelated statements.
 PRICE_GATE_LINE_EN = (
     'I cannot verify a price for those dates from a page I can open, so I will not '
-    'give you a number. Open the link above for the live price.'
+    'give you a number; open the link for the live price.'
 )
 
 PRICE_GATE_LINE_AR = (
-    'مش قادر أتأكد من سعر للتواريخ دي من صفحة أقدر أفتحها، فمش هديك رقم. '
-    'افتح اللينك اللي فوق وتشوف السعر الحالي.'
+    'مش قادر أتأكد من سعر للتواريخ دي من صفحة أقدر أفتحها، فمش هديك رقم؛ '
+    'افتح اللينك وتشوف السعر الحالي.'
 )
 
 URL_IN_TEXT = re.compile(r'https?://[^\s<>()\[\]"\']+')
