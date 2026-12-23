@@ -184,3 +184,57 @@ def test_a_card_carries_no_model_written_fact():
     # the prose that is only a suggestion survives
     assert card['summary'].startswith('A UNESCO site of whale fossils.')
     assert 'Bring water.' in card['tips']
+
+
+OLD_CLIENT_PROMPT = (
+    'Place: Wadi El Hitan\nReturn JSON with keys: found (boolean), name_en, name_ar, '
+    'city, historic_age, best_time, summary, morning, noon, evening, tips, lat (number), '
+    'lon (number). Keep every text under 35 words.'
+)
+
+
+def test_the_server_writes_the_places_prompt_not_the_page():
+    with main.app.test_request_context('/api/ai/places', json={'messages': [
+            {'role': 'system', 'content': OLD_CLIENT_PROMPT},
+            {'role': 'user', 'content': OLD_CLIENT_PROMPT}]}):
+        messages = main.ai_places_messages()
+
+    joined = ' '.join(m['content'] for m in messages)
+
+    assert 'Place: Wadi El Hitan' in joined
+    for field in ('historic_age', 'best_time', 'opening_hours', 'entry_fee'):
+        assert field not in joined.lower(), field
+    # the keys asked for are exactly the ones the card shows
+    asked_for = messages[0]['content'].split('Return one JSON object with exactly these keys:')[1].split('\n')[0]
+    assert 'summary' in asked_for and 'tips' in asked_for
+    assert 'price' not in asked_for and 'season' not in asked_for
+    assert messages[0]['role'] == 'system'
+    assert 'Do not state a season' in messages[0]['content']
+
+
+def test_the_route_forwards_the_servers_own_messages(monkeypatch):
+    seen = {}
+
+    def fake_forward(route, messages_override=None):
+        seen['route'] = route
+        seen['messages'] = messages_override
+        return main.jsonify({'choices': [{'message': {'content': '{"found": false}'}}]})
+
+    monkeypatch.setattr(main, 'ai_forward', fake_forward)
+
+    with main.app.test_client() as client:
+        client.post('/api/ai/places', json={'messages': [
+            {'role': 'user', 'content': OLD_CLIENT_PROMPT}]})
+
+    assert seen['route'] == 'places'
+    joined = ' '.join(m['content'] for m in seen['messages'])
+    assert 'historic_age' not in joined
+    assert 'Wadi El Hitan' in joined
+
+
+def test_a_place_name_can_be_sent_directly():
+    with main.app.test_request_context('/api/ai/places', json={'name': 'Karnak', 'lang': 'en'}):
+        messages = main.ai_places_messages()
+
+    assert messages[1]['content'].startswith('Place: Karnak')
+    assert 'English' in messages[1]['content']

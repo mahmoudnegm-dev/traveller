@@ -19281,7 +19281,7 @@ def ai_count(what):
     )
 
 
-def ai_forward(route):
+def ai_forward(route, messages_override=None):
     """
     One place that talks to Groq. The key never leaves the server.
     """
@@ -19336,7 +19336,7 @@ def ai_forward(route):
 
     data = request.get_json(silent=True) or {}
 
-    messages = data.get('messages')
+    messages = messages_override if messages_override is not None else data.get('messages')
 
     if not isinstance(messages, list) or not messages:
 
@@ -20072,7 +20072,20 @@ def ai_places():
     if request.method == 'OPTIONS':
         return make_response('', 204)
 
-    response = ai_forward('places')
+    messages = ai_places_messages()
+
+    if messages is None:
+
+        # No place name means no subject for the card: answer here rather than
+        # sending an empty prompt upstream.
+        return jsonify({
+            "error": {
+                "message": "a place name is required"
+            },
+            "field": "messages"
+        }), 400
+
+    response = ai_forward('places', messages_override=messages)
 
     # A place card is a claim about a real place, so the model's answer is checked
     # against the verified index before it reaches the page. The model still writes
@@ -20084,6 +20097,76 @@ def ai_places():
     except Exception:
 
         return response
+
+
+PLACES_PROMPT = (
+    "You write a short card about one place in Egypt. The platform's own index "
+    "decides what the place is; you write only the parts that read as advice.\n\n"
+    "Return one JSON object with exactly these keys: found (boolean), summary, "
+    "morning, noon, evening, tips.\n\n"
+    "Rules: write every text under 30 words. Do not state a season, a month, a "
+    "year, an age in years, an epoch, an opening time, a closing time, a price, "
+    "a fee or a phone number. Do not describe the place's identity, its city or "
+    "its coordinates - the platform already knows them. If you do not know the "
+    "place, answer {\"found\": false} and nothing else."
+)
+
+
+def ai_places_messages():
+    """The message list the model is given, built here and never by the page.
+
+    A page can ask for whatever it likes - an older bundle still asks for a
+    season and an epoch - so the server sends its own instructions for the
+    factual part and uses the page's text only as the subject of the card.
+    """
+    data = request.get_json(silent=True) or {}
+
+    asked = str(data.get('name') or data.get('query') or '').strip()
+
+    language = str(data.get('lang') or data.get('language') or '').strip().lower()
+
+    if not asked:
+
+        for message in (data.get('messages') or []):
+
+            if not isinstance(message, dict) or message.get('role') != 'user':
+
+                continue
+
+            text = str(message.get('content') or '')
+
+            for line in text.splitlines():
+
+                head, _, rest = line.partition(':')
+
+                if head.strip().lower() in ('place', 'المكان') and rest.strip():
+
+                    asked = rest.strip()
+
+                    break
+
+            if not asked:
+
+                asked = text.strip().splitlines()[0] if text.strip() else ''
+
+            break
+
+    if not asked:
+
+        return None
+
+    if not language:
+
+        language = 'ar' if re.search(r'[\u0600-\u06FF]', asked) else 'en'
+
+    instruction = 'Write it in Arabic.' if language == 'ar' else 'Write it in English.'
+
+    user = 'Place: %s\n%s' % (asked or 'unknown', instruction)
+
+    return [
+        {'role': 'system', 'content': PLACES_PROMPT},
+        {'role': 'user', 'content': user},
+    ]
 
 
 def ai_places_identity(name):
