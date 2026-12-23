@@ -358,7 +358,20 @@ def load_priced(path):
         return json.load(fh)
 
 
+PLACEHOLDER_NAME = re.compile(r'^Q[0-9]+$')
+
+
 def base_record(row, layer, category, prepared, cities):
+    """The index row for one source record, or None when it cannot be named.
+
+    Wikidata items without an English or Arabic label came through the input
+    with their Q-id standing in for the name. A Q-id is not a name: a plan that
+    prints "Q1741853" as a stop is a database dump. The row is refused here so a
+    rebuild cannot publish one; the caller skips it.
+    """
+    if not str(row.get('name') or '').strip() or PLACEHOLDER_NAME.match(str(row.get('name')).strip()):
+        return None
+
     lon = float(row['lon'])
     lat = float(row['lat'])
     iso = locate(prepared, lon, lat)
@@ -433,9 +446,13 @@ def main():
     priced = load_priced(args.priced)
 
     records = []
+    refused_names = 0
 
     for row in place_rows:
         record = base_record(row, 'places', row['category'], prepared, cities)
+        if record is None:
+            refused_names += 1
+            continue
         primary, source, also = tourism_type(row['category'], row['name'])
 
         # A reef or a dive site a few hundred metres off the Red Sea or South
@@ -472,6 +489,9 @@ def main():
             continue
 
         record = base_record(row, 'natural', subcategory, prepared, cities)
+        if record is None:
+            refused_names += 1
+            continue
         record['type'] = mapped
         record['type_source'] = 'natural'
         record['also_types'] = []
@@ -665,6 +685,7 @@ def main():
         fh.write('\n')
 
     print('records:', len(records), 'by layer:', dict(by_layer))
+    print('refused for a placeholder name:', refused_names)
     print('outside left:', by_iso.get(OUTSIDE['key'], 0),
           'attached to nearest governorate:', attached,
           'offshore dive sites:', payload['counts']['offshore'])
