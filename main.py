@@ -38454,6 +38454,10 @@ def plan_stop_description(row):
 
     reviewed = descriptions.get(place_id) or {}
 
+    if reviewed and not plan_description_subject_matches(
+            row, ' '.join(str(reviewed.get(key) or '') for key in ('en', 'ar'))):
+        reviewed = {}
+
     if reviewed.get('en') or reviewed.get('ar'):
 
         return plan_sentence(reviewed.get('en')), plan_sentence(reviewed.get('ar'))
@@ -39036,6 +39040,41 @@ def plan_row_has_its_own_point(row):
         return False
 
     return (round(float(lat), 5), round(float(lon), 5)) not in plan_placeholder_points()
+
+
+PLAN_SUBJECT_KINDS = (
+    ('settlement', re.compile(r'\b(town|city|village|district|neighbourhood|neighborhood|settlement|quarter)\b', re.I)),
+    ('monument', re.compile(r'\b(temple|tomb|pyramid|obelisk|mosque|church|monastery|cathedral|synagogue|citadel|fortress|archaeological site|ruins|necropolis)\b', re.I)),
+    ('museum', re.compile(r'\bmuseum\b', re.I)),
+)
+
+
+def plan_subject_kinds(text):
+    value = str(text or '')
+    return {kind for kind, pattern in PLAN_SUBJECT_KINDS if pattern.search(value)}
+
+
+def plan_description_subject_matches(row, text):
+    """An entry may attach to a row only when its subject is the row's subject.
+
+    Karnak is a town and the temple beside it is a different thing: the row
+    describes itself as "town in Egypt" and the entry described an archaeological
+    site, so the card quoted a ministry page about the temple under the town's
+    name. A row that is only a settlement does not take an entry about a monument,
+    and a row that is only a monument does not take an entry about a settlement.
+    A row that is both - "village and archaeological site" - takes either.
+    """
+    row_kinds = plan_subject_kinds(' '.join(str(row.get(key) or '') for key in
+                                            ('name', 'description', 'category', 'type')))
+    text_kinds = plan_subject_kinds(text)
+
+    if not row_kinds or not text_kinds:
+        return True
+
+    if row_kinds & text_kinds:
+        return True
+
+    return False
 
 
 def plan_row_carries_itself(row):

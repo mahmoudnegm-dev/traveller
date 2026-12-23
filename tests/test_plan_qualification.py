@@ -142,3 +142,38 @@ def test_no_two_stops_are_within_a_hundred_metres(client, governorate):
 def test_no_leg_prints_as_zero_kilometres(client, governorate):
     for stop in _plan(client, governorate, days=3, per_day=6):
         assert stop.get('km_from_prev') != 0, (governorate, stop.get('name_en'))
+
+
+def test_a_settlement_row_does_not_take_an_entry_about_a_monument():
+    """Karnak is a town; the temple beside it is another thing.
+
+    The row's own description said "town in Egypt" and the entry attached to it
+    was a ministry register line about the archaeological site, so the card
+    quoted a page about the temple under the town's name.
+    """
+    row = {'name': 'Karnak', 'description': 'town in Egypt', 'category': 'archaeological_site'}
+    entry = 'Karnak: archaeological site in Luxor Governorate. Listed in the official register.'
+
+    assert main.plan_description_subject_matches(row, entry) is False
+
+
+def test_a_village_that_is_also_a_site_takes_either_entry():
+    row = {'name': 'Beni Hasan', 'description': 'village and archaeological site in Middle Egypt',
+           'category': 'archaeological_site'}
+
+    assert main.plan_description_subject_matches(row, 'An archaeological site with rock-cut tombs.') is True
+    assert main.plan_description_subject_matches(row, 'A village on the east bank.') is True
+
+
+def test_a_monument_row_does_not_take_an_entry_about_a_settlement():
+    row = {'name': 'Temple of Derr', 'description': '', 'category': 'archaeological_site'}
+    entry = 'A town on the west bank of the Nile.'
+
+    assert main.plan_description_subject_matches(row, entry) is False
+
+
+def test_a_museum_row_keeps_its_own_entry():
+    row = {'name': 'Mukhtar Museum', 'category': 'museum', 'type': 'museum'}
+    entry = 'A museum in Cairo holding the sculptures of Mahmoud Mokhtar.'
+
+    assert main.plan_description_subject_matches(row, entry) is True
