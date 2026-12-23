@@ -38078,6 +38078,62 @@ def plan_stop_photo(row):
     }
 
 
+def plan_stop_description(row):
+    """The platform's own words about this place: reviewed first, index second.
+
+    Nothing is fetched by name at render time. A name-only lookup is how an
+    ancient Egyptian town called Olbia came to be described as a comune in
+    Sardinia: the page found the other Olbia and printed its article.
+    """
+    descriptions = (place_extras().get('descriptions') or {})
+
+    wanted = set()
+
+    for key in ('name_en', 'name_ar', 'name'):
+
+        folded = plan_fold(row.get(key))
+
+        if folded:
+
+            wanted.add(folded)
+
+    matches = {}
+
+    for place_id, item in descriptions.items():
+
+        for key in ('en', 'ar'):
+
+            if not item.get(key):
+
+                continue
+
+        place = None
+
+    # the reviewed rows are keyed by place id; find the one this row is
+    place_id = str(row.get('id') or row.get('place_id') or '')
+
+    if not place_id:
+
+        place_id = index_place_by_name().get(
+            plan_fold(row.get('name_en')) or plan_fold(row.get('name')) or ''
+        ) or ''
+
+    reviewed = descriptions.get(place_id) or {}
+
+    if reviewed.get('en') or reviewed.get('ar'):
+
+        return reviewed.get('en') or '', reviewed.get('ar') or ''
+
+    # the index's own line, when it says something
+    text = str(row.get('description') or '').strip()
+
+    if text and not GENERIC_DESCRIPTION.match(text):
+
+        return text, text
+
+    return '', ''
+
+
 def plan_stop(row, governorate_name=None):
     """One stop, with both audiences' prices kept apart."""
     summary_en, summary_ar = plan_stop_summary(row, governorate_name)
@@ -38102,6 +38158,8 @@ def plan_stop(row, governorate_name=None):
         'lat': row.get('lat'),
         'lon': row.get('lon'),
         'photo': plan_stop_photo(row),
+        'detail_en': plan_stop_description(row)[0],
+        'detail_ar': plan_stop_description(row)[1],
     }
 
 

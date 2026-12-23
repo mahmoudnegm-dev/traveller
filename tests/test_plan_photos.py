@@ -37,3 +37,17 @@ def test_every_photo_a_plan_carries_is_a_reviewed_one(client):
             if photo:
                 assert photo['card'] in reviewed
                 assert photo['page'] in {row['page'] for row in main.place_extras()['photos'].values()}
+
+
+def test_the_description_is_the_platforms_own_never_a_lookup(client):
+    body = client.post('/api/plan', json={
+        'governorate': 'EG-BA', 'days': 1, 'places_per_day': 3, 'currency': 'EGP'
+    }).get_json()
+
+    for day in body['plan']:
+        for stop in day['stops']:
+            text = (stop.get('detail_en') or '') + ' ' + (stop.get('detail_ar') or '')
+            # the Sardinian Olbia text is what a name-only lookup produced
+            assert 'Sardinia' not in text
+            assert 'comune' not in text
+            assert 'Talmud' not in text
