@@ -129,6 +129,9 @@ def test_a_price_question_that_found_a_price_keeps_it(client, upstream, monkeypa
         'https://www.booking.com/hotel/eg/sunrise.html'
     )
     monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [PRICED])
+    # The page the answer cites states the figure, so the price stays: the gate
+    # reads the page, it does not trust the snippet.
+    monkeypatch.setattr(main, 'fetch_page_text', lambda url, timeout=6: 'US$ 120 per night')
 
     body = ask(client).get_json()
     content = body['choices'][0]['message']['content']
@@ -136,6 +139,24 @@ def test_a_price_question_that_found_a_price_keeps_it(client, upstream, monkeypa
     assert '6,000 جنيه (تقديري)' in content
     assert 'اسم الفندق' not in content
     assert not body.get('price_asked_for_hotel')
+    assert not body.get('price_unverified')
+
+
+def test_a_price_the_cited_page_does_not_state_is_refused(client, upstream, monkeypatch):
+    upstream._payload['choices'][0]['message']['content'] = (
+        'فندق Sunrise في الغردقة، سعر الليلة $120 حسب booking.com '
+        'https://www.booking.com/hotel/eg/sunrise.html'
+    )
+    monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [PRICED])
+    monkeypatch.setattr(main, 'fetch_page_text',
+                        lambda url, timeout=6: 'Rates appear when you pick your dates.')
+
+    body = ask(client).get_json()
+    content = body['choices'][0]['message']['content']
+
+    assert '6,000' not in content
+    assert body.get('price_unverified') is True
+    assert 'booking.com/hotel/eg/sunrise.html' in content
 
 
 def test_the_model_is_told_where_a_hotel_price_may_come_from(client, upstream, monkeypatch):

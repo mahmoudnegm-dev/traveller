@@ -19862,6 +19862,21 @@ def ai_forward(route, messages_override=None):
 
             if isinstance(_text, str) and _text:
 
+                # The gate reads the answer as the source stated it: the figure
+                # on the page is in the currency the page uses, and converting
+                # first would compare 6,000 EGP against a page that says US$ 120.
+                if _hotel_price_question and price_amounts_in(_text):
+
+                    _text, _price_dropped = hotel_price_gate(
+                        _text,
+                        live_found,
+                        arabic=bool(re.search(r'[\u0600-\u06FF]', _text or asked))
+                    )
+
+                    if _price_dropped:
+
+                        payload['price_unverified'] = True
+
                 _cleaned, _removed = strip_unsourced_phones(_text)
 
                 _cleaned, _converted, _foreign = localise_amounts(
@@ -19923,18 +19938,6 @@ def ai_forward(route, messages_override=None):
                 # A price question answered with no price is the failure he
                 # rejected. When no amount survived, the answer ends by asking for
                 # the one thing that would let the platform find one.
-                if _hotel_price_question and price_amounts_in(_cleaned):
-
-                    _cleaned, _price_dropped = hotel_price_gate(
-                        _cleaned,
-                        live_found,
-                        arabic=bool(re.search(r'[\u0600-\u06FF]', _cleaned or asked))
-                    )
-
-                    if _price_dropped:
-
-                        payload['price_unverified'] = True
-
                 if (_hotel_price_question and not text_has_price(_cleaned)
                         and not payload.get('price_unverified')):
 
