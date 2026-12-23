@@ -19254,7 +19254,10 @@ def hotel_price_gate(answer, results=None, fetch=None, arabic=False, asked='', r
 
         kept = best_price_link(links, asked) or ''
 
-        return (line + ('\n' + kept if kept else '')), True
+        # The link rides on the same line as the refusal: a later pass moves a
+        # sentence it reads as a limitation, and a link left on its own line
+        # ended up in front of the sentence that explains it.
+        return ((line + ' ' + kept).strip() if kept else line), True
 
     for url in links[:1]:
 
@@ -19280,7 +19283,10 @@ def hotel_price_gate(answer, results=None, fetch=None, arabic=False, asked='', r
 
     kept = best_price_link(links, asked) or ''
 
-    return (line + ('\n' + kept if kept else '')), True
+    # The link rides on the same line as the refusal: a later pass moves a
+    # sentence it reads as a limitation, and a link left on its own line
+    # ended up in front of the sentence that explains it.
+    return ((line + ' ' + kept).strip() if kept else line), True
 
 
 LIVE_STATE_MARKERS = (
@@ -20143,7 +20149,11 @@ def ai_forward(route, messages_override=None):
 
                             pass
 
-                _cleaned = demote_limitation(_cleaned)
+                # A refusal is meant to open with the refusal. Moving it to the
+                # end put the link in front of the sentence that explains it.
+                if not payload.get('price_unverified'):
+
+                    _cleaned = demote_limitation(_cleaned)
 
                 # A price question answered with no price is the failure he
                 # rejected. When no amount survived, the answer ends by asking for

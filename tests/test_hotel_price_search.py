@@ -335,3 +335,26 @@ def test_a_price_in_a_currency_we_cannot_convert_is_not_shown(client, upstream, 
 
     assert body.get('price_unverified') is True
     assert '213' not in body['choices'][0]['message']['content']
+
+
+@pytest.mark.parametrize('lang', ['en', 'ar'])
+def test_the_text_the_reader_gets_is_the_gated_text(client, upstream, monkeypatch, lang):
+    """The gate's answer must reach the caller, not just exist inside it.
+
+    The write-back once compared the cleaned text against the text the gate had
+    already replaced, saw no change, and returned the model's original answer.
+    Every refusal was a no-op on the live site while the gate's own tests passed,
+    so this asserts the returned content itself.
+    """
+    original = DATE_ANSWER[lang]
+    upstream._payload['choices'][0]['message']['content'] = original
+    monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [PRICED])
+    monkeypatch.setattr(main, 'fetch_page_text',
+                        lambda url, timeout=6: 'Rates appear when you pick your dates.')
+
+    body = _ask_lang(client, lang, 'Hilton Luxor hotel price 10-13 January').get_json()
+    content = body['choices'][0]['message']['content']
+
+    assert content != original
+    assert content.startswith(main.PRICE_GATE_LINE_AR if lang == 'ar' else main.PRICE_GATE_LINE_EN), content
+    assert 'booking.com/hotel/eg/sofitel-winter-palace.html' in content
