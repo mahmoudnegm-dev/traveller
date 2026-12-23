@@ -15,10 +15,10 @@ from conftest import main
 # outside its polygon served in it and marked. The main table alone is 3,317
 # records; the natural layer adds 1,065.
 SEVEN = {
-    'EG-C': 344,      # Cairo
-    'EG-LX': 853,     # Luxor
-    'EG-ASN': 211,    # Aswan
-    'EG-BA': 396,     # Red Sea
+    'EG-C': 340,      # Cairo
+    'EG-LX': 846,     # Luxor
+    'EG-ASN': 210,    # Aswan
+    'EG-BA': 395,     # Red Sea
     'EG-JS': 336,     # South Sinai
     'EG-ALX': 171,    # Alexandria
     'EG-MT': 186,     # Matrouh
@@ -50,14 +50,14 @@ def listing(client, **params):
 def test_every_place_is_in_one_group_and_the_counts_add_up(client):
     body = governorates(client)
 
-    assert body['total_places'] == 3933
+    assert body['total_places'] == 3911
     assert body['total_natural'] == 785
     assert body['total_offshore'] == 70
     assert body['count'] == 28                      # 27 governorates + outside
 
-    assert sum(row['places'] for row in body['governorates']) == 3148
+    assert sum(row['places'] for row in body['governorates']) == 3126
     assert sum(row['natural'] for row in body['governorates']) == 785
-    assert sum(row['total'] for row in body['governorates']) == 3933
+    assert sum(row['total'] for row in body['governorates']) == 3911
 
     for row in body['governorates']:
         assert row['places'] + row['natural'] == row['total']
@@ -84,16 +84,16 @@ def test_the_seven_governorates_hold_the_numbers_the_dataset_holds(client):
     for key, expected in SEVEN.items():
         assert by_key[key] == expected, (key, by_key[key], expected)
 
-    assert sum(SEVEN.values()) == 2497
+    assert sum(SEVEN.values()) == 2484
 
     # The main table and the natural layer both land in the same governorate,
     # and the rows attached from outside a polygon are counted in `attached`.
     by_layers = {row['key']: (row['places'], row['natural'], row['attached'])
                  for row in body['governorates']}
-    assert by_layers['EG-BA'] == (184, 212, 68)
+    assert by_layers['EG-BA'] == (183, 212, 68)
     assert by_layers['EG-JS'] == (172, 164, 57)
     assert by_layers['EG-MT'] == (83, 103, 12)
-    assert by_layers['EG-LX'] == (852, 1, 0)
+    assert by_layers['EG-LX'] == (845, 1, 0)
 
 
 def test_a_governorate_comes_back_by_key_by_english_name_and_by_arabic_name(client):
@@ -124,13 +124,13 @@ def test_luxor_returns_every_type_it_holds_not_only_its_tombs(client):
 
     # The counts below include the official places merged from
     # data/official_places_added.json; the base index alone is smaller.
-    assert body['total'] == 853
-    assert body['counts']['in_governorate'] == 853
-    assert body['counts']['layers'] == {'places': 852, 'natural': 1}
+    assert body['total'] == 846
+    assert body['counts']['in_governorate'] == 846
+    assert body['counts']['layers'] == {'places': 845, 'natural': 1}
 
     types = body['counts']['types']
-    assert types['heritage'] == 777
-    assert types['attraction'] == 61
+    assert types['heritage'] == 772
+    assert types['attraction'] == 59
     assert types['museum'] == 13  # two of the merged official rows are Luxor museums
     assert types['religious'] == 7
     assert types['camping'] == 1
@@ -143,11 +143,11 @@ def test_the_category_counts_of_a_governorate_add_up_to_its_total(client):
 
     # The counts below include the official places merged from
     # data/official_places_added.json; the base index alone is smaller.
-    assert body['total'] == 344
-    assert sum(body['counts']['categories'].values()) == 344
+    assert body['total'] == 340
+    assert sum(body['counts']['categories'].values()) == 340
     assert body['counts']['categories']['attraction'] == 86
-    assert body['counts']['categories']['museum'] == 75
-    assert body['counts']['layers'] == {'places': 325, 'natural': 19}
+    assert body['counts']['categories']['museum'] == 72
+    assert body['counts']['layers'] == {'places': 321, 'natural': 19}
 
 
 def test_a_type_filter_returns_only_places_of_that_type(client):
@@ -206,9 +206,9 @@ def test_search_runs_inside_the_governorate_and_folds_the_arabic(client):
     with_alef = listing(client, governorate='EG-LX', q='الاقصر')
     with_hamza = listing(client, governorate='EG-LX', q='الأقصر')
 
-    assert karnak['total'] == 5
-    assert karnak_english['total'] == 8
-    assert with_alef['total'] == with_hamza['total'] == 816
+    assert karnak['total'] == 4
+    assert karnak_english['total'] == 7
+    assert with_alef['total'] == with_hamza['total'] == 810
 
     for place in karnak['places']:
         assert 'كرنك' in (place['name_ar'] or '') or 'كرنك' in place['description']
@@ -217,19 +217,19 @@ def test_search_runs_inside_the_governorate_and_folds_the_arabic(client):
 def test_paging_walks_the_whole_governorate_without_hiding_anyone(client):
     first = listing(client, governorate='EG-C', per_page=10)
 
-    assert first['total'] == 344
-    assert first['pages'] == 35
+    assert first['total'] == 340
+    assert first['pages'] == 34
     assert len(first['places']) == 10
 
-    last = listing(client, governorate='EG-C', per_page=10, page=35)
+    last = listing(client, governorate='EG-C', per_page=10, page=34)
 
-    assert len(last['places']) == 4
-    assert last['total'] == 344
+    assert len(last['places']) == 10
+    assert last['total'] == 340
 
     beyond = listing(client, governorate='EG-C', per_page=10, page=99)
 
     assert beyond['places'] == []
-    assert beyond['total'] == 344
+    assert beyond['total'] == 340
 
 
 def test_a_huge_page_size_is_capped_and_says_so(client):
@@ -238,7 +238,7 @@ def test_a_huge_page_size_is_capped_and_says_so(client):
     assert body['per_page'] == 200
     assert body['per_page_capped'] is True
     assert len(body['places']) == 200
-    assert body['total'] == 344
+    assert body['total'] == 340
 
 
 def test_a_page_number_below_one_is_refused(client):
@@ -375,13 +375,16 @@ def test_the_index_itself_is_sound():
     index = main.places_index()
 
     ids = [place['id'] for place in index['places']]
-    # 3,896 rows in the index file plus the official places that carry a governorate
+    # 3,874 rows in the index file plus the official places that carry a governorate
     # (61 of the 98 in the ministry list do not, and a row no governorate listing can
-    # reach is kept out of the index) = 3,933 unique ids. The count moved from 4,445
+    # reach is kept out of the index) = 3,911 unique ids. The count moved from 4,445
     # when the index was cleaned: 376 rows were duplicates of another row with the
     # same name in the same governorate within 150 m, and 136 rows sat more than
-    # 100 km from their own governorate and much closer to another.
-    assert len(ids) == len(set(ids)) == 3933
+    # 100 km from their own governorate and much closer to another. It moved again to
+    # 3,911 when 22 pairs of one OSM row and one Wikidata row describing the same site
+    # (same folded name, same governorate, under 500 m apart) were merged onto the
+    # richer record by scripts/merge_duplicate_places.py.
+    assert len(ids) == len(set(ids)) == 3911
 
     known = {row['key'] for row in index['governorates']}
     types = {row['key'] for row in index['types']}
@@ -412,7 +415,7 @@ def test_the_natural_layer_carries_its_own_feature_types(client):
 
     # The counts describe what the governorate holds, before the filters narrow
     # it, so they still carry both layers.
-    assert red_sea['counts']['layers'] == {'places': 184, 'natural': 212}
+    assert red_sea['counts']['layers'] == {'places': 183, 'natural': 212}
 
     # What the natural layer itself holds in the Red Sea.
     primary = {}

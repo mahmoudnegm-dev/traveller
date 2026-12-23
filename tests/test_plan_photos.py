@@ -17,8 +17,10 @@ def test_a_place_with_no_reviewed_photo_gets_none():
 
 def test_a_similar_name_is_not_a_match():
     # A name that is not the exact reviewed name resolves to nothing: a wrong
-    # picture is worse than no picture.
-    assert main.plan_stop_photo({'name_en': 'Karnak Temple Complex'}) is None
+    # picture is worse than no picture. "Karnak Temple Complex" is no longer the
+    # example - it is its own index place since the duplicates were merged, and a
+    # place may carry its own Wikidata image.
+    assert main.plan_stop_photo({'name_en': 'Karnak Temple Complexes'}) is None
     assert main.plan_stop_photo({'name_en': 'Temple'}) is None
 
 
