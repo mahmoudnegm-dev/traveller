@@ -36198,14 +36198,48 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
 
         city_keys = [city_key]
 
-    priced_rows = [r for r in (PRICED_SITES_CACHE.get('rows') or [])
-                   if r.get('city_key') in city_keys
-                   and r.get('plan_eligible', True)
-                   and (r.get('price_egp') or r.get('price_egyptian_adult'))]
+    def priced_rows_for(keys):
 
-    rows = priced_rows
+        return [r for r in (PRICED_SITES_CACHE.get('rows') or [])
+                if r.get('city_key') in keys
+                and r.get('plan_eligible', True)
+                and (r.get('price_egp') or r.get('price_egyptian_adult'))]
+
+    priced_rows = priced_rows_for(city_keys)
 
     prefs = plan_preferences(preferences)
+
+    # A city on its own may not hold enough priced places for the days and the count
+    # asked for. Its governorate usually does, so the plan widens to the governorate
+    # it belongs to - never past it, and never to an invented place.
+    _days_wanted = max(1, min(int(days or 1), PLAN_MAX_DAYS))
+
+    _cap_wanted = prefs.get('places_per_day') or prefs['stops_a_day']
+
+    if not governorate and _cap_wanted and len(priced_rows) < _days_wanted * _cap_wanted:
+
+        city_row = next((c for c in plan_cities() if c.get('key') == city_key), None)
+
+        wider = plan_governorate_row((city_row or {}).get('governorate'))
+
+        if wider:
+
+            wider_keys = [c.get('key') for c in plan_cities_in_governorate(wider)]
+
+            if wider_keys:
+
+                # The governorate is what the day is filled from, even when it holds
+                # no extra priced site: its places index is what completes the count.
+                governorate = wider
+
+                wider_rows = priced_rows_for(wider_keys)
+
+                if len(wider_rows) > len(priced_rows):
+
+                    city_keys = wider_keys
+                    priced_rows = wider_rows
+
+    rows = priced_rows
 
     try:
 
