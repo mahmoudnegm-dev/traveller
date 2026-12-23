@@ -358,3 +358,37 @@ def test_the_text_the_reader_gets_is_the_gated_text(client, upstream, monkeypatc
     assert content != original
     assert content.startswith(main.PRICE_GATE_LINE_AR if lang == 'ar' else main.PRICE_GATE_LINE_EN), content
     assert 'booking.com/hotel/eg/sofitel-winter-palace.html' in content
+
+
+@pytest.mark.parametrize('lang', ['en', 'ar'])
+def test_a_named_property_is_never_asked_for_again(client, upstream, monkeypatch, lang):
+    """The no-price branch used to ask for a hotel the question already named."""
+    answer = ('Sofitel Winter Palace, Luxor. I have no verified price for those dates.' if lang == 'en'
+              else 'سوفيتيل وينتر بالاس، الأقصر. لا يوجد سعر موثق للتواريخ دي.')
+    upstream._payload['choices'][0]['message']['content'] = answer
+    monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [PRICED])
+    monkeypatch.setattr(main, 'fetch_page_text', lambda url, timeout=6: None)
+
+    question = ('hotel price Sofitel Winter Palace Luxor 10-13 January' if lang == 'en'
+                else 'سعر فندق سوفيتيل وينتر بالاس الأقصر 10-13 يناير')
+    body = _ask_lang(client, lang, question).get_json()
+    content = body['choices'][0]['message']['content']
+
+    assert 'Tell me the hotel name' not in content
+    assert 'اسم الفندق' not in content
+    assert (main.PRICE_GATE_LINE_EN in content) or (main.PRICE_GATE_LINE_AR in content), content
+    assert 'booking.com' in content
+
+
+def test_a_date_in_the_answer_is_not_a_phone_number(client, upstream, monkeypatch):
+    """A price answer with a date used to carry 'Phone numbers were removed'."""
+    upstream._payload['choices'][0]['message']['content'] = (
+        'The Hilton Luxor is 120 USD a night for 2027-01-10 to 2027-01-13, per '
+        'booking.com https://www.booking.com/hotel/eg/hilton-luxor.html')
+    monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [PRICED])
+    monkeypatch.setattr(main, 'fetch_page_text', lambda url, timeout=6: 'US$ 120 per night')
+
+    body = _ask_lang(client, 'en', 'hotel price Hilton Luxor 2027-01-10 to 2027-01-13').get_json()
+    content = body['choices'][0]['message']['content']
+
+    assert 'Phone numbers were removed' not in content

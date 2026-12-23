@@ -17953,11 +17953,20 @@ def strip_unsourced_phones(text):
 
     def drop(match):
 
-        digits = re.sub(r'\D', '', match.group(1))
+        text = match.group(1)
+
+        # A date or a price looks like a phone number to a digit counter. An
+        # answer about a price carried "Phone numbers were removed" because
+        # "2027-01-10" matched, so the shapes are excluded here.
+        if re.search(r'\d{4}-\d{2}-\d{2}', text) or ',' in text or '.' in text:
+
+            return text
+
+        digits = re.sub(r'\D', '', text)
 
         if len(digits) < 8:
 
-            return match.group(1)
+            return text
 
         removed.append(match.group(1).strip())
 
@@ -20161,12 +20170,29 @@ def ai_forward(route, messages_override=None):
                 if (_hotel_price_question and not text_has_price(_cleaned)
                         and not payload.get('price_unverified')):
 
-                    _cleaned = ask_for_hotel_name(
-                        _cleaned,
-                        bool(re.search(r'[\u0600-\u06FF]', _cleaned or asked))
-                    )
+                    _arabic_answer = bool(re.search(r'[\u0600-\u06FF]', _cleaned or asked))
 
-                    payload['price_asked_for_hotel'] = True
+                    if property_subject(asked):
+
+                        # The reader already named the hotel. Asking for it again
+                        # is the answer telling them what they just said.
+                        _line = PRICE_GATE_LINE_AR if _arabic_answer else PRICE_GATE_LINE_EN
+
+                        _candidates = URL_IN_TEXT.findall(_cleaned or '') + [
+                            str(row.get('link') or '') for row in (live_found or [])
+                        ]
+
+                        _link = best_price_link([link for link in _candidates if link], asked) or ''
+
+                        _cleaned = (_line + ' ' + _link).strip() if _link else _line
+
+                        payload['price_unverified'] = True
+
+                    else:
+
+                        _cleaned = ask_for_hotel_name(_cleaned, _arabic_answer)
+
+                        payload['price_asked_for_hotel'] = True
 
                 if (_removed or _foreign or _converted
                         or _cleaned != _text_before_gate):
