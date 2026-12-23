@@ -37467,6 +37467,10 @@ def plan_index_places(governorate_row, limit=400):
             'lon': place.get('lon'),
             'price_note_en': 'Price not published',
             'price_note_ar': 'السعر مش منشور',
+            # The index's own category, so the page can label the stop without
+            # asking any outside source what kind of place a name is.
+            'category': place.get('category') or place.get('type') or '',
+            'type': place.get('type') or place.get('category') or '',
             'from_index': True,
         })
 
@@ -37775,6 +37779,8 @@ def plan_live_places(governorate_row, need, exclude=None):
             'lon': resolved.get('lon'),
             'price_note_en': 'Price not published',
             'price_note_ar': 'السعر مش منشور',
+            'category': resolved.get('category') or resolved.get('type') or '',
+            'type': resolved.get('type') or resolved.get('category') or '',
             'from_index': True,
             'from_live_search': True,
         })
@@ -38134,6 +38140,67 @@ def plan_stop_description(row):
     return '', ''
 
 
+def plan_stop_category(row):
+    """The index's own category for this place, or nothing.
+
+    The page prints this as the stop's type. It is never fetched by name from an
+    outside source: a name is not an identity, and a wrong label is worse than
+    no label at all.
+    """
+    value = str(row.get('category') or row.get('type') or '').strip()
+
+    if value:
+
+        return value
+
+    try:
+
+        by_id = _PLACE_IMAGES_CACHE.get('by_id')
+
+        if by_id is None:
+
+            by_id = {str(place.get('id') or ''): place
+                     for place in (places_index().get('places') or [])}
+
+            _PLACE_IMAGES_CACHE['by_id'] = by_id
+
+    except Exception:
+
+        by_id = {}
+
+    place = by_id.get(str(row.get('id') or row.get('place_id') or '')) or None
+
+    if not place:
+
+        wanted = plan_fold(row.get('name_en')) or plan_fold(row.get('name')) or ''
+
+        place = by_id.get(index_place_by_name().get(wanted) or '') or None
+
+    if not place:
+
+        # A priced stop is not an index row: it names a site the ticket list
+        # sells. The reviewed photograph of that same name carries the index id
+        # of the place, which is where the category comes from.
+        names = {plan_fold(row.get(key)) for key in ('name_en', 'name_ar', 'name')}
+        names.discard('')
+
+        if names:
+
+            hits = {item.get('place_id'): item
+                    for item in (place_extras().get('photos') or {}).values()
+                    if {plan_fold(item.get('name_en')), plan_fold(item.get('name_ar'))} & names}
+
+            if len(hits) == 1:
+
+                place = by_id.get(str(next(iter(hits)))) or None
+
+    if not place:
+
+        return ''
+
+    return str(place.get('category') or place.get('type') or '').strip()
+
+
 def plan_stop(row, governorate_name=None):
     """One stop, with both audiences' prices kept apart."""
     summary_en, summary_ar = plan_stop_summary(row, governorate_name)
@@ -38158,6 +38225,8 @@ def plan_stop(row, governorate_name=None):
         'lat': row.get('lat'),
         'lon': row.get('lon'),
         'photo': plan_stop_photo(row),
+        'category': plan_stop_category(row),
+        'type': plan_stop_category(row),
         'detail_en': plan_stop_description(row)[0],
         'detail_ar': plan_stop_description(row)[1],
     }
