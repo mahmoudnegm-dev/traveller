@@ -9,7 +9,7 @@
    {
     "place_id": "wd-Q91484042",
     "name_en": "Sabil-Kuttab of Muhammad Ali Pasha",
-    "why": "the reviewed file is \"Sabil-Kuttab of Tusun Pasha (upstairs kuttab)\"; this row is the separate Sabil-Kuttab of Muhammad Ali Pasha (the index also holds Tusun Pasha as wd-Q91483793). Not this building, so no photo."
+    "why": "the reviewed file is \"Sabil-Kuttab of Tusun Pasha (upstairs kuttab)\"; this row is the separate Sabil-Kuttab of Muhammad Ali Pasha. The picture is moved to wd-Q91483793, the building it shows, so this row carries none."
    },
    {
     "place_id": "osm-way246010717",
@@ -595,6 +595,19 @@
    "attribution": "لا روسا — CC BY-SA 3.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Pyramid_of_Menkaure_003.JPG)",
    "commons_page": "https://commons.wikimedia.org/wiki/File:Pyramid_of_Menkaure_003.JPG",
    "date_original": "2014-02-03 13:52:53"
+  },
+  {
+   "place_id": "wd-Q91483793",
+   "name_en": "Sabil-kuttab of Tusun Pasha",
+   "name_ar": "سبيل وكتاب سلطان باشا",
+   "page": "/images/places/wd-Q91484042-1400.webp",
+   "card": "/images/places/wd-Q91484042-480.webp",
+   "author": "R Prazeres",
+   "license": "CC BY-SA 4.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "attribution": "R Prazeres — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Sabil-Kuttab_of_Tusun_Pasha_(upstairs_kuttab)_DSCF0828.jpg)",
+   "commons_page": "https://commons.wikimedia.org/wiki/File:Sabil-Kuttab_of_Tusun_Pasha_(upstairs_kuttab)_DSCF0828.jpg",
+   "date_original": "2012-10-09 09:06:47"
   },
   {
    "place_id": "wd-Q6743467",
