@@ -38619,8 +38619,25 @@ def plan_stop_category(row):
 
 
 def plan_stop(row, governorate_name=None):
-    """One stop, with both audiences' prices kept apart."""
+    """One stop, with both audiences' prices kept apart.
+
+    The line the card prints is the line the qualification rule judged. The
+    record's own description wins; the generated summary is used only when it
+    says something that is not a category label or a bare distance; otherwise
+    the card carries no line rather than a template.
+    """
     summary_en, summary_ar = plan_stop_summary(row, governorate_name)
+    detail_en, detail_ar = plan_stop_description(row)
+
+    if plan_description_carries_itself(detail_en):
+        summary_en = detail_en
+    elif not plan_description_carries_itself(summary_en):
+        summary_en = ''
+
+    if plan_description_carries_itself(detail_ar):
+        summary_ar = detail_ar
+    elif not plan_description_carries_itself(summary_ar):
+        summary_ar = ''
     return {
         'summary_en': summary_en,
         'summary_ar': summary_ar,
@@ -38933,9 +38950,20 @@ def plan_preferences(value):
 
 
 PLAN_THIN_DESCRIPTION = re.compile(
-    r'^(ancient egyptian tomb|archaeological site( in [^.]*)?|tomb in egypt'
-    r'|building in [^.]*|museum in [^.]*|watercourse'
-    r'|قبر في مصر|موقع أثري( في .*)?)$', re.I)
+    r'^(an? |the )?'
+    r'(ancient egyptian |historic |roman |greek |nubian )?'
+    r'(archaeological site|tomb|city|town|island|museum|building|monument'
+    r'|watercourse|heritage site|tourist attraction|attraction|ruins)'
+    r'( in [^.]*)?\.?$'
+    r'|^(قبر في مصر|موقع أثري( في .*)?)\.?$', re.I)
+
+# "A heritage site about 3 km from Luxor." is a template with the name changed:
+# it says what kind of thing the place is and how far it is from a city, and
+# nothing else. A line of that shape is not a description, so a card does not
+# print it.
+PLAN_TEMPLATE_LINE = re.compile(
+    r'^((a|an)\s+[a-z ]+\s+about\s+[0-9.]+\s*km(\s+from\s+[^.]+)?'
+    r'|about\s+[0-9.]+\s*km(\s+from\s+[^.]+)?)\.?$', re.I)
 
 
 def plan_description_carries_itself(text):
@@ -38946,7 +38974,9 @@ def plan_description_carries_itself(text):
     """
     value = str(text or '').strip()
 
-    return bool(value) and not PLAN_THIN_DESCRIPTION.match(value)
+    return (bool(value)
+            and not PLAN_THIN_DESCRIPTION.match(value)
+            and not PLAN_TEMPLATE_LINE.match(value))
 
 
 PLAN_PLACEHOLDER_MIN_ROWS = 5

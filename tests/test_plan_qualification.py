@@ -79,3 +79,22 @@ def test_the_placeholder_detector_finds_the_theban_cluster():
     shared = main.plan_placeholder_points()
 
     assert (25.7333, 32.6) in shared
+
+
+@pytest.mark.parametrize('governorate', ['EG-LX', 'EG-C', 'EG-ASN'])
+def test_a_rendered_card_carries_no_category_label_and_no_bare_distance(client, governorate):
+    """The card is what a traveller reads, so the card is what is tested.
+
+    The qualification rule passed a row while the card printed "Ancient Egyptian
+    tomb." and "A heritage site about 0 km from Esna.", because the rule judged
+    one field and the card printed another. This test reads the string the card
+    actually shows.
+    """
+    for stop in _plan(client, governorate):
+        line = str(stop.get('summary_en') or '')
+
+        if not line:
+            continue
+
+        assert main.plan_description_carries_itself(line), (governorate, stop.get('name_en'), line)
+        assert 'about 0 km' not in line.lower(), (governorate, stop.get('name_en'), line)
