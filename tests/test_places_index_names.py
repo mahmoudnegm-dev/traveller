@@ -42,3 +42,17 @@ def test_a_q_number_is_never_the_name_even_with_spaces():
                  if re.match(r'^\s*Q\s*[0-9]+\s*$', str(place.get('name') or ''))]
 
     assert offenders == [], [place['name'] for place in offenders]
+
+
+def test_a_bare_designation_is_written_as_what_it_is():
+    """TT137 is a designation, not a name a traveller can read.
+
+    TT, KV, QV, WV and TA are the standard tomb numberings (Theban Tomb, Valley
+    of the Kings, Valley of the Queens, West Valley, Tell el-Amarna), so the
+    word in front of the number is a fact about the row, not a guess at what an
+    abbreviation means. Anything less certain is left alone.
+    """
+    bare = re.compile(r'^(TT|KV|QV|WV|TA)\s?[0-9]+[A-Za-z]?$')
+    offenders = [place for place in _places() if bare.match(str(place.get('name') or '').strip())]
+
+    assert offenders == [], [place['name'] for place in offenders][:20]

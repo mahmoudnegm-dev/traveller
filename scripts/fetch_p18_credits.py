@@ -43,7 +43,20 @@ def clean_credit(text):
             return match.group(1).strip()
     if len(value) > 90:
         value = re.split(r'(?<=[.!?])\s', value)[0]
-    return value[:120].strip()
+    value = value[:120].strip()
+
+    # An archive that writes its Credit in lower case ("british egyptology
+    # school") would print that way under a photograph on a public page. When
+    # the whole line has no capital in it, it is presented in title case; small
+    # words stay lower case unless they open the name.
+    if value and value == value.lower() and not any(ch.isdigit() for ch in value):
+        small = {'of', 'the', 'and', 'for', 'at', 'in', 'on', 'de', 'del', 'la', 'le'}
+        words = value.split()
+        value = ' '.join(
+            word if index and word in small else word[:1].upper() + word[1:]
+            for index, word in enumerate(words))
+
+    return value
 
 
 def fetch(titles):
