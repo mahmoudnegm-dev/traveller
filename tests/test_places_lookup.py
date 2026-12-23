@@ -144,3 +144,43 @@ def test_a_description_reads_as_a_sentence(client):
     if text:
         assert text[0].isupper(), text
         assert text.endswith('.'), text
+
+
+def _card(content):
+    with main.app.test_request_context('/api/ai/places'):
+        resp = main.ai_places_verified(
+            main.jsonify({'choices': [{'message': {'content': json.dumps(content)}}]}))
+    return json.loads(resp.get_json()['choices'][0]['message']['content'])
+
+
+def test_a_card_carries_no_model_written_fact():
+    card = _card({
+        'found': True,
+        'name_en': 'Wadi Al-Hitan',
+        'city': 'Somewhere',
+        'historic_age': 'Eocene Epoch (Prehistoric)',
+        'best_time': 'November to March',
+        'summary': 'A UNESCO site of whale fossils. It dates to the Eocene epoch, roughly 40 million years ago.',
+        'morning': 'Start at 8 am when the gate opens.',
+        'tips': 'Bring water. Entry is 60 EGP.',
+    })
+
+    # facts the index holds
+    assert card['verified'] is True
+    assert card['place_id'] == 'wd-Q501833'
+    assert card['governorate'] == 'EG-GZ'
+
+    # facts the model wrote are gone
+    assert 'historic_age' not in card
+    assert 'best_time' not in card
+    for field in ('summary', 'morning', 'tips'):
+        text = card.get(field) or ''
+        assert 'Eocene' not in text, text
+        assert 'million' not in text, text
+        assert 'November' not in text, text
+        assert '8 am' not in text, text
+        assert 'EGP' not in text, text
+
+    # the prose that is only a suggestion survives
+    assert card['summary'].startswith('A UNESCO site of whale fossils.')
+    assert 'Bring water.' in card['tips']

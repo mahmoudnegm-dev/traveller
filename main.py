@@ -20097,6 +20097,38 @@ def ai_places_identity(name):
     return plan_single_place(plan_name_matches(name))
 
 
+MODEL_FACT_WORDS = re.compile(
+    r'(epoch|million years|\bBC\b|\bBCE\b|\bAD\b|'
+    r'january|february|march|april|may|june|july|august|september|october|november|december|'
+    r'يناير|فبراير|مارس|أبريل|ابريل|مايو|يونيو|يوليو|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر|'
+    r'\bEGP\b|\bUSD\b|\$|£|€|جنيه|دولار|'
+    r'\b\d{1,2}(:\d{2})?\s*(am|pm|a\.m|p\.m|ص|م)\b|'
+    r'opens?\b|closes?\b|opening hours|يفتح|يقفل)',
+    re.IGNORECASE
+)
+
+
+def ai_places_prose(text):
+    """The model's words, with any sentence that states a fact removed.
+
+    A card's facts come from the index. A season, an epoch, an opening time or a
+    price written by the model is an invented fact the traveller would plan
+    around, so the sentence carrying it is dropped and the rest of the prose is
+    kept.
+    """
+    value = str(text or '').strip()
+
+    if not value:
+
+        return ''
+
+    parts = re.split(r'(?<=[.!?؟])\s+', value)
+
+    kept = [part for part in parts if part and not MODEL_FACT_WORDS.search(part)]
+
+    return ' '.join(kept).strip()
+
+
 def ai_places_verified(response):
     """Rewrite a places answer so its place is the verified one, or none at all."""
     payload = response.get_json()
@@ -20167,6 +20199,19 @@ def ai_places_verified(response):
     card['lon'] = place.get('lon')
     card['index_description_en'] = detail_en
     card['index_description_ar'] = detail_ar
+
+    # A season, an epoch, an opening time or a price is a fact, and the model is
+    # not a source for facts. Those fields are dropped and the prose is filtered,
+    # so what is left reads as a suggestion, never as a claim we cannot back.
+    for field in ('historic_age', 'best_time', 'price', 'opening_hours', 'entry_fee'):
+
+        card.pop(field, None)
+
+    for field in ('summary', 'morning', 'noon', 'evening', 'tips'):
+
+        if field in card:
+
+            card[field] = ai_places_prose(card.get(field))
 
     payload['choices'][0]['message']['content'] = json.dumps(card, ensure_ascii=False)
 
