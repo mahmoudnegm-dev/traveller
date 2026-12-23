@@ -257,3 +257,81 @@ def test_an_english_price_question_refuses_when_no_page_states_it(client, upstre
     assert '6,000' not in content
     assert main.PRICE_GATE_LINE_EN in content
     assert 'booking.com/hotel/eg/sunrise.html' in content
+
+
+# ---- the four price cases the consolidated pass found, in both languages ----
+
+CITY_ANSWER = {
+    'en': 'Hotel prices in Luxor start from US$ 25 a night, per Expedia '
+          'https://www.expedia.com/Luxor.d6056495.Hotel-Information',
+    'ar': 'أسعار الفنادق في الأقصر تبدأ من 25 US$ في الليلة، حسب Expedia '
+          'https://www.expedia.com/Luxor.d6056495.Hotel-Information',
+}
+
+DATE_ANSWER = {
+    'en': 'The Sofitel Winter Palace is US$ 120 a night for 9-10 January, per booking.com '
+          'https://www.booking.com/hotel/eg/sofitel-winter-palace.html',
+    'ar': 'سوفيتيل وينتر بالاس بـ 120 US$ في الليلة من 9-10 يناير، حسب booking.com '
+          'https://www.booking.com/hotel/eg/sofitel-winter-palace.html',
+}
+
+CURRENCY_ANSWER = {
+    'en': 'The Hilton is CA$ 213 a night, per booking.com '
+          'https://www.booking.com/hotel/eg/hilton-luxor.html',
+    'ar': 'الهيلتون بـ 213 CA$ في الليلة، حسب booking.com '
+          'https://www.booking.com/hotel/eg/hilton-luxor.html',
+}
+
+
+def _ask_lang(client, lang, question):
+    return client.post('/api/ai/chat', json={
+        'messages': [{'role': 'user', 'content': question}],
+        'currency': 'EGP'
+    })
+
+
+@pytest.mark.parametrize('lang', ['en', 'ar'])
+def test_a_city_level_price_is_not_this_hotels_price(client, upstream, monkeypatch, lang):
+    """The page states the figure and the figure is still not the answer.
+
+    Expedia's Luxor page says what hotels in the city cost. That is not the
+    Sofitel's price, and it reached a traveller before this rule existed.
+    """
+    upstream._payload['choices'][0]['message']['content'] = CITY_ANSWER[lang]
+    monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [PRICED])
+    monkeypatch.setattr(main, 'fetch_page_text', lambda url, timeout=6: 'From US$ 25 per night')
+
+    question = ('what is the price of the hotel Sofitel Winter Palace in Luxor?' if lang == 'en'
+                else 'سعر فندق سوفيتيل وينتر بالاس الأقصر 10-13 يناير')
+    body = _ask_lang(client, lang, question).get_json()
+
+    assert body.get('price_unverified') is True
+    assert '25' not in body['choices'][0]['message']['content']
+
+
+@pytest.mark.parametrize('lang', ['en', 'ar'])
+def test_a_price_for_other_dates_is_not_this_stays_price(client, upstream, monkeypatch, lang):
+    """The answer priced 9-10 January for a question about 10-13 January."""
+    upstream._payload['choices'][0]['message']['content'] = DATE_ANSWER[lang]
+    monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [PRICED])
+    monkeypatch.setattr(main, 'fetch_page_text', lambda url, timeout=6: 'US$ 120 per night')
+
+    question = ('hotel price Sofitel Winter Palace Luxor 10-13 January' if lang == 'en'
+                else 'سعر فندق سوفيتيل وينتر بالاس الأقصر 10-13 يناير')
+    body = _ask_lang(client, lang, question).get_json()
+
+    assert body.get('price_unverified') is True
+    assert '120' not in body['choices'][0]['message']['content']
+
+
+@pytest.mark.parametrize('lang', ['en', 'ar'])
+def test_a_price_in_a_currency_we_cannot_convert_is_not_shown(client, upstream, monkeypatch, lang):
+    """Canadian dollars on an Egyptian reader's page: no rate, no headline."""
+    upstream._payload['choices'][0]['message']['content'] = CURRENCY_ANSWER[lang]
+    monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [PRICED])
+    monkeypatch.setattr(main, 'fetch_page_text', lambda url, timeout=6: 'CA$ 213 per night')
+
+    body = _ask_lang(client, lang, 'Hilton Luxor hotel price 10-13 January').get_json()
+
+    assert body.get('price_unverified') is True
+    assert '213' not in body['choices'][0]['message']['content']

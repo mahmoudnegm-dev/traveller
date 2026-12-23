@@ -18982,7 +18982,7 @@ def price_amounts_in(text):
     # A currency written as a code or a symbol, in either order, whatever the
     # language around it: "85 US$" is a price in English and in Arabic, and the
     # word lists above only know the words.
-    for pattern in PRICE_CODE_PATTERNS:
+    for pattern in PRICE_CODE_PATTERNS + (PRICE_CODE_LAST,):
 
         for match in pattern.finditer(ascii_digits(text)):
 
@@ -19068,7 +19068,160 @@ def best_price_link(links, asked=''):
     return best
 
 
-def hotel_price_gate(answer, results=None, fetch=None, arabic=False, asked=''):
+MONTHS = ('january', 'february', 'march', 'april', 'may', 'june', 'july',
+          'august', 'september', 'october', 'november', 'december',
+          'يناير', 'فبراير', 'مارس', 'أبريل', 'ابريل', 'مايو', 'يونيو', 'يوليو',
+          'أغسطس', 'اغسطس', 'سبتمبر', 'أكتوبر', 'اكتوبر', 'نوفمبر', 'ديسمبر')
+
+
+def stay_dates(text):
+    """The nights a text asks for, as (month, first day, last day) or None.
+
+    "10-13 January", "January 10 to 13" and "10 to 13 Jan" are the same stay.
+    A text that names no month, or names two, states no single stay.
+    """
+    body = ascii_digits(text).lower()
+
+    found = set()
+
+    for month in MONTHS:
+
+        short = month[:3] if month.isascii() else month
+
+        pattern = (r'(?:' + month + r'|' + short + r'\.?)') if month.isascii() else (r'(?:' + month + r')')
+
+        for match in re.finditer(r'(\d{1,2})\s*(?:-|–|to|until|till|الى|إلى)\s*(\d{1,2})\s*' + pattern, body):
+
+            found.add((month, int(match.group(1)), int(match.group(2))))
+
+        for match in re.finditer(pattern + r'\s*(\d{1,2})\s*(?:-|–|to|until|till|الى|إلى)\s*(\d{1,2})', body):
+
+            found.add((month, int(match.group(1)), int(match.group(2))))
+
+    return found.pop() if len(found) == 1 else None
+
+
+PRICE_WITH_CODE = re.compile(
+    r'(?:US\s?\$|CA\s?\$|A\s?\$|HK\s?\$|[$\u00a3\u20ac]|USD|EUR|GBP|CAD|AUD|SAR|AED|EGP)'
+    r'\s?([0-9][0-9,]*(?:\.[0-9]+)?)', re.I)
+
+CODE_OF_TOKEN = {
+    'us$': 'USD', 'ca$': 'CAD', 'a$': 'AUD', 'hk$': 'HKD', '$': 'USD',
+    '£': 'GBP', '€': 'EUR', 'usd': 'USD', 'eur': 'EUR', 'gbp': 'GBP',
+    'cad': 'CAD', 'aud': 'AUD', 'sar': 'SAR', 'aed': 'AED', 'egp': 'EGP',
+}
+
+
+PRICE_CODE_LAST = re.compile(
+    r'([0-9][0-9,]*(?:\.[0-9]+)?)\s?'
+    r'(?:US\s?\$|CA\s?\$|A\s?\$|HK\s?\$|[$\u00a3\u20ac]|USD|EUR|GBP|CAD|AUD|SAR|AED|EGP)',
+    re.I)
+
+
+def property_subject(asked):
+    """The property a question names, or None.
+
+    English names it in capitals ("Sofitel Winter Palace"). Arabic names it
+    after the word for hotel ("فندق سوفيتيل ..."). The answer must contain that
+    name: an answer about hotel prices in the city is not an answer about the
+    hotel the reader asked for, even when the page it cites states a figure.
+    """
+    text = str(asked or '')
+
+    run = re.search(r'\b([A-Z][\w&\'-]+(?:\s+[A-Z][\w&\'-]+)+)', text)
+
+    if run:
+
+        return run.group(1).split()[0]
+
+    arabic = re.search(r'(?:فندق|فندقاً|هوتيل)\s+([\u0600-\u06FF]{3,})', text)
+
+    if arabic:
+
+        return arabic.group(1)
+
+    return None
+
+
+def currencies_in(text):
+    """The currency codes a text states, ignoring the reader's own."""
+    codes = set()
+
+    body = ascii_digits(text)
+
+    for pattern in (PRICE_WITH_CODE, PRICE_CODE_LAST):
+
+        for match in pattern.finditer(body):
+
+            token = re.split(r'[0-9]', match.group(0))[0].strip().lower() if pattern is PRICE_WITH_CODE else re.split(r'[0-9]', match.group(0))[-1].strip().lower()
+
+            code = CODE_OF_TOKEN.get(token)
+
+            if code:
+
+                codes.add(code)
+
+    return codes
+
+
+def price_gate_faults(asked, answer, links, reader_currency='EGP', rates=None):
+    """Why this answer's price is not the one the reader asked for.
+
+    A price is shown only when it is that property's price, for the dates asked
+    for, in the reader's currency. Each fault here is a reason to refuse, and
+    each one was seen on the live site before it was a rule.
+    """
+    faults = []
+
+    lowered = [str(link).lower() for link in links or []]
+
+    if lowered and all('/city/' in link or '/search' in link for link in lowered):
+
+        # A city page states what the city costs, not what this hotel costs.
+        faults.append('city_page')
+
+    subject = property_subject(asked)
+
+    if subject and plan_fold(subject) not in plan_fold(answer):
+
+        # The answer never names the property that was asked about.
+        faults.append('subject')
+
+    asked_stay = stay_dates(asked)
+
+    answer_stay = stay_dates(answer)
+
+    if asked_stay and answer_stay and asked_stay != answer_stay:
+
+        faults.append('dates')
+
+    wanted = str(reader_currency or 'EGP').strip().upper()
+
+    codes = currencies_in(answer)
+
+    if codes and wanted not in codes:
+
+        # A foreign amount is fine when the site can convert it: the answer is
+        # then shown in the reader's currency and marked indicative. An amount
+        # the rate table does not cover cannot be shown as the reader's price.
+        if rates is None:
+
+            try:
+
+                rates = fx_rate_table()
+
+            except Exception:
+
+                rates = {}
+
+        if not all(code in rates for code in codes):
+
+            faults.append('currency')
+
+    return faults
+
+
+def hotel_price_gate(answer, results=None, fetch=None, arabic=False, asked='', reader_currency='EGP'):
     """A price stays in the answer only when the page it cites states it.
 
     Returns (answer, dropped). A figure whose page cannot be read, or whose page
@@ -19091,6 +19244,17 @@ def hotel_price_gate(answer, results=None, fetch=None, arabic=False, asked=''):
     fetch = fetch or fetch_page_text
 
     links = [link.rstrip('.,;:') for link in URL_IN_TEXT.findall(text)]
+
+    # A figure can be present on the page and still be the wrong figure: the
+    # city's price rather than the hotel's, another stay's price, or an amount
+    # in a currency the reader cannot use. Those are checked before the page.
+    if price_gate_faults(asked, text, links, reader_currency):
+
+        line = PRICE_GATE_LINE_AR if arabic else PRICE_GATE_LINE_EN
+
+        kept = best_price_link(links, asked) or ''
+
+        return (line + ('\n' + kept if kept else '')), True
 
     for url in links[:1]:
 
@@ -19905,6 +20069,10 @@ def ai_forward(route, messages_override=None):
                 # The gate reads the answer as the source stated it: the figure
                 # on the page is in the currency the page uses, and converting
                 # first would compare 6,000 EGP against a page that says US$ 120.
+                # The answer as the model gave it, kept so the write-back below
+                # can tell that the gate changed it.
+                _text_before_gate = _text
+
                 if _hotel_price_question and price_amounts_in(_text):
 
                     _text, _price_dropped = hotel_price_gate(
@@ -19912,6 +20080,7 @@ def ai_forward(route, messages_override=None):
                         live_found,
                         arabic=bool(re.search(r'[\u0600-\u06FF]', _text or asked)),
                         asked=asked,
+                        reader_currency=_currency,
                     )
 
                     if _price_dropped:
@@ -19989,7 +20158,8 @@ def ai_forward(route, messages_override=None):
 
                     payload['price_asked_for_hotel'] = True
 
-                if _removed or _foreign or _converted or _cleaned != _text:
+                if (_removed or _foreign or _converted
+                        or _cleaned != _text_before_gate):
 
                     _message['content'] = _cleaned
 
