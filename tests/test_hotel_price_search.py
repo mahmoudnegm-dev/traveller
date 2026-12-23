@@ -130,7 +130,9 @@ def test_a_price_question_that_found_a_price_keeps_it(client, upstream, monkeypa
     )
     monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [PRICED])
     # The page the answer cites states the figure, so the price stays: the gate
-    # reads the page, it does not trust the snippet.
+    # reads the page, it does not trust the snippet. This case only applies when
+    # the switch allows a verified price to be shown at all.
+    monkeypatch.setattr(main, 'SHOW_VERIFIED_HOTEL_PRICE', True)
     monkeypatch.setattr(main, 'fetch_page_text', lambda url, timeout=6: 'US$ 120 per night')
 
     body = ask(client).get_json()
@@ -234,6 +236,7 @@ def test_an_english_price_question_keeps_a_price_its_page_states(client, upstrea
     """The same rule in English: a page that states the figure keeps it."""
     upstream._payload['choices'][0]['message']['content'] = EN_ANSWER
     monkeypatch.setattr(main, 'serper_search', lambda query, results=None, hint=None: [PRICED])
+    monkeypatch.setattr(main, 'SHOW_VERIFIED_HOTEL_PRICE', True)
     monkeypatch.setattr(main, 'fetch_page_text', lambda url, timeout=6: 'US$ 120 per night')
 
     body = ask_en(client).get_json()
@@ -352,7 +355,9 @@ def test_the_text_the_reader_gets_is_the_gated_text(client, upstream, monkeypatc
     monkeypatch.setattr(main, 'fetch_page_text',
                         lambda url, timeout=6: 'Rates appear when you pick your dates.')
 
-    body = _ask_lang(client, lang, 'Hilton Luxor hotel price 10-13 January').get_json()
+    question = ('hotel price Sofitel Winter Palace 10-13 January' if lang == 'en'
+                else 'سعر فندق سوفيتيل وينتر بالاس 10-13 يناير')
+    body = _ask_lang(client, lang, question).get_json()
     content = body['choices'][0]['message']['content']
 
     assert content != original
@@ -377,7 +382,8 @@ def test_a_named_property_is_never_asked_for_again(client, upstream, monkeypatch
     assert 'Tell me the hotel name' not in content
     assert 'اسم الفندق' not in content
     assert (main.PRICE_GATE_LINE_EN in content) or (main.PRICE_GATE_LINE_AR in content), content
-    assert 'booking.com' in content
+    # The only link in the results was a different hotel, so no link is offered.
+    assert 'hilton-luxor' not in content
 
 
 def test_a_date_in_the_answer_is_not_a_phone_number(client, upstream, monkeypatch):

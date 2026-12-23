@@ -16,6 +16,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import main  # noqa: E402
 
 
+@pytest.fixture()
+def price_shown(monkeypatch):
+    """The switch that allows a verified price to be shown. Off by default."""
+    monkeypatch.setattr(main, 'SHOW_VERIFIED_HOTEL_PRICE', True)
+
+
 ANSWER = ('Sofitel Winter Palace, Luxor: about USD 50 a night '
           '(https://www.nusatrip.com/en/hotel/eg/sofitel-winter-palace).')
 
@@ -31,7 +37,7 @@ def _fetch_with(page):
     return fetch
 
 
-def test_a_price_the_page_states_stays():
+def test_a_price_the_page_states_stays(price_shown):
     page = '<html><body><span class="price">US$ 50</span> per night</body></html>'
     answer, dropped = main.hotel_price_gate(ANSWER, fetch=_fetch_with(page))
 
@@ -91,7 +97,7 @@ def test_an_answer_with_no_amount_is_left_alone():
     assert answer == text
 
 
-def test_thousands_written_with_commas_still_match():
+def test_thousands_written_with_commas_still_match(price_shown):
     answer = 'A double room is 4,200 EGP a night (https://www.booking.com/hotel/eg/sofitel.html).'
     page = '<html><body>4200 EGP per night</body></html>'
     kept, dropped = main.hotel_price_gate(answer, fetch=_fetch_with(page))
@@ -100,7 +106,7 @@ def test_thousands_written_with_commas_still_match():
     assert kept == answer
 
 
-def test_only_the_first_cited_link_is_opened():
+def test_only_the_first_cited_link_is_opened(price_shown):
     """Six seconds is the budget, not eighteen: one page, then answer."""
     two = ('Sofitel Winter Palace: about USD 50 a night '
            '(https://www.nusatrip.com/en/hotel/eg/sofitel-winter-palace) '
@@ -127,7 +133,7 @@ def test_the_same_answer_is_gated_in_both_scripts(answer):
 
 
 @pytest.mark.parametrize('answer', [ANSWER, AR_ANSWER])
-def test_a_supported_price_survives_in_both_scripts(answer):
+def test_a_supported_price_survives_in_both_scripts(answer, price_shown):
     page = '<html><body>US$ 50 and US$ 85 per night</body></html>'
     kept, dropped = main.hotel_price_gate(answer, fetch=_fetch_with(page))
 
@@ -163,3 +169,18 @@ def test_a_city_page_is_still_better_than_no_link():
 
     assert dropped is True
     assert 'booking.com/city/eg/luxor.html' in kept
+
+
+def test_with_the_switch_off_no_price_is_shown_even_when_the_page_states_it():
+    """The default: no figure, whatever the page says.
+
+    A price from parsing prose has not survived a single round of testing, so a
+    verified figure is only shown when the switch is deliberately turned on.
+    """
+    page = '<html><body>US$ 50 per night</body></html>'
+    kept, dropped = main.hotel_price_gate(ANSWER, fetch=_fetch_with(page))
+
+    assert main.SHOW_VERIFIED_HOTEL_PRICE is False
+    assert dropped is True
+    assert '50' not in kept
+    assert main.PRICE_GATE_LINE_EN in kept

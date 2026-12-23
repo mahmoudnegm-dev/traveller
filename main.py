@@ -19074,6 +19074,34 @@ def best_price_link(links, asked=''):
 
             best, best_score = link, score
 
+    if best is None:
+
+        return None
+
+    # When the question names a property, a link that carries none of its words
+    # points at something else: another hotel, or the city. Offering it is worse
+    # than offering nothing, so nothing is returned.
+    subject = plan_fold(property_subject(asked) or '')
+
+    subject_words = [word for word in subject.split() if len(word) > 2]
+
+    low = str(best).lower()
+
+    if subject_words and not re.search(r'[\u0600-\u06FF]', subject):
+
+        if not any(word in low for word in subject_words):
+
+            return None
+
+    elif subject_words:
+
+        # An Arabic property name cannot be matched against a Latin slug word by
+        # word, so the link has to look like a property page instead of a city
+        # or search page. Nothing else about it is claimed.
+        if '/hotel' not in low or '/city/' in low or '/search' in low:
+
+            return None
+
     return best
 
 
@@ -19230,6 +19258,15 @@ def price_gate_faults(asked, answer, links, reader_currency='EGP', rates=None):
     return faults
 
 
+# Whether a price the cited page states may be shown at all. Off by default,
+# and off until the gate can be shown right on a source that carries structured
+# prices: every round of parsing prose produced a number that was not the
+# property's own price for those dates. With it off, a price question gets the
+# honest answer - no figure, and the property's link - while the gate code and
+# its tests stay in place for the day it can be turned on.
+SHOW_VERIFIED_HOTEL_PRICE = str(os.environ.get('SHOW_VERIFIED_HOTEL_PRICE') or '').strip() == '1'
+
+
 def hotel_price_gate(answer, results=None, fetch=None, arabic=False, asked='', reader_currency='EGP'):
     """A price stays in the answer only when the page it cites states it.
 
@@ -19251,6 +19288,16 @@ def hotel_price_gate(answer, results=None, fetch=None, arabic=False, asked='', r
         return text, False
 
     fetch = fetch or fetch_page_text
+
+    if not SHOW_VERIFIED_HOTEL_PRICE:
+
+        links = [link.rstrip('.,;:') for link in URL_IN_TEXT.findall(text)]
+
+        line = PRICE_GATE_LINE_AR if arabic else PRICE_GATE_LINE_EN
+
+        kept = best_price_link(links, asked) or ''
+
+        return ((line + ' ' + kept).strip() if kept else line), True
 
     links = [link.rstrip('.,;:') for link in URL_IN_TEXT.findall(text)]
 
