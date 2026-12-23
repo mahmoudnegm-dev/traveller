@@ -35,3 +35,15 @@ def test_a_removed_amount_leaves_no_hole():
 def test_a_qualifier_before_a_real_amount_stays():
     out, removed = main.strip_foreign_amounts('الليلة حوالي 100 دولار', 'USD')
     assert removed == 0 and 'حوالي 100 دولار' in out
+
+
+def test_empty_brackets_do_not_survive():
+    out, removed = main.strip_foreign_amounts('تبدأ من [AED 367] في الليلة', 'USD')
+    assert removed == 1 and '[' not in out and ']' not in out
+    assert out.strip() == 'تبدأ من في الليلة'
+
+
+def test_an_empty_pair_is_cleaned_even_without_a_removal():
+    out, removed = main.strip_foreign_amounts('تبدأ من [ ] في الليلة', 'USD')
+    assert removed == 0 and '[' not in out
+    assert '100 دولار' in main.strip_foreign_amounts('الليلة 100 دولار [تقييم 9.9]', 'USD')[0]

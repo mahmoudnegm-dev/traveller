@@ -17911,6 +17911,12 @@ def strip_foreign_amounts(text, currency):
         answer = re.sub(r'\s+([.,،؛:])', r'\1', answer)
         answer = re.sub(r'\n{3,}', '\n\n', answer).strip()
 
+    # Brackets left holding nothing read worse than no figure at all, whether the
+    # figure was removed here or never written.
+    answer = re.sub(r'[\[\(\{（【]\s*[\]\)\}）】]', '', answer)
+    answer = re.sub(r'[\[\(（【]\s*[.,،؛:]\s*[\]\)）】]', '', answer)
+    answer = re.sub(r'[ \t]{2,}', ' ', answer).strip()
+
     return answer, removed
 
 
@@ -18497,7 +18503,8 @@ def ai_forward(route):
             'and say the converted figure is indicative, never hand back the foreign '
             'number on its own. Never name another currency either: no code, no '
             'symbol and no currency word. Convert before you write, so the only money '
-            'in the answer is in %s.' % (_currency, _currency, _currency)
+            'in the answer is in %s. Do not wrap a number or a rating in square '
+            'brackets.' % (_currency, _currency, _currency)
         )
 
         if asks_live_state(asked):
