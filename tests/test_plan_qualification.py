@@ -98,3 +98,21 @@ def test_a_rendered_card_carries_no_category_label_and_no_bare_distance(client, 
 
         assert main.plan_description_carries_itself(line), (governorate, stop.get('name_en'), line)
         assert 'about 0 km' not in line.lower(), (governorate, stop.get('name_en'), line)
+
+
+@pytest.mark.parametrize('governorate', ['EG-LX', 'EG-C', 'EG-ASN'])
+def test_a_rendered_card_carries_no_label_in_arabic_either(client, governorate):
+    """The page is read in Arabic too, so the rule is tested in Arabic too.
+
+    The English-only shape rule shipped once and the Arabic template printed on
+    13 of 18 Luxor cards exactly as before, because the test only read the
+    English string. Both languages are read here.
+    """
+    for stop in _plan(client, governorate):
+        line = str(stop.get('summary_ar') or '')
+
+        if not line:
+            continue
+
+        assert main.plan_description_carries_itself(line), (governorate, stop.get('name_en'), line)
+        assert 'على بعد نحو 0 كم' not in line, (governorate, stop.get('name_en'), line)

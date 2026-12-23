@@ -38950,20 +38950,28 @@ def plan_preferences(value):
 
 
 PLAN_THIN_DESCRIPTION = re.compile(
-    r'^(an? |the )?'
-    r'(ancient egyptian |historic |roman |greek |nubian )?'
+    # English: a type word, optionally with a place, and nothing else.
+    r'^(an? |the )?(ancient egypt(ian)? |historic |roman |greek |nubian )?'
     r'(archaeological site|tomb|city|town|island|museum|building|monument'
-    r'|watercourse|heritage site|tourist attraction|attraction|ruins)'
+    r'|watercourse|heritage site|tourist attraction|attraction|ruins|place to visit)'
     r'( in [^.]*)?\.?$'
-    r'|^(قبر في مصر|موقع أثري( في .*)?)\.?$', re.I)
+    # Arabic, the same shapes: a rule that holds in one language is half a rule.
+    r'|^(موقع أثري|موقع تراثي|موقع ديني|موقع طبيعي|متحف|قبر|مدينة|بلدة|جزيرة|أثر'
+    r'|أطلال|مكان للزيارة|مكان عائلي|محمية|مطل|شاطئ|خليج|عين ماء|كهف)'
+    r'( في [^.]*)?\.?$', re.I)
 
-# "A heritage site about 3 km from Luxor." is a template with the name changed:
-# it says what kind of thing the place is and how far it is from a city, and
-# nothing else. A line of that shape is not a description, so a card does not
-# print it.
+# A line of one of these shapes says what kind of thing the place is, or how far
+# it is from a city, and nothing about the place itself. It is a template with
+# the name changed, so a card does not print it. Both languages, because the
+# page is read in both.
 PLAN_TEMPLATE_LINE = re.compile(
     r'^((a|an)\s+[a-z ]+\s+about\s+[0-9.]+\s*km(\s+from\s+[^.]+)?'
-    r'|about\s+[0-9.]+\s*km(\s+from\s+[^.]+)?)\.?$', re.I)
+    r'|about\s+[0-9.]+\s*km(\s+from\s+[^.]+)?)\.?$'
+    r'|^(.*\s)?على بعد نحو\s+[0-9\u0660-\u0669]+\s*كم(\s+من\s+[^.]+)?\.?$', re.I)
+
+# The ministry register sentence is a real fact about a real listing, so it is
+# not filtered here. What it must not do is attach to the wrong subject: that is
+# checked where the entry is attached to a row, not on the card.
 
 
 def plan_description_carries_itself(text):
