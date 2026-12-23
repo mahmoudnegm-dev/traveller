@@ -3,7 +3,15 @@
   "reviewed_utc": "2026-12-13",
   "rule": "every image looked at before publishing; an image not clearly of the place is dropped and the place stays without one",
   "source": "Wikimedia Commons, free licences only",
-  "alternatives_applied_utc": "2026-12-13"
+  "alternatives_applied_utc": "2026-12-13",
+  "dropped_utc": "2026-12-23",
+  "dropped": [
+   {
+    "place_id": "osm-way99756106",
+    "name_en": "Hurghada Museum",
+    "why": "the file (Commons \"1واجهة متحف الغردقة.jpg\") shows a building whose ground floor is a NILE PHAROAS souvenir shop; the museum's own Wikidata image (Q88975334, \"Hurghada Museum building in September 2023.jpg\") shows a different facade with the HRG M sign, and OSM maps the Nile Pharaohs gift shop as a separate node 70 m away. Not the museum, so no photo."
+   }
+  ]
  },
  "places": [
   {
@@ -863,19 +871,6 @@
    "attribution": "R Prazeres — CC BY-SA 4.0 — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Bab_al-Nasr_DSCF9983_(retouched).jpg)",
    "commons_page": "https://commons.wikimedia.org/wiki/File:Bab_al-Nasr_DSCF9983_(retouched).jpg",
    "date_original": "2019-06-18 12:16:27"
-  },
-  {
-   "place_id": "osm-way99756106",
-   "name_en": "Hurghada Museum",
-   "name_ar": "متحف الغردقة",
-   "page": "/images/places/osm-way99756106-1400.webp",
-   "card": "/images/places/osm-way99756106-480.webp",
-   "author": "دنيا",
-   "license": "Public domain",
-   "license_url": null,
-   "attribution": "دنيا — Public domain — via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:1واجهة_متحف_الغردقة.jpg)",
-   "commons_page": "https://commons.wikimedia.org/wiki/File:1واجهة_متحف_الغردقة.jpg",
-   "date_original": "2026-10-10"
   },
   {
    "place_id": "wd-Q113161501",
