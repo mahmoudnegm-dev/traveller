@@ -1623,15 +1623,13 @@
    "name_en": "Temple of Derr",
    "governorate": "EG-ASN",
    "type": "heritage",
-   "description_ar_2lines": "معبد الدر: موقع أثري في محافظة أسوان. مدرج في السجل الرسمي لوزارة السياحة والآثار تحت المواقع والآثار المسجلة.",
+   "description_ar_2lines": "معبد منقور في الصخر بناه رمسيس الثاني، وهو الوحيد من نوعه له في النوبة، كان قائمًا في الدر ثم نُقل إلى جديدة عمدا.",
    "facts_used": [
-    "type",
-    "governorate",
-    "official_ministry_row"
+    "wikipedia_en_summary"
    ],
-   "official_page_url": "https://egymonuments.gov.eg/en/monuments/temple-of-al-derr",
-   "description_en_2lines": "Temple of Derr: archaeological site in Aswan Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
-   "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/temple-of-al-derr"
+   "official_page_url": null,
+   "description_en_2lines": "A rock-cut temple built by Ramesses II, the only one he cut into rock in Nubia; it stood at el-Derr and was moved to New Amada.",
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Temple_of_Derr"
   },
   {
    "place_id": "osm-way39918834",
@@ -1984,6 +1982,62 @@
    "official_page_url": "https://egymonuments.gov.eg/en/monuments/khonsu-temple",
    "description_en_2lines": "Temple of Khonsu: archaeological site in Luxor Governorate. Listed in the official register of Egypt's Ministry of Tourism and Antiquities under Archaeological Sites.",
    "official_page_url_en": "https://egymonuments.gov.eg/en/monuments/khonsu-temple"
+  },
+  {
+   "place_id": "wd-Q1181532",
+   "name_en": "Debod",
+   "name_ar": "الديبود",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_en_2lines": "The Nubian temple that stood here, 15 km south of Aswan, was taken apart and rebuilt in Madrid in 1970-72 after the flooding of Lake Nasser.",
+   "description_ar_2lines": "المعبد النوبي الذي كان قائمًا هنا، على بعد 15 كم جنوب أسوان، فُكّ وأُعيد بناؤه في مدريد بين 1970 و1972 بعد إنشاء بحيرة ناصر.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Temple_of_Debod"
+  },
+  {
+   "place_id": "wd-Q451698",
+   "name_en": "Amada",
+   "name_ar": "عمدا",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_en_2lines": "One of the oldest Egyptian temples in Nubia, built by Thutmose III in the 18th Dynasty and dedicated to Amun-Ra and Horakhty-Ra.",
+   "description_ar_2lines": "من أقدم المعابد المصرية في النوبة، بناه تحتمس الثالث في الأسرة الثامنة عشرة وكرّسه لآمون رع وحوراختي رع.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Temple_of_Amada"
+  },
+  {
+   "place_id": "wd-Q584387",
+   "name_en": "Faras",
+   "name_ar": "فرس",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_en_2lines": "A major city of Lower Nubia at the border with Sudan, flooded by Lake Nasser in the 1960s and now under water; a Polish team led by Kazimierz Michałowski excavated there before the flooding.",
+   "description_ar_2lines": "مدينة كبرى في النوبة السفلى عند الحدود مع السودان، غمرتها بحيرة ناصر في الستينيات وأصبحت تحت الماء، وقد نقّب فيها فريق بولندي بقيادة كازيميرز ميخاوفسكي قبل الغرق.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Faras"
+  },
+  {
+   "place_id": "wd-Q1518125",
+   "name_en": "Qubbet el-Hawa",
+   "name_ar": "قبة الهوا",
+   "governorate": "EG-ASN",
+   "type": "heritage",
+   "description_en_2lines": "The Dome of the Wind: a necropolis on the west bank opposite Aswan, where nobles and priests of the Old and Middle Kingdoms were buried.",
+   "description_ar_2lines": "قبة الهواء: جبانة على الضفة الغربية مقابل أسوان، دُفن فيها نبلاء وكهنة الدولة القديمة والوسطى.",
+   "facts_used": [
+    "wikipedia_en_summary"
+   ],
+   "official_page_url": null,
+   "official_page_url_en": "https://en.wikipedia.org/wiki/Qubbet_el-Hawa"
   }
  ]
 }
