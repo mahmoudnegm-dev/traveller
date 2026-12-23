@@ -19030,7 +19030,45 @@ def fetch_page_text(url, timeout=6):
         return None
 
 
-def hotel_price_gate(answer, results=None, fetch=None, arabic=False):
+def best_price_link(links, asked=''):
+    """The cited link most likely to show this property's own price.
+
+    An answer often cites the city page it searched rather than the property.
+    A property URL is scored on its shape and on the words of the question it
+    carries: /hotel/ is a property, /city/ and a search page are not, and the
+    hotel's own name in the slug is the strongest sign. When nothing scores
+    above the floor the first cited link is kept, because a link the answer
+    actually had is better than no link at all.
+    """
+    words = [w for w in re.findall(r'[a-z0-9]+', str(asked or '').lower()) if len(w) > 2]
+
+    best = None
+    best_score = None
+
+    for link in links or []:
+
+        low = str(link).lower()
+
+        score = 0
+
+        if '/hotel/' in low or '/hotel-' in low:
+
+            score += 3
+
+        if '/city/' in low or '/search' in low:
+
+            score -= 3
+
+        score += sum(1 for word in words if word in low)
+
+        if best_score is None or score > best_score:
+
+            best, best_score = link, score
+
+    return best
+
+
+def hotel_price_gate(answer, results=None, fetch=None, arabic=False, asked=''):
     """A price stays in the answer only when the page it cites states it.
 
     Returns (answer, dropped). A figure whose page cannot be read, or whose page
@@ -19076,7 +19114,7 @@ def hotel_price_gate(answer, results=None, fetch=None, arabic=False):
 
     line = PRICE_GATE_LINE_AR if arabic else PRICE_GATE_LINE_EN
 
-    kept = '\n'.join(links[:2])
+    kept = best_price_link(links, asked) or ''
 
     return (line + ('\n' + kept if kept else '')), True
 
@@ -19872,7 +19910,8 @@ def ai_forward(route, messages_override=None):
                     _text, _price_dropped = hotel_price_gate(
                         _text,
                         live_found,
-                        arabic=bool(re.search(r'[\u0600-\u06FF]', _text or asked))
+                        arabic=bool(re.search(r'[\u0600-\u06FF]', _text or asked)),
+                        asked=asked,
                     )
 
                     if _price_dropped:

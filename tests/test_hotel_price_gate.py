@@ -141,3 +141,25 @@ def test_the_refusal_speaks_the_readers_script(answer, arabic):
 
     assert dropped is True
     assert (main.PRICE_GATE_LINE_AR in kept) is arabic
+
+
+def test_the_property_page_is_preferred_over_the_city_page():
+    """The refusal must hand over the property, not the city it searched."""
+    answer = ('Sofitel Winter Palace: about USD 50 a night '
+              '(https://www.booking.com/city/eg/luxor.html) '
+              '(https://www.booking.com/hotel/eg/sofitel-winter-palace.html).')
+    kept, dropped = main.hotel_price_gate(
+        answer, fetch=_fetch_with(None), asked='price of Sofitel Winter Palace in Luxor')
+
+    assert dropped is True
+    assert 'sofitel-winter-palace.html' in kept
+    assert '/city/' not in kept
+
+
+def test_a_city_page_is_still_better_than_no_link():
+    answer = ('Sofitel Winter Palace: about USD 50 a night '
+              '(https://www.booking.com/city/eg/luxor.html).')
+    kept, dropped = main.hotel_price_gate(answer, fetch=_fetch_with(None), asked='Sofitel price')
+
+    assert dropped is True
+    assert 'booking.com/city/eg/luxor.html' in kept
