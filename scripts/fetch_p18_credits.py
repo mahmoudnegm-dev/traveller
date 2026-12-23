@@ -26,6 +26,26 @@ def strip_html(text):
     return re.sub(r'\s+', ' ', value).strip()
 
 
+def clean_credit(text):
+    """A Credit line as a credit, not as a paragraph.
+
+    Some archives write a sentence there ("This file was donated to Wikimedia
+    Commons as part of a project by the Metropolitan Museum of Art. See the
+    Image and Data..."). The card needs the archive's name, so the sentence is
+    cut to its first clause and the institution named inside it is kept.
+    """
+    value = strip_html(text)
+    if not value:
+        return ''
+    if 'donated to wikimedia commons' in value.lower():
+        match = re.search(r'\bby the ([^.,;]+)', value, re.I)
+        if match:
+            return match.group(1).strip()
+    if len(value) > 90:
+        value = re.split(r'(?<=[.!?])\s', value)[0]
+    return value[:120].strip()
+
+
 def fetch(titles):
     url = ('https://commons.wikimedia.org/w/api.php?action=query&format=json'
            '&prop=imageinfo&iiprop=extmetadata&titles=' + urllib.parse.quote('|'.join(titles)))
@@ -41,6 +61,8 @@ def main(write=False):
     files = sorted({name for name in images.values() if name})
     print('%d files' % len(files))
 
+    failed = 0
+
     for start in range(0, len(files), 50):
         chunk = files[start:start + 50]
         titles = ['File:' + name for name in chunk]
@@ -48,17 +70,25 @@ def main(write=False):
             payload = fetch(titles)
         except Exception as error:
             print('batch %d failed: %s' % (start, type(error).__name__))
+            failed += 1
             time.sleep(1.5)
             continue
         for page in ((payload.get('query') or {}).get('pages') or {}).values():
             title = page.get('title', '')
             name = title[5:] if title.startswith('File:') else title
             meta = ((page.get('imageinfo') or [{}])[0] or {}).get('extmetadata') or {}
-            author = strip_html((meta.get('Artist') or {}).get('value'))
+            artist = strip_html((meta.get('Artist') or {}).get('value'))
+            # Commons often carries the archive in Credit and leaves Artist
+            # empty: the Museo Egizio photographs are CC0 with only a Credit
+            # line. A row with an empty Artist is not an uncredited row until
+            # Credit has been read too.
+            credit = clean_credit((meta.get('Credit') or {}).get('value'))
+            author = artist or credit
             license_name = strip_html((meta.get('LicenseShortName') or {}).get('value'))
             license_url = strip_html((meta.get('LicenseUrl') or {}).get('value'))
             credits[name] = {
                 'author': author,
+                'author_from': 'Artist' if artist else ('Credit' if credit else ''),
                 'license': license_name,
                 'license_url': license_url,
             }
@@ -73,6 +103,10 @@ def main(write=False):
     print('credited %d of %d files, uncredited %d' % (
         sum(1 for n in files if (credits.get(n) or {}).get('author') and (credits.get(n) or {}).get('license')),
         len(files), len(uncredited)))
+
+    if write and failed:
+        print('not written: %d batches failed, the map would be incomplete' % failed)
+        return
 
     if write:
         data['credits'] = {place_id: credits.get(name) or {}
