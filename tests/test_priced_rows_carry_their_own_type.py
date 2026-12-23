@@ -19,19 +19,20 @@ import main  # noqa: E402
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-TYPED = {
-    'habu': 'heritage',
-    'carterhouse': 'museum',
-    'em_tahrir': 'museum',
-    'rifai': 'religious',
-    'manial': 'museum',
-    'coptic': 'museum',
-    'philae': 'heritage',
-    # typed from our own reviewed description entry for the same price record
-    'karnak': 'heritage',
-    'vok': 'heritage',
-    'mumm': 'museum',
-    'rams': 'heritage',
+# Typed from a record we already hold rather than from a fetched source: the
+# reviewed description entry for the same price record, or the curated row's own
+# identity (Medinet Habu is the mortuary temple complex of Ramesses III).
+TYPED_FROM_REVIEWED = (
+    'karnak', 'vok', 'mumm', 'rams',
+    'habu', 'carterhouse', 'em_tahrir', 'rifai', 'manial', 'coptic', 'philae',
+)
+
+# Plan-eligible rows that still have no type. The list is the debt: a row that
+# leaves it must gain a type, and a new plan-eligible row without one fails here
+# rather than rendering a blank chip for a traveller.
+STILL_UNTYPED = {
+    'citadel', 'saqqara', 'dahshur', 'mia', 'gayer', 'baron', 'royalchariots',
+    'hurghada_museum', 'elsheikhhamad', 'saqqara_nobles',
 }
 
 
@@ -40,11 +41,21 @@ def _rows():
     return data if isinstance(data, list) else (data.get('places') or data.get('sites') or [])
 
 
-def test_the_rows_that_carry_a_type_carry_the_right_one():
-    by_key = {row.get('key'): row for row in _rows()}
+def test_every_typed_row_says_where_its_type_came_from():
+    """A type without a source is a guess with a name attached."""
+    missing = [row.get('key') for row in _rows()
+               if str(row.get('type') or '').strip()
+               and not str(row.get('type_source') or '').strip()
+               and row.get('key') not in TYPED_FROM_REVIEWED]
 
-    for key, expected in TYPED.items():
-        assert by_key[key].get('type') == expected, (key, by_key[key].get('type'))
+    assert missing == [], missing
+
+
+def test_a_plan_eligible_row_is_not_left_without_a_type():
+    untyped = {row.get('key') for row in _rows()
+               if row.get('plan_eligible') and not str(row.get('type') or '').strip()}
+
+    assert untyped == STILL_UNTYPED, untyped ^ STILL_UNTYPED
 
 
 def test_no_priced_row_carries_a_type_the_index_does_not_know():

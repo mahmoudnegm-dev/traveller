@@ -122,7 +122,9 @@
       "price_egyptian_student": 30,
       "price_foreigner_student": 100,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Citadel_of_Qaitbay (Wikidata Q1938065) - Building in Alexandria, Egypt"
     },
     {
       "city_key": "city_alex",
@@ -165,7 +167,9 @@
       "price_note_ar": "السعر مش منشور في الفهرس",
       "price_record": null,
       "source": null,
-      "source_kind": null
+      "source_kind": null,
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Pompey%27s_Pillar (Wikidata Q492487) - Ancient Roman triumphal column"
     },
     {
       "city_key": "city_alex",
@@ -189,7 +193,9 @@
       "price_egyptian_student": 5,
       "price_foreigner_student": 110,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "museum",
+      "type_source": "https://en.wikipedia.org/wiki/Alexandria_National_Museum (Wikidata Q201383) - Archaeological museum in Alexandria, Egypt"
     },
     {
       "city_key": "city_alex",
@@ -213,7 +219,9 @@
       "price_egyptian_student": 20,
       "price_foreigner_student": 200,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "museum",
+      "type_source": "https://en.wikipedia.org/wiki/Graeco-Roman_Museum (Wikidata Q1546319) - Archaeological museum located in Alexandria, Egypt"
     },
     {
       "city_key": "city_alex",
@@ -286,7 +294,9 @@
       "price_egyptian_student": 10,
       "price_foreigner_student": 375,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Abu_Simbel (Wikidata Q134140) - UNESCO World Heritage Site in southern Egypt"
     },
     {
       "city_key": "city_aswan",
@@ -305,7 +315,9 @@
       "price_note_ar": "السعر مش منشور في الفهرس",
       "price_record": null,
       "source": null,
-      "source_kind": null
+      "source_kind": null,
+      "type": "attraction",
+      "type_source": "https://en.wikipedia.org/wiki/Aswan_Dam (Wikidata Q38891) - Dam in Aswan, Egypt"
     },
     {
       "city_key": "city_aswan",
@@ -329,7 +341,9 @@
       "price_egyptian_student": 10,
       "price_foreigner_student": 200,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "museum",
+      "type_source": "https://en.wikipedia.org/wiki/Nubian_Museum (Wikidata Q2354677) - Museum in Aswan, Egypt"
     },
     {
       "city_key": "city_aswan",
@@ -353,7 +367,9 @@
       "price_egyptian_student": 20,
       "price_foreigner_student": 225,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Temple_of_Kom_Ombo (Wikidata Q1243401) - Temple of Kom Ombo, building in Egypt"
     },
     {
       "city_key": "city_aswan",
@@ -377,7 +393,9 @@
       "price_egyptian_student": 20,
       "price_foreigner_student": 275,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Temple_of_Edfu (Wikidata Q613037) - Ancient Egyptian temple on the west bank of the Nile in Edfu"
     },
     {
       "city_key": "city_aswan",
@@ -401,7 +419,9 @@
       "price_egyptian_student": 5,
       "price_foreigner_student": 50,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "nature",
+      "type_source": "https://en.wikipedia.org/wiki/Sehel_Island (Wikidata Q1476222) - Island in the Nile"
     },
     {
       "city_key": "city_aswan",
@@ -425,7 +445,9 @@
       "price_egyptian_student": 5,
       "price_foreigner_student": 75,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Wadi_es-Sebua (Wikidata Q1728322) - UNESCO World Heritage Site in New Wadi es-Sebua"
     },
     {
       "city_key": "city_aswan",
@@ -449,7 +471,9 @@
       "price_egyptian_student": 5,
       "price_foreigner_student": 50,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Gebel_el-Silsila (Wikidata Q1261930) - Sandstone quarries and rock inscriptions in Aswan Governorate"
     },
     {
       "city_key": "city_giza",
@@ -473,7 +497,9 @@
       "price_egyptian_student": 30,
       "price_foreigner_student": 350,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Giza_pyramid_complex (Wikidata Q12508) - Archaeological site near Cairo, Egypt"
     },
     {
       "city_key": "city_giza",
@@ -497,7 +523,9 @@
       "price_egyptian_student": null,
       "price_foreigner_student": null,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "museum",
+      "type_source": "https://en.wikipedia.org/wiki/Grand_Egyptian_Museum (Wikidata Q2583681) - Archaeological museum in Giza, Egypt"
     },
     {
       "city_key": "city_cairo",
@@ -546,7 +574,9 @@
       "price_egyptian_student": 45,
       "price_foreigner_student": 300,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "museum",
+      "type_source": "https://en.wikipedia.org/wiki/National_Museum_of_Egyptian_Civilization (Wikidata Q29017001) - History museum in Cairo, Egypt"
     },
     {
       "city_key": "city_cairo",
@@ -837,7 +867,9 @@
       "price_egyptian_student": 5,
       "price_foreigner_student": 50,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Bab_Zuweila (Wikidata Q2041270) - Gate in the wall of the Old City of Cairo"
     },
     {
       "city_key": "city_cairo",
@@ -861,7 +893,9 @@
       "price_egyptian_student": 5,
       "price_foreigner_student": 50,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Wikala_of_al-Ghuri (Wikidata Q3570251) - Caravanserai in Cairo, Egypt"
     },
     {
       "city_key": "city_cairo",
@@ -958,7 +992,9 @@
       "price_egyptian_student": 20,
       "price_foreigner_student": 250,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Luxor_Temple (Wikidata Q319841) - Ancient Egyptian temple"
     },
     {
       "city_key": "city_luxor",
@@ -1083,7 +1119,9 @@
       "free_entry_stated": false,
       "snapshot_at": "2026-12-12",
       "governorate": "EG-KN",
-      "city_correction": "Moved from Luxor to Qena: the ministry page for Dendera is under Qena and the places index puts its nearest town at Qena."
+      "city_correction": "Moved from Luxor to Qena: the ministry page for Dendera is under Qena and the places index puts its nearest town at Qena.",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Dendera_temple_complex (Wikidata Q735254) - Ancient Egyptian temple complex"
     },
     {
       "city_key": "city_luxor",
@@ -1277,7 +1315,9 @@
       "price_egyptian_student": 10,
       "price_foreigner_student": 100,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-12"
+      "snapshot_at": "2026-12-12",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Beni_Hasan (Wikidata Q817286) - Village and archaeological site in Middle Egypt"
     },
     {
       "city_key": "city_minya",
@@ -1469,7 +1509,9 @@
       "price_egyptian_student": 20,
       "price_foreigner_student": 140,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-21"
+      "snapshot_at": "2026-12-21",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Pyramid_of_Djoser (Wikidata Q192418) - Archaeological site in Egypt"
     },
     {
       "city_key": "city_giza",
@@ -1493,7 +1535,9 @@
       "price_egyptian_student": 5,
       "price_foreigner_student": 170,
       "free_entry_stated": false,
-      "snapshot_at": "2026-12-21"
+      "snapshot_at": "2026-12-21",
+      "type": "heritage",
+      "type_source": "https://en.wikipedia.org/wiki/Serapeum_of_Saqqara (Wikidata Q287375) - Ancient Egyptian catacombs for Apis bulls"
     },
     {
       "city_key": "city_giza",
