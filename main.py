@@ -3774,11 +3774,35 @@ def register():
         except Exception:
             app.logger.exception('welcome mail failed')
 
+        # The account exists either way; what changes is whether the person was
+        # told. A code that never went out used to look like a success, so the
+        # answer now says so in words a traveller can act on, and the reason
+        # goes to the log.
+        if not sent:
+
+            app.logger.error(
+                'verification mail to %s was not accepted: %s',
+                new_email,
+                mail_failure_reason()
+            )
+
         return jsonify({
             "status": "success",
-            "message": "Account created successfully!",
+            "message": (
+                "Account created successfully!"
+                if sent
+                else "Account created, but the confirmation code could not be sent."
+            ),
             "email_verified": False,
-            "verification_sent": bool(sent)
+            "verification_sent": bool(sent),
+            "warning": (
+                None
+                if sent
+                else "Your account is ready. The confirmation code did not go out - "
+                     "ask for a new one from the confirmation screen, and check the "
+                     "address you signed up with."
+            ),
+            "code": (None if sent else "mail_failed")
         }), 201
 
     except Exception as e:
@@ -3975,15 +3999,30 @@ def verify_email_resend():
 
         sent = send_verify_mail(doc.get('email') or '', me, code)
 
+        if not sent:
+
+            app.logger.error(
+                'verification mail to %s was not accepted: %s',
+                doc.get('email') or '',
+                mail_failure_reason()
+            )
+
+            return jsonify({
+                "status": "error",
+                "verified": False,
+                "sent": False,
+                "code": "mail_failed",
+                "message": (
+                    "We could not send the code right now. "
+                    "Try again in a few minutes."
+                )
+            }), 502
+
         return jsonify({
             "status": "success",
             "verified": False,
-            "sent": bool(sent),
-            "message": (
-                "Code sent. Check your inbox."
-                if sent
-                else "We could not send the code. Try again."
-            )
+            "sent": True,
+            "message": "Code sent. Check your inbox."
         }), 200
 
     except Exception as e:
