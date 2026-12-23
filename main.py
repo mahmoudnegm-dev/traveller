@@ -17835,6 +17835,110 @@ def strip_unsourced_phones(text):
     return cleaned, len(removed)
 
 
+# The money the reader is reading in, and the words each currency is written
+# with. A figure in another currency is removed from the answer: he asked for one
+# currency, and a second number beside it is noise he cannot use.
+CURRENCY_WORDS = {
+    'EGP': ('egp', 'جنيه', 'ج.م', 'le'),
+    'USD': ('usd', 'دولار', 'دولار أمريكي', '$'),
+    'AED': ('aed', 'درهم', 'دراهم', 'dirham', 'dhs'),
+    'SAR': ('sar', 'ريال سعودي', 'ريال', 'sr'),
+    'EUR': ('eur', 'يورو', '€'),
+    'GBP': ('gbp', 'جنيه إسترليني', '£'),
+    'KWD': ('kwd', 'دينار كويتي'),
+    'QAR': ('qar', 'ريال قطري'),
+}
+
+# A sentence that says the platform has nothing is moved to the end of the
+# answer, never left as the opening line.
+LIMITATION_MARKERS = (
+    'لا تحتوي', 'لا يحتوي', 'لا تحتفظ', 'لا يملك', 'لا أملك', 'غير متوفر',
+    'لا تتوفر', 'لا يوجد لدي', 'مش متوفر', 'مفيش بيانات',
+    'does not contain', 'do not have', 'does not have', 'no verified',
+    'not available', 'no official', 'i cannot', 'i do not have'
+)
+
+
+def strip_foreign_amounts(text, currency):
+    """Remove amounts written in a currency other than the reader's."""
+    answer = str(text or '')
+
+    if not answer:
+
+        return answer, 0
+
+    wanted = str(currency or 'EGP').upper()
+
+    removed = 0
+
+    for code, words in CURRENCY_WORDS.items():
+
+        if code == wanted:
+
+            continue
+
+        for word in words:
+
+            if word in ('$', '£', '€'):
+
+                pattern = re.compile(re.escape(word) + r'\s?\d[\d,\.]*')
+
+            else:
+
+                pattern = re.compile(
+                    r'(?:' + re.escape(word) + r'\s?\d[\d,\.]*'
+                    r'|\d[\d,\.]*\s?' + re.escape(word) + r')',
+                    re.IGNORECASE
+                )
+
+            answer, count = pattern.subn('', answer)
+
+            removed += count
+
+    if removed:
+
+        answer = re.sub(r'[ \t]{2,}', ' ', answer)
+        answer = re.sub(r'\n{3,}', '\n\n', answer).strip()
+
+    return answer, removed
+
+
+def demote_limitation(text):
+    """Move a 'we do not have it' sentence out of the opening."""
+    answer = str(text or '').strip()
+
+    if not answer:
+
+        return answer
+
+    parts = [part.strip() for part in re.split(r'(?<=[.!?\n])\s+', answer) if part.strip()]
+
+    if len(parts) < 2:
+
+        return answer
+
+    opening = []
+    rest = []
+
+    for part in parts:
+
+        lowered = part.lower()
+
+        if not rest and any(marker in lowered for marker in LIMITATION_MARKERS):
+
+            opening.append(part)
+
+        else:
+
+            rest.append(part)
+
+    if not opening or not rest:
+
+        return answer
+
+    return ' '.join(rest + opening)
+
+
 def serper_search(query, results=SERPER_RESULTS, hint=None):
     """Top web results for a question, or an empty list when there is no key."""
     key = os.environ.get('SERPER_API_KEY', '').strip()
@@ -18635,7 +18739,11 @@ def ai_forward(route):
 
                 _cleaned, _removed = strip_unsourced_phones(_text)
 
-                if _removed:
+                _cleaned, _foreign = strip_foreign_amounts(_cleaned, data.get('currency'))
+
+                _cleaned = demote_limitation(_cleaned)
+
+                if _removed or _foreign or _cleaned != _text:
 
                     _message['content'] = _cleaned
 
@@ -18644,6 +18752,8 @@ def ai_forward(route):
                     payload['choices'][0] = _choice
 
                     payload['phones_removed'] = _removed
+
+                    payload['foreign_amounts_removed'] = _foreign
 
         except Exception:
 
