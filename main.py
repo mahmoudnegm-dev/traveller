@@ -17735,6 +17735,106 @@ def needs_live_search(text):
     return len(low) < 600 and any(marker in low for marker in LIVE_QUESTION_MARKERS)
 
 
+# A phone number in an answer is only usable when the same answer links the
+# official page it came from. Anything else is a number from somewhere a reader
+# cannot check, and it is removed before the answer leaves the server.
+PHONE_PATTERN = re.compile(
+    r'(\+?\d[\d\s\-()]{6,}\d)'
+)
+
+OFFICIAL_SOURCE_HOSTS = (
+    'egymonuments.gov.eg', 'tourism.gov.eg', 'antiquities.gov.eg', 'gov.eg',
+    'egypt.travel', 'booking.com', 'expedia.', 'hotels.com', 'agoda.com',
+    'trip.com', 'airbnb.'
+)
+
+# Where a price, a phone number or a contact detail may never come from.
+SOCIAL_HOSTS = (
+    'facebook.com', 'fb.com', 'm.facebook.com', 'instagram.com', 'tiktok.com',
+    'x.com', 'twitter.com', 'reddit.com', 'quora.com', 'telegram.', 't.me',
+    'pinterest.', 'youtube.com', 'linkedin.com', 'tripadvisor.', 'yelp.',
+    'googleusercontent.com', 'blogspot.', 'wordpress.com', 'medium.com'
+)
+
+
+def host_of(url):
+    """The bare host of a link, lower case, or an empty string."""
+    text = str(url or '').strip().lower()
+
+    if '//' in text:
+
+        text = text.split('//', 1)[1]
+
+    return text.split('/', 1)[0].split('?', 1)[0]
+
+
+def is_social_link(url):
+    host = host_of(url)
+
+    return bool(host) and any(marker in host for marker in SOCIAL_HOSTS)
+
+
+def answer_has_official_link(text):
+    lowered = str(text or '').lower()
+
+    return any(host in lowered for host in OFFICIAL_SOURCE_HOSTS)
+
+
+def strip_unsourced_phones(text):
+    """Remove phone numbers from an answer that does not cite an official page.
+
+    Returns (answer, removed_count). An answer that cites an official page keeps
+    its numbers: they came from somewhere the reader can open and check.
+    """
+    answer = str(text or '')
+
+    if not answer:
+
+        return answer, 0
+
+    if answer_has_official_link(answer):
+
+        return answer, 0
+
+    removed = []
+
+    def drop(match):
+
+        digits = re.sub(r'\D', '', match.group(1))
+
+        if len(digits) < 8:
+
+            return match.group(1)
+
+        removed.append(match.group(1).strip())
+
+        return ''
+
+    cleaned = PHONE_PATTERN.sub(drop, answer)
+
+    if not removed:
+
+        return answer, 0
+
+    cleaned = re.sub(r'[ \t]{2,}', ' ', cleaned)
+    cleaned = re.sub(r'\n{3,}', '\n\n', cleaned).strip()
+
+    # Say why the number is gone, so the answer does not read as a sentence with
+    # a hole in it, and point at the channel that can actually take a booking.
+    if re.search(r'[\u0600-\u06FF]', cleaned):
+
+        cleaned += ('\n\nالأرقام اتشالت لأنها مش من مصدر رسمي. '
+                    'الحجز من الموقع الرسمي للمكان أو من قناته الرسمية.')
+
+    else:
+
+        cleaned += ('\n\nPhone numbers were removed because they did not come from '
+                    'an official source. Book through the place\'s own site or its '
+                    'official channel.')
+
+    return cleaned, len(removed)
+
+
 def serper_search(query, results=SERPER_RESULTS, hint=None):
     """Top web results for a question, or an empty list when there is no key."""
     key = os.environ.get('SERPER_API_KEY', '').strip()
@@ -17769,6 +17869,12 @@ def serper_search(query, results=SERPER_RESULTS, hint=None):
         link = str(row.get('link') or '').strip()
 
         if not link:
+
+            continue
+
+        # A price or a number from a group post is not evidence, so the result
+        # never reaches the model's context in the first place.
+        if is_social_link(link):
 
             continue
 
@@ -18512,6 +18618,36 @@ def ai_forward(route):
     except Exception:
 
         pass
+
+    # A phone number is only kept when the answer links an official page; without
+    # one it is removed here, whatever the model was told.
+    if route == 'chat':
+
+        try:
+
+            _choice = (payload.get('choices') or [{}])[0]
+
+            _message = _choice.get('message') or {}
+
+            _text = _message.get('content')
+
+            if isinstance(_text, str) and _text:
+
+                _cleaned, _removed = strip_unsourced_phones(_text)
+
+                if _removed:
+
+                    _message['content'] = _cleaned
+
+                    _choice['message'] = _message
+
+                    payload['choices'][0] = _choice
+
+                    payload['phones_removed'] = _removed
+
+        except Exception:
+
+            pass
 
     # The links travel with the answer, so a page can show where a live fact
     # came from instead of asking the reader to trust the sentence.
