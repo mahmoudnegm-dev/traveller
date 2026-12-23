@@ -38208,6 +38208,35 @@ PLACE_IMAGES_FILE = os.path.join(
 _PLACE_IMAGES_CACHE = {}
 
 
+PLACE_IMAGE_CREDITS_CACHE = {}
+
+
+def place_image_credits():
+    """{place_id: {author, license, license_url}} for the P18 rows.
+
+    Read once from the same file. A row is here only when its author or its
+    licence was established when the file was fetched: a photograph is somebody's
+    work, and the licence it carries decides what the credit line must say.
+    """
+    if 'credits' in PLACE_IMAGE_CREDITS_CACHE:
+
+        return PLACE_IMAGE_CREDITS_CACHE['credits']
+
+    try:
+
+        with open(PLACE_IMAGES_FILE, encoding='utf-8') as handle:
+
+            data = json.load(handle).get('credits') or {}
+
+    except Exception:
+
+        data = {}
+
+    PLACE_IMAGE_CREDITS_CACHE['credits'] = data
+
+    return data
+
+
 def place_images():
     """{place_id: commons file name} for the items that carry a Wikidata image.
 
@@ -38344,13 +38373,30 @@ def plan_stop_photo(row):
 
             return None
 
+        credit = (place_image_credits().get(place_id) or {})
+
+        author = str(credit.get('author') or '').strip()
+        license_name = str(credit.get('license') or '').strip()
+        license_url = str(credit.get('license_url') or '').strip()
+
+        commons_page = (
+            'https://commons.wikimedia.org/wiki/File:'
+            + urllib.parse.quote(str(file_name).replace(' ', '_'))
+        )
+
+        # The credit line names the photographer when the licence needs one, and
+        # names the licence either way: a CC0 plate still says what it is.
+        parts = [part for part in (author, license_name) if part]
+        attribution = ' — '.join(parts) + ' — via Wikimedia Commons (' + commons_page + ')'
+
         return {
             'card': url,
             'page': place_image_url(file_name, 1400),
-            'author': None,
-            'license': None,
-            'attribution': 'Wikimedia Commons (Wikidata image of this item)',
-            'commons_page': 'https://commons.wikimedia.org/wiki/File:' + urllib.parse.quote(str(file_name).replace(' ', '_')),
+            'author': author or None,
+            'license': license_name or None,
+            'license_url': license_url or None,
+            'attribution': attribution,
+            'commons_page': commons_page,
             'source': 'wikidata-p18',
         }
 

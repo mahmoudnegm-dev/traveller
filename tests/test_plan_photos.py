@@ -53,3 +53,26 @@ def test_the_description_is_the_platforms_own_never_a_lookup(client):
             assert 'Sardinia' not in text
             assert 'comune' not in text
             assert 'Talmud' not in text
+
+
+def test_every_p18_photo_carries_its_credit():
+    """A P18 row is somebody's photograph: the credit line names author and licence."""
+    credits = main.place_image_credits()
+    images = main.place_images()
+
+    free = {'cc0', 'public domain', 'pd', 'cc-zero', 'no restrictions', 'copyrighted free use'}
+
+    for place_id, file_name in images.items():
+        credit = credits.get(place_id) or {}
+        author = (credit.get('author') or '').strip()
+        license_name = (credit.get('license') or '').strip()
+
+        assert license_name, place_id
+        assert author or license_name.lower() in free, (place_id, file_name, license_name)
+
+    # and the photo the plan carries says it out loud
+    photo = main.plan_stop_photo({'id': 'wd-Q733090', 'name_en': 'TT2'})
+    assert photo is not None
+    assert photo['license'] == 'CC0'
+    assert 'via Wikimedia Commons' in photo['attribution']
+    assert 'commons.wikimedia.org/wiki/File:' in photo['attribution']
