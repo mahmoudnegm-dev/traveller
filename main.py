@@ -39555,7 +39555,11 @@ def build_priced_plan(city_value, days, travellers, budget_egp, preferences=None
 
             legs.append(dict(stop, km_from_prev=(round(gap, 1) if gap is not None else None)))
 
-        plan.append({'day': day + 1, 'stops': legs})
+        # What was asked for and what the index could honestly fill: the page
+        # says one line only when the two differ, so a short day never looks
+        # like a full one.
+        plan.append({'day': day + 1, 'asked': cap or per_day,
+                     'delivered': len(legs), 'stops': legs})
 
     # A missing Egyptian price is missing data, not a zero: the alternate total
     # stays out of the page rather than reading as a cheap trip.
